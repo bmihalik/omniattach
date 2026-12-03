@@ -9,7 +9,8 @@ OCR unless you ask for it (`--ocr`, an equation worker).
 |---|---|---|---|
 | Inspection | `inspect_pdf`, `inspect_pdf_bytes` | `pdf-inspect` example | Stable base |
 | Images | `extract_pdf_with_images` | `convert --goal custom:pdf-images` | JPEG, JPEG 2000, 8-bit Gray/RGB rasters |
-| Equations | `pdf_equations::recognize_image_equations` | `convert --goal custom:pdf-equations` | Selected image blocks + external worker |
+| Equations (text) | `pdf_equations::find_pdf_equations` | `pdf-equations` | Native-text display equations rebuilt as LaTeX (TeX, Word, browsers) |
+| Equations (images) | `pdf_equations::recognize_image_equations` | `convert --goal custom:pdf-equations` | Selected image blocks + external worker |
 | Tables | `pdf_tables::{discover_pdf_tables, convert_pdf_table}`, `pdf_tables::ocr` | `pdf-tables`, `pdf-table` (`--ocr`) | Ruled grids, rule-only/open/rotated layouts, scanned pages via OCR |
 
 All features need the `pdf` Cargo feature (enabled by default in the CLI).
@@ -23,7 +24,8 @@ PDF bytes
        └─ inspection              → PdfInspection (elements + estimated bounds)
             ├─ naming plan        → stable file names for elements
             ├─ pdf_images         → Document with image blocks + assets
-            │    └─ pdf_equations → image blocks replaced by LaTeX
+            │    └─ pdf_equations → image blocks replaced by LaTeX (worker)
+            ├─ pdf_equations      → native-text display equations as LaTeX
             └─ pdf_tables         → Markdown tables from ruled grids
 ```
 
@@ -44,7 +46,11 @@ omniattach pdf-table  scan.pdf --page 1 --candidate 1 --ocr --ocr-language eng -
 # Images: Markdown with image links plus an images/ folder
 omniattach convert input.pdf --goal custom:pdf-images --output out-images
 
-# Equations: needs a worker (see below) and an external-backends build
+# Equations typeset as text (most TeX, Word and browser PDFs): no model needed
+omniattach pdf-equations paper.pdf --pretty
+omniattach pdf-equations paper.pdf --page 4 --output-format markdown
+
+# Equation images: needs a worker (see below) and an external-backends build
 export OMNIATTACH_PDF_EQUATION_WORKER_CONFIG=/abs/worker.json
 omniattach --external-backends convert input.pdf --goal custom:pdf-equations \
   --allow-external --options-json '{"block_ids":[]}' --output out-list
@@ -59,6 +65,7 @@ Developer examples in this crate:
 cargo run -p omniattach-documents --features pdf --example pdf-inspect -- [--names] input.pdf
 cargo run -p omniattach-documents --features pdf --example pdf-images  -- input.pdf NEW_DIR
 cargo run -p omniattach-documents --features pdf --example pdf-table   -- input.pdf PAGE 50,150,250 100,130,160
+cargo run -p omniattach-documents --features pdf --example pdf-equations -- input.pdf [PAGE]
 ```
 
 `pdf-table` converts a hand-written grid (X and Y boundaries) and is the quickest
@@ -177,8 +184,50 @@ removal or dehyphenation. Output schema: `omniattach-documents/0.2`.
 
 ## Equations
 
-Equations are recognized from selected image blocks of the image projection.
-Native-text and vector-outline formulas are not recognized yet.
+### Native text (`pdf-equations`)
+
+Most papers draw equations as positioned glyphs, so no OCR or model is needed.
+`find_pdf_equations(path, page, &options)` (or `find_pdf_equations_bytes`)
+returns `PdfEquationScan` (`omniattach/pdf-native-equations/0.1`): per display
+equation its page, number (`3`, `2.1`, `A.1`, `4b`), bounds, best-effort LaTeX,
+plain text and source inspection sequences.
+
+How it works (`src/pdf_equations/`):
+
+1. `native.rs` finds equations. Text runs are grouped into lines and split at
+   wide gaps. A segment is prose when it has at least four text-font words or
+   is mostly body-font letters; otherwise it is math when it uses a math font
+   (CMMI/CMSY/CMEX, `*Math*`, Symbol, MSBM, ...) or math symbols. Nearby math
+   segments, the segments a fraction bar connects and a trailing `(n)` number
+   form one equation; two numbered lines never merge. A block needs a
+   relation or a number; paragraph-ending inline math, numbered algorithm
+   steps and digit-only table rows are dropped. TeX extension glyphs (CMEX)
+   and radicals hang below their origin, so their boxes are re-estimated.
+2. `layout.rs` rebuilds the structure: upright letters become words
+   (`\log`, `\mathrm{softmax}`), accents attach to their base, horizontal
+   rules become `\sqrt` (after a `√`), `\frac` (text above and below) or
+   `\overline`, innermost first; big operators and `lim`-like words take stacked
+   limits; several full-size baselines become `matrix` rows; finally sizes and
+   baselines give sub- and superscripts.
+3. `latex.rs` maps characters and fonts: Greek, operators, relations, arrows,
+   math alphanumerics (U+1D400 block: bold, script, double-struck, ...), font
+   alphabets (CMBX bold, CMMIB bold italic, MSBM `\mathbb`, EUFM, RSFS).
+
+Rules come from page content, including Form XObjects and image-mask rules
+(dvips/Ghostscript draw fraction bars as tiny image masks). Simple TeX fonts
+without ToUnicode are decoded with the OT1/OML/OMS/OMX tables
+(`pdf/lines/tex_encoding.rs`); inspection text runs carry their `font`.
+
+Measured against the arXiv LaTeX sources (token similarity after removing
+spacing, `\left`/`\right` and braces): Attention (1706.03762) 3/3 numbered
+equations exact; DDPM (2006.11239) 25/26 found, mean 0.94, 22 at ≥ 0.9;
+VAE (1312.6114) 24/24 found, mean 0.93, 20 at ≥ 0.9. Adam (1412.6980),
+hep-th/9711200 and Wikipedia's Maxwell's equations PDF were checked by eye.
+
+### Images (worker)
+
+Equations drawn as images are recognized from selected image blocks of the
+image projection.
 
 - Library: implement `EquationRecognizer` (or pass a closure) and call
   `recognize_image_equations(&doc, &block_ids, &mut recognizer, &limits)`. The
@@ -221,7 +270,9 @@ untrusted input.
 | `src/pdf/lines/candidates.rs` | Inspection element collector and equation/table hints |
 | `src/lfe_names.rs` | Deterministic element names |
 | `src/pdf_images.rs`, `src/pdf_images/{raster,text}.rs` | Image projection, raster to PNG, text between images |
-| `src/pdf_equations.rs` | Equation substitution over image blocks |
+| `src/pdf_equations.rs` | Equation substitution over image blocks (worker) |
+| `src/pdf_equations/{native,layout,latex}.rs` | Native-text equations: detection, layout tree, LaTeX |
+| `src/pdf/lines/tex_encoding.rs` | TeX OT1/OML/OMS/OMX decoding for fonts without ToUnicode |
 | `src/pdf_tables.rs` | Table types and Markdown rendering |
 | `src/pdf_tables/{discovery,paths,stroked,filled,open_rows}.rs` | Strict candidate discovery |
 | `src/pdf_tables/{rules,frame,layout}.rs` | Layout detector: rules, rotated frames, table inference |
@@ -232,7 +283,7 @@ untrusted input.
 
 ```sh
 cargo test -p omniattach-documents --features pdf                 # unit + generated-PDF tests
-cargo test -p omniattach-cli --test pdf_table_commands           # CLI subprocess tests
+cargo test -p omniattach-cli --test pdf_table_commands --test pdf_equation_commands  # CLI subprocess tests
 ```
 
 Opt-in suites (ignored by default) need local data:
@@ -241,6 +292,10 @@ Opt-in suites (ignored by default) need local data:
 # Equation corpus generated by Python (see scripts/README.md)
 python3 scripts/equations/fixtures.py /tmp/eq && python3 scripts/equations/validate_fixtures.py /tmp/eq
 OMNIATTACH_EQUATION_CORPUS=/tmp/eq cargo test -p omniattach-documents --features pdf --test lfe_equation_corpus -- --ignored
+
+# Native-text equations on real papers (arXiv 1706.03762, 2006.11239, 1312.6114,
+# hep-th/9711200 as arxiv-<id>.pdf, plus wiki-maxwell.pdf)
+OMNIATTACH_EQUATION_SAMPLES=/path/papers cargo test -p omniattach-documents --features pdf --test pdf_native_equations -- --ignored
 
 # Private real-PDF table regressions (TABLE_SAMPLES: folder with 03-...-12-... samples)
 OMNIATTACH_FILLED_TABLE_SAMPLE=/path/01-evibaseprac.pdf OMNIATTACH_OPEN_ROWS_SAMPLE=/path/02-healthbig.pdf \
@@ -258,5 +313,11 @@ conversion on every page and writes a report (optionally compared with MinerU).
 Tables: column spans, merged cells in layout tables (a spanning or perpendicular
 label lands in one row), cross-page continuation, Form XObject content, borderless
 tables without any horizontal rule, skewed scans (no deskewing), forms that are
-ruled like tables (they produce layout candidates), small OCR digits. Equations:
-recognition of native-text or vector formulas.
+ruled like tables (they produce layout candidates), small OCR digits.
+
+Equations: inline math inside prose lines is not extracted; `\underbrace`,
+`cases` and long multi-line `align` blocks come out partly garbled; rows of an
+`align` without their own number are separate equations; glyphs drawn as
+vector outlines (e.g. Chrome's `∯`) are missing; fonts without any Unicode
+mapping (some Word/InDesign Cambria Math PDFs) give unreadable text; equation
+images still need the worker.

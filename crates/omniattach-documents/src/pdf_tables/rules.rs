@@ -9,7 +9,7 @@ use lopdf::content::Content;
 
 /// A horizontal (`at` = y, span in x) or vertical (`at` = x, span in y) rule.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub(super) struct Rule {
+pub(crate) struct Rule {
     pub horizontal: bool,
     pub at: f64,
     pub from: f64,
@@ -82,7 +82,7 @@ const MAX_SHADE: f64 = 500.0;
 
 /// Collect and merge all visible axis-aligned rules of one page, cut to the
 /// clip in effect and to `page` (the media box), when known.
-pub(super) fn collect(
+pub(crate) fn collect(
     content: &Content,
     options: &Options,
     page: Option<Rect>,

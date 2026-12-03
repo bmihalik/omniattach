@@ -347,8 +347,7 @@ struct PageContent {
     media_box: Option<[f64; 4]>,
 }
 
-fn page_content(bytes: &[u8], page: u32, options: &Options) -> Result<PageContent> {
-    let parse = |e: lopdf::Error| Error::Parse(e.to_string());
+fn load(bytes: &[u8], options: &Options) -> Result<lopdf::Document> {
     let max_bytes = options.limits.archive_bytes.min(usize::MAX as u64) as usize;
     let pdf = lopdf::Document::load_mem_with_options(
         bytes,
@@ -361,10 +360,162 @@ fn page_content(bytes: &[u8], page: u32, options: &Options) -> Result<PageConten
     if pdf.is_encrypted() {
         return Err(invalid("encrypted PDF unsupported"));
     }
-    let pages = pdf.get_pages();
-    if pages.len() > options.limits.blocks {
+    if pdf.get_pages().len() > options.limits.blocks {
         return Err(limit("PDF pages"));
     }
+    Ok(pdf)
+}
+
+fn page_content(bytes: &[u8], page: u32, options: &Options) -> Result<PageContent> {
+    page_of(&load(bytes, options)?, page, options)
+}
+
+/// Horizontal and vertical rules of `pages` (all pages when empty), for
+/// detectors outside the table code. Rotated or scaled pages are skipped.
+pub(crate) fn page_rules(
+    bytes: &[u8],
+    pages: &[u32],
+    options: &Options,
+) -> Result<std::collections::BTreeMap<u32, Vec<super::rules::Rule>>> {
+    let pdf = load(bytes, options)?;
+    let wanted: Vec<u32> = if pages.is_empty() {
+        pdf.get_pages().keys().copied().collect()
+    } else {
+        pages.to_vec()
+    };
+    let mut out = std::collections::BTreeMap::new();
+    let ids = pdf.get_pages();
+    for page in wanted {
+        let mut content = page_of(&pdf, page, options)?;
+        if !content.default_page {
+            continue;
+        }
+        if let Some(&id) = ids.get(&page) {
+            let (direct, inherited) = pdf
+                .get_page_resources(id)
+                .map_err(|e| Error::Parse(e.to_string()))?;
+            let resources = direct.cloned().or_else(|| {
+                inherited
+                    .first()
+                    .and_then(|r| pdf.get_dictionary(*r).ok().cloned())
+            });
+            let mut budget = options.limits.xml_nodes as usize;
+            let operations = std::mem::take(&mut content.content.operations);
+            content.content.operations =
+                inline_forms(&pdf, operations, resources.as_ref(), 0, &mut budget)?;
+        }
+        out.insert(
+            page,
+            super::rules::collect(&content.content, options, content.media_box)?,
+        );
+    }
+    Ok(out)
+}
+
+/// Replace `Do` of Form XObjects by `q <Matrix> cm <form content> Q`, so
+/// paths drawn inside forms (common for arXiv-stamped pages) are seen.
+fn inline_forms(
+    pdf: &lopdf::Document,
+    operations: Vec<lopdf::content::Operation>,
+    resources: Option<&lopdf::Dictionary>,
+    depth: usize,
+    budget: &mut usize,
+) -> Result<Vec<lopdf::content::Operation>> {
+    use lopdf::{Object, content::Operation};
+    let resolve = |o: &Object| -> Option<Object> {
+        match o {
+            Object::Reference(r) => pdf.get_object(*r).ok().cloned(),
+            other => Some(other.clone()),
+        }
+    };
+    let xobjects = resources
+        .and_then(|r| r.get(b"XObject").ok())
+        .and_then(resolve)
+        .and_then(|o| o.as_dict().ok().cloned());
+    let mask = |d: &lopdf::Dictionary| {
+        [b"ImageMask".as_slice(), b"IM".as_slice()]
+            .iter()
+            .any(|k| matches!(d.get(k), Ok(Object::Boolean(true))))
+    };
+    // An image mask paints its unit square: dvips/Ghostscript rules.
+    let unit_square = || {
+        let n = |v: i64| Object::Integer(v);
+        [
+            Operation::new("re", vec![n(0), n(0), n(1), n(1)]),
+            Operation::new("f", vec![]),
+        ]
+    };
+    let mut out = Vec::with_capacity(operations.len());
+    for op in operations {
+        *budget = budget
+            .checked_sub(1)
+            .ok_or_else(|| limit("content operations"))?;
+        if op.operator == "BI"
+            && let Some(Object::Stream(image)) = op.operands.first()
+        {
+            if mask(&image.dict) {
+                out.extend(unit_square());
+            }
+            continue;
+        }
+        let image_mask = (op.operator == "Do")
+            .then(|| op.operands.first().and_then(|n| n.as_name().ok()))
+            .flatten()
+            .and_then(|name| xobjects.as_ref()?.get(name).ok()?.as_reference().ok())
+            .and_then(|id| pdf.get_object(id).ok()?.as_stream().ok())
+            .is_some_and(|s| mask(&s.dict));
+        if image_mask {
+            out.extend(unit_square());
+            continue;
+        }
+        let form = (op.operator == "Do" && depth < 8)
+            .then(|| op.operands.first().and_then(|n| n.as_name().ok()))
+            .flatten()
+            .and_then(|name| xobjects.as_ref()?.get(name).ok()?.as_reference().ok())
+            .and_then(|id| pdf.get_object(id).ok()?.as_stream().ok())
+            .filter(|s| {
+                s.dict.get(b"Subtype").and_then(|t| t.as_name()).ok() == Some(b"Form".as_slice())
+            });
+        let Some(stream) = form else {
+            out.push(op);
+            continue;
+        };
+        let data = match stream.decompressed_content() {
+            Ok(d) => d,
+            Err(_) => stream.content.clone(),
+        };
+        let Ok(inner) = Content::decode(&data) else {
+            continue;
+        };
+        let own = stream
+            .dict
+            .get(b"Resources")
+            .ok()
+            .and_then(resolve)
+            .and_then(|o| o.as_dict().ok().cloned());
+        let inner = inline_forms(
+            pdf,
+            inner.operations,
+            own.as_ref().or(resources),
+            depth + 1,
+            budget,
+        )?;
+        out.push(Operation::new("q", vec![]));
+        if let Ok(Object::Array(m)) = stream.dict.get(b"Matrix")
+            && m.len() == 6
+        {
+            out.push(Operation::new("cm", m.clone()));
+        }
+        out.extend(inner);
+        out.push(Operation::new("Q", vec![]));
+    }
+    Ok(out)
+}
+
+fn page_of(pdf: &lopdf::Document, page: u32, options: &Options) -> Result<PageContent> {
+    let parse = |e: lopdf::Error| Error::Parse(e.to_string());
+    let max_bytes = options.limits.archive_bytes.min(usize::MAX as u64) as usize;
+    let pages = pdf.get_pages();
     let id = *pages
         .get(&page)
         .ok_or_else(|| invalid("page not found; pages are one-based"))?;

@@ -1,0 +1,105 @@
+//! `pdf-equations`: argument parsing and the real binary on a generated PDF.
+use clap::Parser;
+use omniattach_cli::args::{Cli, Command, TableOutputFormat};
+
+#[test]
+fn parses_optional_page_and_format() {
+    let cli = Cli::try_parse_from(["omniattach", "pdf-equations", "paper.pdf"]).unwrap();
+    let Command::PdfEquations(args) = cli.command else {
+        panic!("wrong command");
+    };
+    assert_eq!(args.page, None);
+    assert_eq!(args.output_format, TableOutputFormat::Json);
+    let cli = Cli::try_parse_from([
+        "omniattach",
+        "pdf-equations",
+        "paper.pdf",
+        "--page",
+        "3",
+        "--output-format",
+        "markdown",
+    ])
+    .unwrap();
+    let Command::PdfEquations(args) = cli.command else {
+        panic!("wrong command");
+    };
+    assert_eq!(args.page, Some(3));
+    assert_eq!(args.output_format, TableOutputFormat::Markdown);
+    assert!(Cli::try_parse_from(["omniattach", "pdf-equations", "a.pdf", "--page", "0"]).is_err());
+}
+
+#[cfg(feature = "documents")]
+mod binary {
+    use std::process::Command;
+
+    const CONTENT: &str = "BT /F1 10 Tf 1 0 0 1 200 300 Tm (x = y + 1) Tj ET\nBT /F1 10 Tf 1 0 0 1 450 300 Tm ((7)) Tj ET\n";
+
+    fn pdf() -> Vec<u8> {
+        let objects = [
+            "<< /Type /Catalog /Pages 2 0 R >>".to_owned(),
+            "<< /Type /Pages /Kids [3 0 R] /Count 1 >>".to_owned(),
+            "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 600 600] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>".to_owned(),
+            "<< /Type /Font /Subtype /Type1 /BaseFont /Times-Roman /Encoding /WinAnsiEncoding >>".to_owned(),
+            format!("<< /Length {} >>\nstream\n{CONTENT}\nendstream", CONTENT.len()),
+        ];
+        let mut bytes = b"%PDF-1.4\n".to_vec();
+        let mut offsets = Vec::new();
+        for (index, object) in objects.iter().enumerate() {
+            offsets.push(bytes.len());
+            bytes.extend_from_slice(format!("{} 0 obj\n{object}\nendobj\n", index + 1).as_bytes());
+        }
+        let xref = bytes.len();
+        bytes.extend_from_slice(b"xref\n0 6\n0000000000 65535 f \n");
+        for offset in offsets {
+            bytes.extend_from_slice(format!("{offset:010} 00000 n \n").as_bytes());
+        }
+        bytes.extend_from_slice(
+            format!("trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n{xref}\n%%EOF\n").as_bytes(),
+        );
+        bytes
+    }
+
+    fn run(extra: &[&str]) -> std::process::Output {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("eq.pdf");
+        std::fs::write(&path, pdf()).unwrap();
+        Command::new(env!("CARGO_BIN_EXE_omniattach"))
+            .arg("pdf-equations")
+            .arg(&path)
+            .args(extra)
+            .output()
+            .unwrap()
+    }
+
+    #[test]
+    fn json_and_markdown() {
+        let out = run(&[]);
+        assert!(
+            out.status.success(),
+            "{}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+        let json: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap();
+        assert_eq!(
+            json["schema_version"],
+            "omniattach/pdf-native-equations/0.1"
+        );
+        assert_eq!(json["equations"][0]["latex"], "x=y+1");
+        assert_eq!(json["equations"][0]["number"], "7");
+        let out = run(&["--output-format", "markdown"]);
+        assert_eq!(
+            String::from_utf8(out.stdout).unwrap(),
+            "## Page 1\n\n$$\nx=y+1 \\tag{7}\n$$\n\n"
+        );
+    }
+
+    #[test]
+    fn missing_page_and_output_cap_fail_cleanly() {
+        let out = run(&["--page", "2"]);
+        assert_eq!(out.status.code(), Some(3));
+        assert!(out.stdout.is_empty());
+        let out = run(&["--max-output-bytes", "10"]);
+        assert!(!out.status.success());
+        assert!(out.stdout.is_empty());
+    }
+}

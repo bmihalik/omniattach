@@ -33,6 +33,8 @@ pub enum Command {
     PdfTables(PdfTablesArgs),
     /// Convert one selected ruled-table candidate; does not export a directory.
     PdfTable(PdfTableArgs),
+    /// Rebuild native-text display equations as LaTeX (documents feature).
+    PdfEquations(PdfEquationsArgs),
     /// Resolve an advisory conversion route.
     Plan(PlanArgs),
     /// Convert and export a new durable directory.
@@ -67,6 +69,19 @@ pub struct PdfTableArgs {
     pub candidate: usize,
     #[arg(long, value_enum, default_value = "json")]
     pub output_format: TableOutputFormat,
+}
+#[derive(Debug, Args)]
+pub struct PdfEquationsArgs {
+    pub input: PathBuf,
+    /// One-based page; all pages when omitted.
+    #[arg(long, value_parser = clap::value_parser!(u32).range(1..))]
+    pub page: Option<u32>,
+    #[arg(long, value_enum, default_value = "json")]
+    pub output_format: TableOutputFormat,
+    #[arg(long, default_value_t = 536870912)]
+    pub max_input_bytes: u64,
+    #[arg(long, default_value_t = 16777216)]
+    pub max_output_bytes: u64,
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
 pub enum TableOutputFormat {

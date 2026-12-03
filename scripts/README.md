@@ -38,6 +38,9 @@ extract successfully and still differ from the reference.
   images and scores exact matches, agreement and timing.
 - `recognition_metrics.py IN.json NEW.json` re-scores a report offline with
   formatting-tolerant LaTeX comparison.
+- `native_vs_source.py PAPER.pdf SOURCE_DIR [--binary target/debug/omniattach] [-v]`
+  scores `omniattach pdf-equations` against the paper's LaTeX source (an
+  unpacked arXiv e-print) by equation number.
 
 ```sh
 python3 -m pip install -r scripts/equations/requirements.txt

@@ -3,7 +3,8 @@ use crate::{Error, Options, Result};
 use lopdf::{Dictionary, Document, Encoding, Object, ObjectId, content::Content};
 use std::{collections::BTreeMap, rc::Rc};
 mod candidates;
-use candidates::{Collector, PathTrace, bounds};
+mod tex_encoding;
+use candidates::{Collector, PathTrace, TextRun, bounds};
 pub use candidates::{PdfBounds, PdfElement, PdfElementAnchor, PdfElementKind};
 
 #[derive(Clone, Copy)]
@@ -87,6 +88,10 @@ fn resource<'a>(
     dict(pdf, r?.get(category).ok()?)?.get(name).ok()
 }
 struct Font<'a> {
+    /// BaseFont without a subset prefix (`ABCDEF+CMMI10` -> `CMMI10`).
+    name: Option<String>,
+    /// Computer Modern built-in encoding, for CM fonts without ToUnicode.
+    tex: Option<&'static [&'static str; 128]>,
     encoding: Option<Encoding<'a>>,
     cid: bool,
     widths: BTreeMap<u32, f64>,
@@ -96,7 +101,24 @@ struct Font<'a> {
 impl<'a> Font<'a> {
     fn new(pdf: &'a Document, d: &'a Dictionary) -> Self {
         let cid = d.get(b"Subtype").and_then(Object::as_name).ok() == Some(b"Type0".as_slice());
+        let name = d
+            .get(b"BaseFont")
+            .ok()
+            .map(|o| resolve(pdf, o))
+            .and_then(|o| o.as_name().ok())
+            .map(|n| {
+                let n = String::from_utf8_lossy(n);
+                match n.split_once('+') {
+                    Some((prefix, rest)) if prefix.len() == 6 => rest.to_owned(),
+                    _ => n.into_owned(),
+                }
+            });
+        let tex = (!cid && d.get(b"ToUnicode").is_err())
+            .then(|| name.as_deref().and_then(tex_encoding::table))
+            .flatten();
         let mut font = Self {
+            name,
+            tex,
             encoding: d.get_font_encoding(pdf).ok(),
             cid,
             widths: BTreeMap::new(),
@@ -289,14 +311,27 @@ impl Reader {
         let Some(font) = &state.font else {
             self.undecoded += 1;
             if let Some(c) = &mut self.collector {
-                c.text(self.operation, active, None, None, self.pending_space, None)?;
+                c.text(
+                    self.operation,
+                    active,
+                    TextRun {
+                        text: None,
+                        area: None,
+                        gap: self.pending_space,
+                        rotation: None,
+                        font: None,
+                    },
+                )?;
             }
             return Ok(());
         };
-        let text = font
-            .encoding
-            .as_ref()
-            .and_then(|e| Document::decode_text(e, bytes).ok());
+        let text = match font.tex {
+            Some(table) => Some(tex_encoding::decode(table, bytes)),
+            None => font
+                .encoding
+                .as_ref()
+                .and_then(|e| Document::decode_text(e, bytes).ok()),
+        };
         let device = Matrix::translate(0., state.rise).then(*tm).then(state.ctm);
         let (x, y) = device.origin();
         let height = (state.size * device.y_scale()).abs();
@@ -338,10 +373,13 @@ impl Reader {
                     c.text(
                         self.operation,
                         active,
-                        Some(&text),
-                        area(true)?,
-                        self.pending_space,
-                        rotation,
+                        TextRun {
+                            text: Some(&text),
+                            area: area(true)?,
+                            gap: self.pending_space,
+                            rotation,
+                            font: font.name.as_deref(),
+                        },
                     )?;
                 } else {
                     self.runs.push(Run {
@@ -361,10 +399,13 @@ impl Reader {
                 c.text(
                     self.operation,
                     active,
-                    None,
-                    area(true)?,
-                    self.pending_space,
-                    rotation,
+                    TextRun {
+                        text: None,
+                        area: area(true)?,
+                        gap: self.pending_space,
+                        rotation,
+                        font: font.name.as_deref(),
+                    },
                 )?;
             }
         }

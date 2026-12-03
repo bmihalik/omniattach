@@ -23,10 +23,11 @@ mod layout;
 pub mod ocr;
 mod open_rows;
 mod paths;
-mod rules;
+pub(crate) mod rules;
 mod stroked;
 
 pub use convert::convert_inspection;
+pub(crate) use discovery::page_rules;
 pub use discovery::{
     PdfTableCandidate, PdfTableDetector, PdfTableDiscovery, convert_pdf_table,
     convert_pdf_table_bytes, discover_pdf_tables, discover_pdf_tables_bytes,

@@ -1,9 +1,10 @@
-//! Opt-in synchronous table commands through the facade's documents re-export.
+//! Opt-in synchronous table and equation commands through the facade's
+//! documents re-export.
 #[cfg(feature = "documents")]
 use crate::args::TableOutputFormat;
 use crate::{
     CliError, Result, Runtime,
-    args::{PdfTableArgs, PdfTablesArgs},
+    args::{PdfEquationsArgs, PdfTableArgs, PdfTablesArgs},
 };
 use std::io::Write;
 
@@ -222,6 +223,67 @@ pub(super) fn convert(
         let _ = (args, pretty, runtime, out);
         Err(CliError::unsupported(
             "pdf-table requires the documents Cargo feature",
+        ))
+    }
+}
+
+/// Markdown: one `$$ … \tag{n} $$` display per equation, grouped by page.
+#[cfg(feature = "documents")]
+fn equations_markdown(scan: &omniattach::documents::pdf_equations::PdfEquationScan) -> String {
+    let mut out = String::new();
+    let mut page = 0;
+    for e in &scan.equations {
+        if e.page != page {
+            page = e.page;
+            out.push_str(&format!("## Page {page}\n\n"));
+        }
+        let tag = e
+            .number
+            .as_ref()
+            .map(|n| format!(" \\tag{{{n}}}"))
+            .unwrap_or_default();
+        out.push_str(&format!("$$\n{}{tag}\n$$\n\n", e.latex));
+    }
+    out
+}
+
+pub(super) fn equations(
+    args: &PdfEquationsArgs,
+    pretty: bool,
+    runtime: &Runtime,
+    out: &mut dyn Write,
+) -> Result<()> {
+    #[cfg(feature = "documents")]
+    {
+        runtime.check()?;
+        let mut options = omniattach::documents::Options::default();
+        let cap = usize::try_from(args.max_input_bytes)
+            .map_err(|_| CliError::usage("max-input-bytes is too large on this platform"))?;
+        options.limits.input_bytes = options.limits.input_bytes.min(cap);
+        let scan = omniattach::documents::pdf_equations::find_pdf_equations(
+            &args.input,
+            args.page,
+            &options,
+        )
+        .map_err(map_error)?;
+        match args.output_format {
+            TableOutputFormat::Json => emit(&scan, pretty, args.max_output_bytes, runtime, out),
+            TableOutputFormat::Markdown => {
+                let text = equations_markdown(&scan);
+                if text.len() as u64 > args.max_output_bytes {
+                    return Err(CliError::limit("equation command output bytes"));
+                }
+                runtime.check()?;
+                out.write_all(text.as_bytes())?;
+                Ok(())
+            }
+        }
+    }
+    #[cfg(not(feature = "documents"))]
+    {
+        let _ = (args, pretty, runtime, out);
+        Err(CliError::unsupported(
+            "pdf-equations requires the documents Cargo feature",
         ))
     }
 }

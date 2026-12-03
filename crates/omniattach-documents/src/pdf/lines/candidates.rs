@@ -39,9 +39,21 @@ pub struct PdfElement {
     /// text (at least 0.5 degrees). Bounds then enclose the rotated run.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub text_rotation: Option<f64>,
+    /// Font of a text run (BaseFont without subset prefix), when named.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub font: Option<String>,
     pub pixel_size: Option<[u32; 2]>,
     pub derived_from: Vec<usize>,
     pub evidence: Vec<String>,
+}
+/// One decoded text-show run for [`Collector::text`].
+pub(super) struct TextRun<'a> {
+    pub text: Option<&'a str>,
+    pub area: Option<PdfBounds>,
+    /// A word gap precedes the run.
+    pub gap: bool,
+    pub rotation: Option<f64>,
+    pub font: Option<&'a str>,
 }
 pub(super) fn bounds<I: IntoIterator<Item = [f64; 2]>>(
     points: I,
@@ -97,6 +109,7 @@ impl Collector {
             text: None,
             word_gap_before: false,
             text_rotation: None,
+            font: None,
             pixel_size: None,
             derived_from: Vec::new(),
             evidence: Vec::new(),
@@ -115,14 +128,19 @@ impl Collector {
         &mut self,
         operation: usize,
         forms: &[(u32, u16)],
-        text: Option<&str>,
-        area: Option<PdfBounds>,
-        gap: bool,
-        rotation: Option<f64>,
+        run: TextRun<'_>,
     ) -> Result<()> {
+        let TextRun {
+            text,
+            area,
+            gap,
+            rotation,
+            font,
+        } = run;
         let mut element = self.element(PdfElementKind::Text, operation, forms);
         element.bounds = area;
         element.text_rotation = rotation;
+        element.font = font.map(str::to_owned);
         element.text = text.map(str::to_owned);
         element.word_gap_before = gap;
         element.evidence.push(

@@ -1,6 +1,15 @@
-//! Opt-in recognition of explicitly selected native PDF image occurrences.
+//! PDF equations: native-text display equations rebuilt as LaTeX
+//! ([`find_pdf_equations`]) and opt-in recognition of selected image
+//! occurrences through an [`EquationRecognizer`].
+mod latex;
+mod layout;
+mod native;
 use crate::{
     Block, BlockKind, Diagnostic, Document, Error, ExtractedAsset, Options, Result, SourceSpan,
+};
+pub use native::{
+    NATIVE_EQUATION_SCHEMA, PdfEquation, PdfEquationScan, find_pdf_equations,
+    find_pdf_equations_bytes,
 };
 use serde::Serialize;
 use std::collections::BTreeSet;

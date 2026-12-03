@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+### PDF equations: native-text extraction
+
+- New `pdf_equations::{find_pdf_equations, find_pdf_equations_bytes}` and CLI `pdf-equations INPUT [--page N] [--output-format json|markdown]`: display equations typeset as text are found (prose vs. math lines, fraction bars, equation numbers) and rebuilt as LaTeX (fractions, roots, limits, accents, scripts, Greek, math alphabets). Schema `omniattach/pdf-native-equations/0.1`. Tested on arXiv papers against their LaTeX sources (Attention, DDPM, VAE; Adam, hep-th/9711200 by eye) and Wikipedia's browser-rendered Maxwell's equations through ignored, environment-driven tests.
+- Inspection: simple TeX fonts without ToUnicode (CMMI, CMSY, CMEX, CMR, ...) are decoded with the OT1/OML/OMS/OMX encodings instead of as Latin text, and text runs gain an optional `font` (BaseFont without subset prefix).
+- Rules for equations also come from Form XObjects and image-mask rules (dvips/Ghostscript). Table discovery is unchanged (identical output on the 618-page comparison corpus).
+
 ### PDF tables: layout, rotated and scanned tables
 
 - New `layout` detector, used when the strict ruled-grid detectors decline a page or find nothing: rules from any painting style (stroked, thin fills, shaded cell/row edges, multi-cell fill paths), clips and images tolerated, columns from vertical rules or shared whitespace, rows from rules and text lines, captions dropped, tables cut by the page edge closed where their column rules end. Pages that used to fail with "clipped", "XObjects" or "mixed stroked/filled" now return candidates (or none) instead of an error. Strict-detector results are unchanged on the 618-page comparison corpus.
