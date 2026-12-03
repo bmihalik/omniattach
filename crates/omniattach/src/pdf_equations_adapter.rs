@@ -40,6 +40,9 @@ struct Selection {
     /// Image occurrence blocks to recognize; detected image equations when omitted.
     #[serde(default)]
     block_ids: Option<Vec<String>>,
+    /// Document limits, as for document routes.
+    #[serde(default)]
+    limits: Option<Value>,
 }
 struct EquationConverter {
     config: EquationWorkerConfig,
@@ -60,7 +63,17 @@ impl Converter for EquationConverter {
             .map_err(|e| Error::Configuration(e.to_string()))?;
         let limits = EquationLimits::default();
         let mut base_request = request.clone();
-        base_request.options = Value::Null;
+        base_request.options = match &selection.limits {
+            Some(limits) => json!({ "limits": limits }),
+            None => Value::Null,
+        };
+        let doc_options = documents::Options {
+            limits: match &selection.limits {
+                Some(limits) => crate::documents_defaults::parse_limits(limits)?,
+                None => documents::Limits::default(),
+            },
+            ..Default::default()
+        };
         let mut data =
             crate::pdf_images_adapter::PdfImageConverter.convert(input, &base_request, job)?;
         let payload = data
@@ -74,9 +87,8 @@ impl Converter for EquationConverter {
             None => {
                 let bytes = fs::read(&input.path)?;
                 let name = input.source.name.as_str();
-                let scan =
-                    find_pdf_equations_bytes(name, &bytes, None, &documents::Options::default())
-                        .map_err(Error::Document)?;
+                let scan = find_pdf_equations_bytes(name, &bytes, None, &doc_options)
+                    .map_err(Error::Document)?;
                 job.check()?;
                 image_equation_blocks(&doc, &scan)
                     .into_iter()

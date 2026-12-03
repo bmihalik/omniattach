@@ -109,6 +109,23 @@ pub fn make_request(args: &RequestArgs) -> Result<EngineRequest> {
         }
         map.insert("dehyphenate_max_tokens".into(), json!(n));
     }
+    let limits = args.limits.entries();
+    if !limits.is_empty() {
+        let map = request_options
+            .as_object_mut()
+            .ok_or_else(|| CliError::usage("options JSON must be an object"))?;
+        let entry = map.entry("limits").or_insert_with(|| json!({}));
+        let target = entry
+            .as_object_mut()
+            .ok_or_else(|| CliError::usage("limits in options JSON must be an object"))?;
+        for (name, value) in limits {
+            if target.insert(name.into(), json!(value)).is_some() {
+                return Err(CliError::usage(format!(
+                    "--max-* flag conflicts with limits.{name} in options JSON"
+                )));
+            }
+        }
+    }
     Ok(EngineRequest {
         input: args.input.clone(),
         goal: args.goal.clone(),

@@ -126,11 +126,13 @@ fn form_cycles_and_invocation_budget_fail_explicitly() {
         false,
     );
     let mut options = raw_options();
-    options.limits.archive_entries = 1;
+    options.limits.pdf_form_invocations = 1;
     assert!(matches!(
         extract_bytes("forms.pdf", &bytes, &options),
-        Err(Error::LimitExceeded(_))
+        Err(Error::LimitExceeded(m)) if m.contains("pdf_form_invocations")
     ));
+    options.limits.pdf_form_invocations = 2;
+    assert!(extract_bytes("forms.pdf", &bytes, &options).is_ok());
 }
 #[test]
 fn ocr_success_empty_and_failure_keep_page_diagnostics() {

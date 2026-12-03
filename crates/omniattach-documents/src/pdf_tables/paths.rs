@@ -182,8 +182,8 @@ pub(super) fn scan(
                 {
                     segments.push((c, s));
                 }
-                if segments.len() > options.limits.archive_entries {
-                    return Err(limit("path segments"));
+                if segments.len() > options.limits.pdf_path_segments {
+                    return Err(limit("path segments (pdf_path_segments)"));
                 }
                 if segments
                     .iter()
@@ -253,8 +253,8 @@ pub(super) fn scan(
             }
             _ => {}
         }
-        if segments.len() > options.limits.archive_entries {
-            return Err(limit("path segments"));
+        if segments.len() > options.limits.pdf_path_segments {
+            return Err(limit("path segments (pdf_path_segments)"));
         }
     }
     if !stack.is_empty() || pending_clip {

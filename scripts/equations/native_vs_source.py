@@ -11,11 +11,13 @@ difflib's ratio. Simple \\newcommand macros are expanded.
 import json, re, subprocess, sys, difflib, glob, os
 
 def read_tex(d):
-    main = None
-    texs = glob.glob(f'{d}/**/*.tex', recursive=True)
-    for t in texs:
+    # The main file has \begin{document}; e-prints may also ship templates
+    # that do, so take the largest.
+    main, size = None, -1
+    for t in glob.glob(f'{d}/**/*.tex', recursive=True):
         s = open(t, errors='ignore').read()
-        if r'\begin{document}' in s: main = t
+        if r'\begin{document}' in s and len(s) > size:
+            main, size = t, len(s)
     s = open(main, errors='ignore').read()
     def inc(m):
         name = m.group(1)
@@ -151,9 +153,10 @@ def main(argv):
     p.add_argument('pdf'); p.add_argument('source')
     p.add_argument('--binary', default='target/debug/omniattach')
     p.add_argument('-v', action='store_true', help='print every equation')
+    p.add_argument('extra', nargs='*', help='more pdf-equations arguments, after --')
     a = p.parse_args(argv)
     truth = numbered(read_tex(a.source))
-    out = subprocess.run([a.binary, 'pdf-equations', a.pdf], capture_output=True, text=True, check=True)
+    out = subprocess.run([a.binary, 'pdf-equations', a.pdf, *a.extra], capture_output=True, text=True, check=True)
     found = {e['number']: e for e in json.loads(out.stdout)['equations'] if e['number']}
     scores = []
     for k, t in enumerate(truth, 1):

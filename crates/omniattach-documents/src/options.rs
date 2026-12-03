@@ -1,14 +1,24 @@
 use crate::xml::XmlTableSpec;
 use std::sync::Arc;
 
-#[derive(Debug, Clone)]
+/// Work bounds for one extraction. Every field has a default; JSON input
+/// (`{"pdf_form_invocations": 50000}`) may set any subset.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(default, deny_unknown_fields)]
 pub struct Limits {
     pub input_bytes: usize,
+    /// Decompressed/archive bytes, PDF image bytes, table text bytes.
     pub archive_bytes: u64,
+    /// Archive members, exported assets (images), EPUB spine items.
     pub archive_entries: usize,
+    /// XML nodes; also PDF content operations per page.
     pub xml_nodes: u32,
     pub blocks: usize,
     pub cells: usize,
+    /// Form XObject calls per PDF (plots are often thousands of Forms).
+    pub pdf_form_invocations: usize,
+    /// Path segments and rules per PDF page (tables, equation rules).
+    pub pdf_path_segments: usize,
 }
 impl Default for Limits {
     fn default() -> Self {
@@ -19,6 +29,8 @@ impl Default for Limits {
             xml_nodes: 1_000_000,
             blocks: 100_000,
             cells: 1_000_000,
+            pdf_form_invocations: 10_000,
+            pdf_path_segments: 10_000,
         }
     }
 }

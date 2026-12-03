@@ -40,6 +40,50 @@ pub enum Command {
     /// Convert and export a new durable directory.
     Convert(ConvertArgs),
 }
+/// Extraction work limits (omniattach-documents `Limits`); unset flags keep
+/// the library defaults. A document that hits a limit fails with
+/// LIMIT_EXCEEDED naming the limit to raise.
+#[derive(Debug, Clone, Default, Args)]
+pub struct LimitArgs {
+    /// Form XObject calls per PDF [library default 10000].
+    #[arg(long, value_parser = clap::value_parser!(u64).range(1..))]
+    pub max_pdf_forms: Option<u64>,
+    /// Path segments and drawn rules per PDF page [default 10000].
+    #[arg(long, value_parser = clap::value_parser!(u64).range(1..))]
+    pub max_pdf_path_segments: Option<u64>,
+    /// Archive members and exported assets [default 10000].
+    #[arg(long, value_parser = clap::value_parser!(u64).range(1..))]
+    pub max_archive_entries: Option<u64>,
+    /// Decompressed bytes (archives, PDF streams and images) [default 268435456].
+    #[arg(long, value_parser = clap::value_parser!(u64).range(1..))]
+    pub max_archive_bytes: Option<u64>,
+    /// XML nodes, and PDF content operations per page [default 1000000].
+    #[arg(long, value_parser = clap::value_parser!(u64).range(1..=u64::from(u32::MAX)))]
+    pub max_xml_nodes: Option<u64>,
+    /// Output blocks [default 100000].
+    #[arg(long, value_parser = clap::value_parser!(u64).range(1..))]
+    pub max_blocks: Option<u64>,
+    /// Table cells [default 1000000].
+    #[arg(long, value_parser = clap::value_parser!(u64).range(1..))]
+    pub max_cells: Option<u64>,
+}
+impl LimitArgs {
+    /// The set flags as `Limits` field names and values.
+    pub fn entries(&self) -> Vec<(&'static str, u64)> {
+        [
+            ("pdf_form_invocations", self.max_pdf_forms),
+            ("pdf_path_segments", self.max_pdf_path_segments),
+            ("archive_entries", self.max_archive_entries),
+            ("archive_bytes", self.max_archive_bytes),
+            ("xml_nodes", self.max_xml_nodes),
+            ("blocks", self.max_blocks),
+            ("cells", self.max_cells),
+        ]
+        .into_iter()
+        .filter_map(|(name, value)| value.map(|v| (name, v)))
+        .collect()
+    }
+}
 #[derive(Debug, Args)]
 pub struct PdfTablesArgs {
     pub input: PathBuf,
@@ -59,6 +103,8 @@ pub struct PdfTablesArgs {
     /// Raster resolution for --ocr.
     #[arg(long, default_value_t = 300, value_parser = clap::value_parser!(u32).range(72..=1200))]
     pub ocr_dpi: u32,
+    #[command(flatten)]
+    pub limits: LimitArgs,
 }
 #[derive(Debug, Args)]
 pub struct PdfTableArgs {
@@ -93,6 +139,8 @@ pub struct PdfEquationsArgs {
     pub max_input_bytes: u64,
     #[arg(long, default_value_t = 16777216)]
     pub max_output_bytes: u64,
+    #[command(flatten)]
+    pub limits: LimitArgs,
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
 pub enum TableOutputFormat {
@@ -150,6 +198,9 @@ pub struct RequestArgs {
     pub timeout_ms: Option<u64>,
     #[arg(long)]
     pub scratch_parent: Option<PathBuf>,
+    /// Document limits, sent as the `limits` route option.
+    #[command(flatten)]
+    pub limits: LimitArgs,
 }
 #[derive(Debug, Args)]
 pub struct PlanArgs {

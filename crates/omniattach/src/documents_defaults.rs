@@ -44,6 +44,27 @@ struct DocumentConfig {
     language: String,
     dpi: u32,
     dehyphenate_max_tokens: usize,
+    limits: Limits,
+}
+
+/// `limits` request option: any subset of [`Limits`] except `input_bytes`
+/// (set by the job policy, `--max-input-bytes`). Values must be positive.
+pub(crate) fn parse_limits(value: &serde_json::Value) -> Result<Limits> {
+    let map = value
+        .as_object()
+        .ok_or_else(|| Error::Configuration("limits option must be an object".into()))?;
+    if map.contains_key("input_bytes") {
+        return Err(Error::Configuration(
+            "limits.input_bytes is set by the job policy (max_input_bytes)".into(),
+        ));
+    }
+    if map.values().any(|v| v.as_u64().is_none_or(|n| n == 0)) {
+        return Err(Error::Configuration(
+            "limits values must be positive integers".into(),
+        ));
+    }
+    serde_json::from_value(value.clone())
+        .map_err(|e| Error::Configuration(format!("limits option: {e}")))
 }
 fn parse_document_options(options: &serde_json::Value) -> Result<DocumentConfig> {
     let mut cfg = DocumentConfig {
@@ -51,6 +72,7 @@ fn parse_document_options(options: &serde_json::Value) -> Result<DocumentConfig>
         language: "eng".into(),
         dpi: 300,
         dehyphenate_max_tokens: Options::default().dehyphenate_max_tokens,
+        limits: Limits::default(),
     };
     let mut language_or_dpi_set = false;
     match options {
@@ -68,7 +90,8 @@ fn parse_document_options(options: &serde_json::Value) -> Result<DocumentConfig>
                         cfg.dpi = value.as_u64().and_then(|n| u32::try_from(n).ok()).filter(|d| (72..=1200).contains(d)).ok_or_else(|| Error::Configuration("ocr_dpi option must be an integer in 72..=1200".into()))?; language_or_dpi_set = true;
                     }
                     "dehyphenate_max_tokens" => cfg.dehyphenate_max_tokens = value.as_u64().filter(|n| *n <= 64).and_then(|n| usize::try_from(n).ok()).ok_or_else(|| Error::Configuration("dehyphenate_max_tokens option must be an integer in 0..=64".into()))?,
-                    _ => return Err(Error::Configuration("document routes accept only ocr, ocr_language, ocr_dpi and dehyphenate_max_tokens; call omniattach-documents directly for mappings".into())),
+                    "limits" => cfg.limits = parse_limits(value)?,
+                    _ => return Err(Error::Configuration("document routes accept only ocr, ocr_language, ocr_dpi, dehyphenate_max_tokens and limits; call omniattach-documents directly for mappings".into())),
                 }
             }
             if language_or_dpi_set && !cfg.enabled {
@@ -157,7 +180,7 @@ impl Converter for DocumentConverter {
             limits: Limits {
                 input_bytes: usize::try_from(context.policy().max_input_bytes)
                     .unwrap_or(usize::MAX),
-                ..Default::default()
+                ..ocr.limits.clone()
             },
             pdf_ocr,
             dehyphenate_max_tokens: ocr.dehyphenate_max_tokens,
@@ -264,6 +287,25 @@ mod option_tests {
         .unwrap();
         assert!(cfg.enabled);
         assert_eq!(cfg.dehyphenate_max_tokens, 0);
+    }
+    #[test]
+    fn limits_option_sets_a_subset_and_rejects_policy_and_bad_values() {
+        let cfg =
+            parse_document_options(&json!({"limits": {"pdf_form_invocations": 50000}})).unwrap();
+        assert_eq!(cfg.limits.pdf_form_invocations, 50_000);
+        assert_eq!(cfg.limits.cells, Limits::default().cells);
+        for bad in [
+            json!({"input_bytes": 5}),
+            json!({"pdf_form_invocations": 0}),
+            json!({"pdf_form_invocations": "5"}),
+            json!({"pdf_forms": 5}),
+            json!(5),
+        ] {
+            assert!(
+                parse_document_options(&json!({ "limits": bad })).is_err(),
+                "{bad}"
+            );
+        }
     }
     #[test]
     fn document_option_types_ranges_unknown_keys_and_ocr_rules() {

@@ -221,7 +221,10 @@ How it works (`src/pdf_equations/`):
    the next one become one `aligned` equation when nothing else lies between
    them (up to two outermost lines set more than two line heights apart,
    such as running headers and page numbers, are ignored), at most one of
-   them is numbered, and the break falls at a relation or operator.
+   them is numbered, and either the break falls at a relation or operator
+   or the first relations of the two rows share one column (a page-broken
+   `align`). A display that fills a whole page body keeps the chain open,
+   so one equation can run over any number of pages.
 4. Inline math: in prose lines, runs in a math font, a non-text font, with
    math symbols, or small and off the baseline (text-font scripts) are math;
    nearby small runs above and below the line join them. A prose-font run
@@ -262,6 +265,7 @@ environment names; rows split at top-level `\\` only):
 | Neural ODE (1806.07366) | 53 | 50 | 0.846 | 33 |
 | DDIM (2010.02502) | 67 | 67 | 0.895 | 47 |
 | VAE tutorial (1606.05908) | 22 | 17 | 0.710 | 12 |
+| Diffusion (1503.03585), `--max-pdf-forms 20000` | 64 | 51 | 0.565 | 27 |
 
 Adam (1412.6980), hep-th/9711200 and Wikipedia's Maxwell's equations PDF were
 checked by eye.
@@ -320,11 +324,31 @@ about 2–6 s; the whole run took 2 min 12 s.
 
 ## Limits
 
-Existing `Options::limits` bound input bytes, decompression, elements, pages and
-operations. Table code reuses them (`cells`, `blocks`, `archive_bytes` for text,
-`archive_entries` for path segments, `xml_nodes` for content operations) and adds
-fixed caps: 257 boundaries per axis, 16,384 cells, 128 candidates per page, 8 MiB
-table text. These are work bounds, not an OS sandbox; use isolated workers for
+`Options::limits` (`Limits`) bounds the work of one extraction. Every field
+has a default and can be set from the API, from JSON (`Limits` is
+`Deserialize`; any subset of fields), as the `limits` option of the document,
+`custom:pdf-images` and `custom:pdf-equations` routes (`input_bytes` there comes
+from the job policy), and from the CLI:
+
+| Field | Default | CLI flag | Bounds |
+|---|---|---|---|
+| `input_bytes` | 64 MiB | `--max-input-bytes` | Input file |
+| `archive_bytes` | 256 MiB | `--max-archive-bytes` | Decompressed streams, images, table text |
+| `archive_entries` | 10,000 | `--max-archive-entries` | Archive members, exported assets |
+| `xml_nodes` | 1,000,000 | `--max-xml-nodes` | XML nodes; PDF content operations per page |
+| `blocks` | 100,000 | `--max-blocks` | Output blocks, equations |
+| `cells` | 1,000,000 | `--max-cells` | Table cells |
+| `pdf_form_invocations` | 10,000 | `--max-pdf-forms` | Form XObject calls per PDF (plots drawn as many Forms) |
+| `pdf_path_segments` | 10,000 | `--max-pdf-path-segments` | Path segments and drawn rules per page |
+
+The flags exist on `convert`/`plan` (sent as the `limits` option; a flag and
+the same key in `--options-json` is an error) and on `pdf-tables`, `pdf-table`
+and `pdf-equations`. A document that hits a limit fails with `LIMIT_EXCEEDED`
+(exit 6), and the message names the limit, e.g. `PDF Form invocations
+(pdf_form_invocations); raise it with --max-pdf-forms`. Example: the diffusion
+paper 1503.03585 needs `--max-pdf-forms 20000`. Table code also has fixed caps:
+257 boundaries per axis, 16,384 cells, 128 candidates per page, 8 MiB table
+text. These are work bounds, not an OS sandbox; use isolated workers for
 untrusted input.
 
 ## Source map
@@ -390,12 +414,12 @@ ruled like tables (they produce layout candidates), small OCR digits.
 
 Equations: inline math is found by font and symbol evidence, so math set in
 the body font between words (`x = 3` all in Times) is missed, and single
-variables make up most inline items; a page-break continuation is joined only
-across two pages and only when the break falls at a relation or operator (no
-tested real paper has one; generated PDFs cover it); glyphs drawn as vector
-outlines (e.g. Chrome's `∯`) are missing; PDFs with more Form XObject calls
-than `Options::limits.archive_entries` (e.g. 1503.03585) fail in the shared
-content interpreter, ordinary extraction included; fonts without any Unicode
+variables make up most inline items; page-break joining needs a relation or
+operator at the break or aligned relations, so a break inside a long sum
+between two operands is missed, and a float or footnote between the parts
+keeps them apart (no tested real paper has a page-broken display; generated
+PDFs cover it); glyphs drawn as vector outlines (e.g. Chrome's `∯`) are
+missing; fonts without any Unicode
 mapping (some Word/InDesign Cambria Math PDFs) give unreadable text. Image
 equations: detection is geometric (a small standalone figure can match), images
 behind filter chains (e.g. ASCII85 + Flate) or inline images are not exported,

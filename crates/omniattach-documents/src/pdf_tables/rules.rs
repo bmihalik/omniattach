@@ -128,8 +128,8 @@ pub(crate) fn collect_raw(
             kept.retain_mut(|r| r.clip(clip));
             rules.extend(kept);
         }
-        if rules.len() > options.limits.archive_entries {
-            return Err(super::limit("table rules"));
+        if rules.len() > options.limits.pdf_path_segments {
+            return Err(super::limit("table rules (pdf_path_segments)"));
         }
         Ok(())
     })?;

@@ -155,7 +155,7 @@ pub fn find_pdf_equations_bytes(
     }
     join_page_breaks(&mut scans);
     for page in scans {
-        for (equation, _) in page.found {
+        for Found { equation, .. } in page.found {
             if scan.equations.len() >= options.limits.blocks {
                 scan.warnings.push("equation limit reached".into());
                 return Ok(scan);
@@ -171,60 +171,99 @@ pub fn find_pdf_equations_bytes(
 /// left out).
 struct PageScan {
     page: u32,
-    found: Vec<(PdfEquation, Vec<Vec<layout::Node>>)>,
+    found: Vec<Found>,
     top: f64,
     bottom: f64,
     h: f64,
 }
 
+/// An equation with, for displays, its layout rows and the x of the first
+/// relation in its first and last row.
+struct Found {
+    equation: PdfEquation,
+    rows: Vec<Vec<layout::Node>>,
+    first_x: Option<f64>,
+    last_x: Option<f64>,
+}
+
+impl Found {
+    fn other(equation: PdfEquation) -> Self {
+        Self {
+            equation,
+            rows: Vec::new(),
+            first_x: None,
+            last_x: None,
+        }
+    }
+}
+
 /// A display that ends one page body and one that starts the next become
-/// one equation when at most one is numbered and the break falls at a
-/// relation or operator (a row starting with `=`, or ending with `+`).
+/// one equation when at most one of them is numbered and either the break
+/// falls at a relation or operator (a row starting with `=`, or ending
+/// with `+`) or their relations share one column (a page-broken `align`).
+/// A display that fills a whole page carries the chain on, so an equation
+/// can run over any number of pages.
 fn join_page_breaks(scans: &mut [PageScan]) {
-    for k in 1..scans.len() {
-        let (before, after) = scans.split_at_mut(k);
-        let (a, b) = (&mut before[k - 1], &mut after[0]);
-        if b.page != a.page + 1 {
-            continue;
-        }
-        let last = (0..a.found.len())
-            .filter(|&i| !a.found[i].1.is_empty())
-            .min_by(|&x, &y| {
-                a.found[x]
-                    .0
-                    .bounds
-                    .bottom
-                    .total_cmp(&a.found[y].0.bounds.bottom)
+    // The equation the chain would extend: (page index, equation index).
+    let mut open: Option<(usize, usize)> = None;
+    for k in 0..scans.len() {
+        let first = (0..scans[k].found.len())
+            .filter(|&i| !scans[k].found[i].rows.is_empty())
+            .max_by(|&x, &y| {
+                let (x, y) = (&scans[k].found[x].equation, &scans[k].found[y].equation);
+                x.bounds.top.total_cmp(&y.bounds.top)
             });
-        let first = (0..b.found.len())
-            .filter(|&i| !b.found[i].1.is_empty())
-            .max_by(|&x, &y| b.found[x].0.bounds.top.total_cmp(&b.found[y].0.bounds.top));
-        let (Some(i), Some(j)) = (last, first) else {
-            continue;
-        };
-        let (upper, lower) = (&a.found[i], &b.found[j]);
-        let joins = upper.0.bounds.bottom - 0.5 * a.h <= a.bottom
-            && lower.0.bounds.top + 0.5 * b.h >= b.top
-            && !(upper.0.number.is_some() && lower.0.number.is_some())
-            && (upper.0.end_page.is_none())
-            && continues(upper.1.last(), lower.1.first());
-        if !joins {
-            continue;
+        let mut joined_into = None;
+        if let (Some((p, i)), Some(j)) = (open, first) {
+            let (before, after) = scans.split_at_mut(k);
+            let (a, b) = (&mut before[p], &mut after[0]);
+            let last_page = a.found[i].equation.end_page.unwrap_or(a.page);
+            let (upper, lower) = (&a.found[i], &b.found[j]);
+            let aligned = matches!((upper.last_x, lower.first_x),
+                (Some(x), Some(y)) if (x - y).abs() < 2.0);
+            let joins = b.page == last_page + 1
+                && lower.equation.bounds.top + 0.5 * b.h >= b.top
+                && !(upper.equation.number.is_some() && lower.equation.number.is_some())
+                && (aligned || continues(upper.rows.last(), lower.rows.first()));
+            if joins {
+                let lower = b.found.remove(j);
+                let upper = &mut a.found[i];
+                upper.rows.extend(lower.rows);
+                upper.last_x = lower.last_x;
+                let target = &mut upper.equation;
+                target.latex = latex::aligned(&upper.rows);
+                target.number = target.number.take().or(lower.equation.number);
+                target.end_page = Some(b.page);
+                target.text = format!("{} {}", target.text, lower.equation.text);
+                target
+                    .source_sequences
+                    .extend(lower.equation.source_sequences);
+                target.source_sequences.sort_unstable();
+                target.warnings = warnings_for(&target.latex);
+                target.warnings.push(format!(
+                    "continues to page {}; bounds cover page {} only",
+                    b.page, a.page
+                ));
+                // Still open when the part on this page also ends its body;
+                // otherwise another display may end this page.
+                let reaches_bottom = lower.equation.bounds.bottom - 0.5 * b.h <= b.bottom;
+                joined_into = Some(reaches_bottom.then_some((p, i)));
+            }
         }
-        let (equation, rows) = b.found.remove(j);
-        let (target, target_rows) = &mut a.found[i];
-        target_rows.extend(rows);
-        target.latex = latex::aligned(target_rows);
-        target.number = target.number.take().or(equation.number);
-        target.end_page = Some(b.page);
-        target.text = format!("{} {}", target.text, equation.text);
-        target.source_sequences.extend(equation.source_sequences);
-        target.source_sequences.sort_unstable();
-        target.warnings = warnings_for(&target.latex);
-        target.warnings.push(format!(
-            "continues on page {}; bounds cover page {} only",
-            b.page, a.page
-        ));
+        open = match joined_into {
+            Some(Some(still_open)) => Some(still_open),
+            _ => {
+                let page = &scans[k];
+                (0..page.found.len())
+                    .filter(|&i| !page.found[i].rows.is_empty())
+                    .min_by(|&x, &y| {
+                        let (x, y) = (&page.found[x].equation, &page.found[y].equation);
+                        x.bounds.bottom.total_cmp(&y.bounds.bottom)
+                    })
+                    .filter(|&i| page.found[i].equation.bounds.bottom - 0.5 * page.h <= page.bottom)
+                    .map(|i| (k, i))
+            }
+        };
     }
 }
 
@@ -671,7 +710,7 @@ fn page_equations(
         .collect();
     let groups = environments(blocks, &runs, h);
     let mut used = vec![false; runs.len()];
-    let mut out: Vec<(PdfEquation, Vec<Vec<layout::Node>>)> = Vec::new();
+    let mut out: Vec<Found> = Vec::new();
     for group in groups {
         for s in &group {
             for &i in &s.runs {
@@ -687,11 +726,11 @@ fn page_equations(
     }
     for line in &prose_lines {
         let found = inline(page, line, &runs, &mut used, &bars, h, &textual);
-        out.extend(found.into_iter().map(|e| (e, Vec::new())));
+        out.extend(found.into_iter().map(Found::other));
     }
     let found = image_equations(page, images, &prose_lines, &orphans, &runs, h);
-    out.extend(found.into_iter().map(|e| (e, Vec::new())));
-    out.sort_by(|(a, _), (b, _)| {
+    out.extend(found.into_iter().map(Found::other));
+    out.sort_by(|Found { equation: a, .. }, Found { equation: b, .. }| {
         b.bounds
             .top
             .total_cmp(&a.bounds.top)
@@ -879,13 +918,7 @@ fn warnings_for(latex: &str) -> Vec<String> {
     }
 }
 
-fn display(
-    page: u32,
-    group: Vec<Segment>,
-    runs: &[Run],
-    bars: &[Bar],
-    h: f64,
-) -> (PdfEquation, Vec<Vec<layout::Node>>) {
+fn display(page: u32, group: Vec<Segment>, runs: &[Run], bars: &[Bar], h: f64) -> Found {
     let mut rows: Vec<Vec<layout::Node>> = Vec::new();
     for block in &group {
         let glyphs = glyphs_of(block, runs);
@@ -941,7 +974,12 @@ fn display(
         end_page: None,
         context: None,
     };
-    (equation, rows)
+    Found {
+        equation,
+        rows,
+        first_x: group.first().and_then(|s| first_relation_x(s, runs, h)),
+        last_x: group.last().and_then(|s| first_relation_x(s, runs, h)),
+    }
 }
 
 /// Tightly stacked `align` rows (tall fractions touching the next row)

@@ -28,9 +28,13 @@ impl Converter for PdfImageConverter {
         job: &JobContext,
     ) -> Result<ConversionData> {
         job.check()?;
-        if request.options != serde_json::Value::Null && request.options != serde_json::json!({}) {
-            return Err(Error::Configuration("pdf-images accepts no request options; OCR and dehyphenation do not apply to this experimental raw-run projection".into()));
-        }
+        let limits = match &request.options {
+            serde_json::Value::Null => documents::Limits::default(),
+            serde_json::Value::Object(map) if map.keys().all(|k| k == "limits") => map
+                .get("limits")
+                .map_or_else(|| Ok(documents::Limits::default()), crate::documents_defaults::parse_limits)?,
+            _ => return Err(Error::Configuration("pdf-images accepts only a limits option; OCR and dehyphenation do not apply to this experimental raw-run projection".into())),
+        };
         if job.policy().max_export_files < 2 {
             return Err(Error::Limit(
                 "pdf-images requires two document artifacts plus image artifacts".into(),
@@ -39,13 +43,11 @@ impl Converter for PdfImageConverter {
         let options = documents::Options {
             limits: documents::Limits {
                 input_bytes: usize::try_from(job.policy().max_input_bytes).unwrap_or(usize::MAX),
-                archive_bytes: documents::Limits::default()
-                    .archive_bytes
-                    .min(job.policy().max_export_bytes),
-                archive_entries: documents::Limits::default()
+                archive_bytes: limits.archive_bytes.min(job.policy().max_export_bytes),
+                archive_entries: limits
                     .archive_entries
                     .min(job.policy().max_export_files.saturating_sub(2)),
-                ..Default::default()
+                ..limits.clone()
             },
             ..Default::default()
         };

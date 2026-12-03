@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+### Configurable limits and multi-page equations
+
+- `Limits` gains `pdf_form_invocations` and `pdf_path_segments` (both 10,000, the old shared `archive_entries` value), is `Serialize`/`Deserialize` (any subset of fields), and is accepted as the `limits` option of document, `custom:pdf-images` and `custom:pdf-equations` routes. CLI flags `--max-pdf-forms`, `--max-pdf-path-segments`, `--max-archive-entries`, `--max-archive-bytes`, `--max-xml-nodes`, `--max-blocks`, `--max-cells` on `convert`, `plan`, `pdf-tables`, `pdf-table` and `pdf-equations`. Limit errors name the limit and flag; document limits through the facade now give `LIMIT_EXCEEDED`/6 instead of `CONVERSION_FAILED`. 1503.03585 converts with `--max-pdf-forms 20000`.
+- Page-broken displays: chains over any number of pages (a display filling a page body carries on), and rows whose relations share a column join even without an operator at the break.
+- `native_vs_source.py`: takes the largest `.tex` with `\begin{document}` (e-prints ship templates) and passes extra `pdf-equations` arguments after `--`.
+
 ### PDF equations: page breaks and robustness
 
 - A display that continues on the next page (nothing but a running header or page number between, at most one numbered part, break at a relation or operator) becomes one `aligned` equation with `end_page`.

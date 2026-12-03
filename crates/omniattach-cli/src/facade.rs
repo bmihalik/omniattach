@@ -233,6 +233,10 @@ pub fn map_error(error: omniattach::Error) -> CliError {
         E::Cancelled => ("CANCELLED", 130),
         E::Deadline => ("TIMEOUT", 124),
         E::Limit(_) => ("LIMIT_EXCEEDED", 6),
+        #[cfg(feature = "documents")]
+        E::Document(omniattach::documents::Error::LimitExceeded(message)) => {
+            return CliError::limit(format!("resource limit exceeded: {message}"));
+        }
         E::Io(_) => ("IO_ERROR", 3),
         E::InvalidInput(_) => ("INVALID_INPUT", 3),
         E::Json(_) | E::InvalidOutput(_) | E::Converter { .. } => ("CONVERSION_FAILED", 1),

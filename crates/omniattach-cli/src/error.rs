@@ -24,8 +24,10 @@ impl CliError {
     pub fn input(message: impl Into<String>) -> Self {
         Self::new("INVALID_INPUT", message, 3)
     }
+    /// LIMIT_EXCEEDED; names the `--max-*` flag when the message names a
+    /// configurable limit, e.g. `PDF Form invocations (pdf_form_invocations)`.
     pub fn limit(message: impl Into<String>) -> Self {
-        Self::new("LIMIT_EXCEEDED", message, 6)
+        Self::new("LIMIT_EXCEEDED", limit_hint(message.into()), 6)
     }
     pub fn as_json(&self) -> serde_json::Value {
         serde_json::json!({"schema":"omniattach-cli/error/0.1","error":{"code":self.code,"message":self.message},"exit_code":self.exit})
@@ -54,5 +56,17 @@ impl Default for BuildSupport {
             external_adapter: cfg!(feature = "backends"),
             version: env!("CARGO_PKG_VERSION"),
         }
+    }
+}
+
+/// Append the CLI flag for a limit named in `message`.
+pub fn limit_hint(message: String) -> String {
+    const FLAGS: [(&str, &str); 2] = [
+        ("(pdf_form_invocations)", "--max-pdf-forms"),
+        ("(pdf_path_segments)", "--max-pdf-path-segments"),
+    ];
+    match FLAGS.iter().find(|(name, _)| message.contains(name)) {
+        Some((_, flag)) => format!("{message}; raise it with {flag}"),
+        None => message,
     }
 }

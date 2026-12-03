@@ -17,7 +17,23 @@ fn options(args: &PdfTablesArgs) -> Result<omniattach::documents::Options> {
     let cap = usize::try_from(args.max_input_bytes)
         .map_err(|_| CliError::usage("max-input-bytes is too large on this platform"))?;
     options.limits.input_bytes = options.limits.input_bytes.min(cap);
+    apply_limits(&mut options.limits, &args.limits)?;
     Ok(options)
+}
+
+/// Set the `--max-*` flags on library limits.
+#[cfg(feature = "documents")]
+pub(crate) fn apply_limits(
+    limits: &mut omniattach::documents::Limits,
+    flags: &crate::args::LimitArgs,
+) -> Result<()> {
+    let mut value = serde_json::to_value(&*limits)?;
+    for (name, n) in flags.entries() {
+        value[name] = serde_json::json!(n);
+    }
+    *limits = serde_json::from_value(value)
+        .map_err(|e| CliError::usage(format!("limit out of range: {e}")))?;
+    Ok(())
 }
 #[cfg(feature = "documents")]
 fn map_error(error: omniattach::documents::Error) -> CliError {
@@ -413,6 +429,7 @@ pub(super) fn equations(
         let cap = usize::try_from(args.max_input_bytes)
             .map_err(|_| CliError::usage("max-input-bytes is too large on this platform"))?;
         options.limits.input_bytes = options.limits.input_bytes.min(cap);
+        apply_limits(&mut options.limits, &args.limits)?;
         let mut scan = omniattach::documents::pdf_equations::find_pdf_equations(
             &args.input,
             args.page,

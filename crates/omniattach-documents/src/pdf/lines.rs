@@ -685,10 +685,9 @@ impl Reader {
                     if depth >= 32 {
                         return Err(Error::LimitExceeded("PDF Form depth".into()));
                     }
-                    self.forms_left = self
-                        .forms_left
-                        .checked_sub(1)
-                        .ok_or_else(|| Error::LimitExceeded("PDF Form invocations".into()))?;
+                    self.forms_left = self.forms_left.checked_sub(1).ok_or_else(|| {
+                        Error::LimitExceeded("PDF Form invocations (pdf_form_invocations)".into())
+                    })?;
                     let id = if let Object::Reference(id) = o {
                         Some(*id)
                     } else {
@@ -759,11 +758,11 @@ pub(super) fn analyze_page(
         pending_space: false,
         content_left: limit,
         ops_left: options.limits.xml_nodes as usize,
-        forms_left: options.limits.archive_entries,
+        forms_left: options.limits.pdf_form_invocations,
         output_left: limit,
         collector: page_number.map(|p| Collector::new(p, options.limits.blocks)),
         operation: 0,
-        max_segments: options.limits.archive_entries,
+        max_segments: options.limits.pdf_path_segments,
         unsupported_inline_images: 0,
     };
     reader.content(

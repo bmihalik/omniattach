@@ -205,6 +205,100 @@ fn prose_after_a_page_break_keeps_equations_apart() {
     assert!(displays.iter().all(|e| e.end_page.is_none()));
 }
 
+/// A page of `rows` (font, x, y, text) between a running header and a
+/// page number.
+fn page(rows: &[(&str, f64, f64, &str)]) -> String {
+    let mut out = String::from(
+        "BT /F1 10 Tf 1 0 0 1 72 770 Tm (A running header of this paper with several words) Tj ET\n",
+    );
+    for (font, x, y, text) in rows {
+        out.push_str(&format!(
+            "BT /{font} 10 Tf 1 0 0 1 {x} {y} Tm ({text}) Tj ET\n"
+        ));
+    }
+    out.push_str("BT /F1 10 Tf 1 0 0 1 300 30 Tm (9) Tj ET\n");
+    out
+}
+
+fn displays(pages: &[String]) -> Vec<omniattach_documents::pdf_equations::PdfEquation> {
+    let pages: Vec<&str> = pages.iter().map(String::as_str).collect();
+    find_pdf_equations_bytes("pages.pdf", &pdf_pages(&pages), None, &Options::default())
+        .unwrap()
+        .equations
+        .into_iter()
+        .filter(|e| e.display)
+        .collect()
+}
+
+const PROSE: (&str, f64, f64, &str) = (
+    "F1",
+    72.0,
+    700.0,
+    "This paragraph explains the following equation in plain words.",
+);
+
+#[test]
+fn display_over_three_pages_is_one_equation() {
+    let found = displays(&[
+        page(&[
+            PROSE,
+            ("F2", 200.0, 80.0, "a"),
+            ("F3", 212.0, 80.0, "="),
+            ("F2", 224.0, 80.0, "b"),
+            ("F3", 232.0, 80.0, "+"),
+        ]),
+        // The middle page holds only the continued display.
+        page(&[
+            ("F3", 212.0, 720.0, "="),
+            ("F2", 224.0, 720.0, "c"),
+            ("F3", 212.0, 706.0, "="),
+            ("F2", 224.0, 706.0, "d"),
+            ("F3", 232.0, 706.0, "+"),
+        ]),
+        page(&[
+            ("F3", 212.0, 720.0, "="),
+            ("F2", 224.0, 720.0, "e"),
+            ("F1", 450.0, 720.0, "(7)"),
+            (PROSE.0, PROSE.1, 690.0, PROSE.3),
+        ]),
+    ]);
+    assert_eq!(found.len(), 1, "{found:#?}");
+    assert_eq!(
+        found[0].latex,
+        r"\begin{aligned}a&=b+ \\ &=c \\ &=d+ \\ &=e\end{aligned}"
+    );
+    assert_eq!((found[0].page, found[0].end_page), (1, Some(3)));
+    assert_eq!(found[0].number.as_deref(), Some("7"));
+}
+
+#[test]
+fn aligned_relations_join_across_a_page_break() {
+    let rows = |x: f64| {
+        displays(&[
+            page(&[
+                PROSE,
+                ("F2", 200.0, 80.0, "a"),
+                ("F3", 212.0, 80.0, "="),
+                ("F2", 224.0, 80.0, "b"),
+            ]),
+            page(&[
+                ("F2", x - 12.0, 720.0, "c"),
+                ("F3", x, 720.0, "="),
+                ("F2", x + 12.0, 720.0, "d"),
+                ("F1", 450.0, 720.0, "(8)"),
+                (PROSE.0, PROSE.1, 690.0, PROSE.3),
+            ]),
+        ])
+    };
+    // `=` in the same column: one `align` broken by the page.
+    let joined = rows(212.0);
+    assert_eq!(joined.len(), 1, "{joined:#?}");
+    assert_eq!(joined[0].latex, r"\begin{aligned}a&=b \\ c&=d\end{aligned}");
+    assert_eq!(joined[0].number.as_deref(), Some("8"));
+    // Different columns and no operator at the break: two equations.
+    assert_eq!(rows(260.0).len(), 2);
+}
+
 #[test]
 fn number_set_below_a_long_row_is_attached() {
     // TeX moves `(6)` to the next line when the row reaches the margin.

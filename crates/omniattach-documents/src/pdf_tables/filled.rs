@@ -66,8 +66,8 @@ pub(super) fn discover(
             }
         }
         lines.push(line);
-        if lines.len() > MAX_RULINGS.min(options.limits.archive_entries) {
-            return Err(limit("filled border segments"));
+        if lines.len() > MAX_RULINGS.min(options.limits.pdf_path_segments) {
+            return Err(limit("filled border segments (pdf_path_segments)"));
         }
         Ok(())
     })?;

@@ -208,7 +208,7 @@ fn budgets_and_undecodable_text_are_explicit() {
     let text = format!("{GRID} S");
     let (grid, _, _) = fixture(&[&text], None);
     options = Options::default();
-    options.limits.archive_entries = 1;
+    options.limits.pdf_path_segments = 1;
     assert!(matches!(
         inspect_pdf_bytes("limit.pdf", &grid, &options),
         Err(Error::LimitExceeded(_))
