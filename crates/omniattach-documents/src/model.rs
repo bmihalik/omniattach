@@ -80,6 +80,11 @@ pub enum BlockKind {
         asset_id: String,
     },
     ThematicBreak,
+    /// Display equation; `Block.text` is LaTeX (without `$$`).
+    Equation {
+        /// Equation number as printed, without parentheses, e.g. `3`.
+        number: Option<String>,
+    },
 }
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 pub struct Block {
@@ -154,7 +159,10 @@ impl Document {
             .unwrap_or_default();
         let keep_together = matches!(
             kind,
-            BlockKind::Code { .. } | BlockKind::Table { .. } | BlockKind::Image { .. }
+            BlockKind::Code { .. }
+                | BlockKind::Table { .. }
+                | BlockKind::Image { .. }
+                | BlockKind::Equation { .. }
         );
         self.blocks.push(Block {
             id: format!("{}:b{}", self.source.sha256, self.blocks.len() + 1),

@@ -85,6 +85,16 @@ pub fn find_pdf_equations_bytes(
     options: &Options,
 ) -> Result<PdfEquationScan> {
     let report = inspect_pdf_bytes(name, bytes, options)?;
+    equations_from_report(bytes, &report, page, options)
+}
+
+/// [`find_pdf_equations_bytes`] on an existing inspection of `bytes`.
+pub(crate) fn equations_from_report(
+    bytes: &[u8],
+    report: &crate::PdfInspection,
+    page: Option<u32>,
+    options: &Options,
+) -> Result<PdfEquationScan> {
     if let Some(p) = page
         && (p == 0 || p as usize > report.page_count)
     {

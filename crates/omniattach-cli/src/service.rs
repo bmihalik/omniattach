@@ -86,6 +86,82 @@ fn options(args: &RequestArgs) -> Result<Value> {
     }
     Ok(value)
 }
+/// `--no-pdf-tables`, `--no-pdf-equations` and the `--join-*` flags as the
+/// `pdf_tables`, `pdf_equations` and `pdf_table_join` route options.
+fn pdf_element_options(args: &RequestArgs, options: &mut serde_json::Value) -> Result<()> {
+    use crate::args::{JoinBetweenArg, SplitRowsArg};
+    let j = &args.join;
+    let mut join = match &j.join_config {
+        Some(path) => {
+            let text = std::fs::read_to_string(path)
+                .map_err(|e| CliError::usage(format!("cannot read --join-config: {e}")))?;
+            let value: serde_json::Value = serde_json::from_str(&text)
+                .map_err(|e| CliError::usage(format!("invalid --join-config: {e}")))?;
+            if !value.is_object() {
+                return Err(CliError::usage("--join-config must hold a JSON object"));
+            }
+            value
+        }
+        None => json!({}),
+    };
+    let set = |join: &mut serde_json::Value, key: &str, value: serde_json::Value| {
+        join[key] = value;
+    };
+    if j.no_join {
+        set(&mut join, "enabled", json!(false));
+    }
+    if let Some(v) = j.join_column_tolerance {
+        set(&mut join, "column_tolerance", json!(v));
+    }
+    if let Some(v) = j.join_between {
+        let name = match v {
+            JoinBetweenArg::Furniture => "furniture",
+            JoinBetweenArg::Any => "any",
+        };
+        set(&mut join, "between", json!(name));
+    }
+    if let Some(v) = j.join_furniture_lines {
+        set(&mut join, "furniture_lines", json!(v));
+    }
+    if let Some(v) = j.join_furniture_gap {
+        set(&mut join, "furniture_gap", json!(v));
+    }
+    if !j.join_markers.is_empty() {
+        set(&mut join, "markers", json!(j.join_markers));
+    }
+    if let Some(v) = j.split_rows {
+        let name = match v {
+            SplitRowsArg::Auto => "auto",
+            SplitRowsArg::Always => "always",
+            SplitRowsArg::Never => "never",
+        };
+        set(&mut join, "split_rows", json!(name));
+    }
+    let mut entries: Vec<(&str, serde_json::Value)> = Vec::new();
+    if args.no_pdf_tables {
+        entries.push(("pdf_tables", json!(false)));
+    }
+    if args.no_pdf_equations {
+        entries.push(("pdf_equations", json!(false)));
+    }
+    if join.as_object().is_some_and(|m| !m.is_empty()) {
+        entries.push(("pdf_table_join", join));
+    }
+    if entries.is_empty() {
+        return Ok(());
+    }
+    let map = options
+        .as_object_mut()
+        .ok_or_else(|| CliError::usage("options JSON must be an object"))?;
+    for (key, value) in entries {
+        if map.insert(key.into(), value).is_some() {
+            return Err(CliError::usage(format!(
+                "PDF element flags conflict with {key} in options JSON"
+            )));
+        }
+    }
+    Ok(())
+}
 pub fn make_request(args: &RequestArgs) -> Result<EngineRequest> {
     validate_goal(&args.goal)?;
     if let Some(format) = &args.format {
@@ -109,6 +185,7 @@ pub fn make_request(args: &RequestArgs) -> Result<EngineRequest> {
         }
         map.insert("dehyphenate_max_tokens".into(), json!(n));
     }
+    pdf_element_options(args, &mut request_options)?;
     let limits = args.limits.entries();
     if !limits.is_empty() {
         let map = request_options
@@ -244,7 +321,7 @@ pub fn dispatch(
     match &cli.command {
         Command::Capabilities => write_json(
             stdout,
-            &json!({"schema":"omniattach-cli/capabilities/0.1","build":crate::error::BuildSupport::default(),"commands":["capabilities","probe","xml-probe","pdf-tables","pdf-table","pdf-equations","plan","convert"],"registered":engine.capabilities()?,"health_checked":false,"pdf_tables_enabled":cfg!(feature="documents")}),
+            &json!({"schema":"omniattach-cli/capabilities/0.1","build":crate::error::BuildSupport::default(),"commands":["capabilities","probe","xml-probe","pdf-tables","pdf-table","pdf-tables-all","pdf-equations","plan","convert"],"registered":engine.capabilities()?,"health_checked":false,"pdf_tables_enabled":cfg!(feature="documents")}),
             cli.pretty,
         ),
         Command::PdfTables(args) => tables::list(args, cli.pretty, runtime, stdout),

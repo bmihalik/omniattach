@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+### PDF conversion with tables and equations
+
+- `extract` / `convert --goal markdown` on PDFs now include tables and display equations in place of their text, by default. The document is inspected once; the lines built from a table's or equation's text runs are replaced by a `Table` block (header row, joined over page breaks, "(continued)" captions dropped; two or more columns and rows) or a new `BlockKind::Equation { number }` block with LaTeX text (Markdown `$$ … \tag{n} $$`). Inline math, image equations and OCR pages stay as before.
+- `Options` gains `pdf_tables`, `pdf_equations` (both on) and `pdf_table_join`; `PdfTableJoin`, `JoinBetween`, `SplitRows` move to the crate root (still re-exported from `pdf_tables`). Route options `pdf_tables`, `pdf_equations`, `pdf_table_join` (PDF input only); CLI `convert`/`plan` flags `--no-pdf-tables`, `--no-pdf-equations` and the join flags of `pdf-tables-all`.
+- `PdfTable::plain_cells()` gives unescaped cell text. Table discovery over many pages reuses one parsed document instead of reloading it per page.
+- Samples: DDPM converts with all 26 numbered equations tagged in order and its results tables as tables; the healthbig table over two pages and the rotated 13-page table are one table each with no repeated text. On the comparison corpus no text is lost (IRS 1040: 3 of 1,626 words differ through cell joining). Release-build conversion of DDPM: 1.5 s → 2.2 s.
+- Breaking: `BlockKind` has a new `Equation` variant; `Options` struct literals need `..Options::default()`. `capabilities` now lists `pdf-tables-all`.
+
 ## 0.4.0 - PDF elements
 
 Documents, facade and CLI 0.4.0; backends 0.2.0; core keeps 0.1.0. Adds opt-in PDF table, equation and image extraction (see `crates/omniattach-documents/docs/PDF-ELEMENTS.md`). This entry does not assert publication.

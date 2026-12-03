@@ -1,12 +1,14 @@
 # PDF elements: tables, images and equations
 
-LFE ("lopdf floating elements") adds opt-in extraction of non-prose elements from
-native PDFs. Ordinary text extraction (`extract`, `--goal markdown`) is not
-affected; every feature below is requested explicitly. Nothing runs a model or
-OCR unless you ask for it (`--ocr`, an equation worker).
+LFE ("lopdf floating elements") extracts non-prose elements from native PDFs.
+Ordinary conversion (`extract`, `convert --goal markdown`) includes tables and
+display equations by default (see [In PDF conversion](#in-pdf-conversion)); the
+commands below give the full detail per element. Nothing runs a model or OCR
+unless you ask for it (`--ocr`, an equation worker).
 
 | Element | Library entry point | CLI | Status |
 |---|---|---|---|
+| PDF conversion | `extract`, `Options::{pdf_tables, pdf_equations, pdf_table_join}` | `convert --goal markdown` (`--no-pdf-tables`, `--no-pdf-equations`, `--join-*`) | Tables and display equations in place of their text |
 | Inspection | `inspect_pdf`, `inspect_pdf_bytes` | `pdf-inspect` example | Stable base |
 | Images | `extract_pdf_with_images` | `convert --goal custom:pdf-images` | JPEG, JPEG 2000, 8-bit Gray/RGB rasters |
 | Equations (text) | `pdf_equations::find_pdf_equations` | `pdf-equations` (`--inline`) | Native-text display and inline math rebuilt as LaTeX (TeX, Word, browsers) |
@@ -15,6 +17,38 @@ OCR unless you ask for it (`--ocr`, an equation worker).
 | Tables (document) | `pdf_tables::extract_pdf_tables` | `pdf-tables-all` | Every table of a page range; tables continued over page breaks joined |
 
 All features need the `pdf` Cargo feature (enabled by default in the CLI).
+
+## In PDF conversion
+
+`extract` / `convert --goal markdown` inspect the PDF once more and run the
+`pdf-tables-all` and `pdf-equations` passes on it. Each table and display
+equation records the text runs it was built from, and the line builder
+records the runs of every text line, so the lines made (at least half) of
+those runs are replaced in reading position:
+
+- Tables with two or more columns and rows become `Table` blocks (first row
+  as header, `has_header: true`), joined over page breaks with
+  `Options::pdf_table_join` (the `PdfTableJoin` of `pdf-tables-all`).
+  One-column or one-row candidates (boxes, frames) stay text. On a page
+  holding part of a multi-page table, lines that only say "(continued)" or
+  "Table 1.1 (continued)" are dropped.
+- Native-text display equations become `Equation { number }` blocks whose
+  text is LaTeX; Markdown writes `$$ … \tag{n} $$`, plain text `latex (n)`.
+  Inline math stays in the paragraph text, and image equations stay images.
+- A failed pass leaves the text as before with a `PDF_TABLES_SKIPPED`,
+  `PDF_EQUATIONS_SKIPPED` or `PDF_ELEMENTS_SKIPPED` diagnostic; `PDF_ELEMENTS`
+  counts what was replaced.
+
+| Option (`Options` / route option) | CLI flag | Default |
+|---|---|---|
+| `pdf_tables` | `--no-pdf-tables` | on |
+| `pdf_equations` | `--no-pdf-equations` | on |
+| `pdf_table_join` | `--no-join`, `--join-*`, `--split-rows`, `--join-config` | `PdfTableJoin::default()` |
+
+The route options apply only to PDF input (other formats reject them).
+Scanned pages read with `--ocr` stay text. On the DDPM paper all 26
+numbered equations come out tagged (1)–(26) and the results tables as tables;
+conversion takes about 40% longer (release build: 1.5 s → 2.2 s).
 
 ## How it fits together
 

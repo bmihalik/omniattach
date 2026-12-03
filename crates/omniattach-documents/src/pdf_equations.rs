@@ -7,6 +7,7 @@ mod native;
 use crate::{
     Block, BlockKind, Diagnostic, Document, Error, ExtractedAsset, Options, Result, SourceSpan,
 };
+pub(crate) use native::equations_from_report;
 pub use native::{
     NATIVE_EQUATION_SCHEMA, PdfEquation, PdfEquationScan, find_pdf_equations,
     find_pdf_equations_bytes,

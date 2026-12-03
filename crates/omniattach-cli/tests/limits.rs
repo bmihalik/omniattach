@@ -117,3 +117,40 @@ fn limit_errors_name_the_flag() {
     let error = omniattach_cli::CliError::limit("PDF Form invocations (pdf_form_invocations)");
     assert!(error.as_json().to_string().contains("--max-pdf-forms"));
 }
+
+#[test]
+fn pdf_element_flags_become_route_options() {
+    let r = request(&["plan", "a.pdf"]).unwrap();
+    for key in ["pdf_tables", "pdf_equations", "pdf_table_join"] {
+        assert!(r.options.get(key).is_none(), "{key}");
+    }
+    let r = request(&[
+        "plan",
+        "a.pdf",
+        "--no-pdf-tables",
+        "--no-pdf-equations",
+        "--join-column-tolerance",
+        "0.1",
+        "--split-rows",
+        "never",
+        "--join-marker",
+        "folytatás",
+    ])
+    .unwrap();
+    assert_eq!(r.options["pdf_tables"], json!(false));
+    assert_eq!(r.options["pdf_equations"], json!(false));
+    assert_eq!(
+        r.options["pdf_table_join"],
+        json!({"column_tolerance": 0.1, "split_rows": "never", "markers": ["folytatás"]})
+    );
+    let r = request(&["plan", "a.pdf", "--no-join"]).unwrap();
+    assert_eq!(r.options["pdf_table_join"], json!({"enabled": false}));
+    let conflict = request(&[
+        "plan",
+        "a.pdf",
+        "--no-pdf-tables",
+        "--options-json",
+        r#"{"pdf_tables": true}"#,
+    ]);
+    assert_eq!(conflict.unwrap_err().code, "INVALID_ARGUMENT");
+}

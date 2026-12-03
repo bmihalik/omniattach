@@ -27,15 +27,19 @@ mod paths;
 pub(crate) mod rules;
 mod stroked;
 
+/// Join settings live in [`crate::Options`]; re-exported here for callers
+/// of [`extract_pdf_tables`].
+pub use crate::{JoinBetween, PdfTableJoin, SplitRows};
 pub use convert::convert_inspection;
 pub(crate) use discovery::page_rules;
 pub use discovery::{
     PdfTableCandidate, PdfTableDetector, PdfTableDiscovery, convert_pdf_table,
     convert_pdf_table_bytes, discover_pdf_tables, discover_pdf_tables_bytes,
 };
+pub(crate) use multipage::tables_from_report;
 pub use multipage::{
-    JoinBetween, PdfTable, PdfTableJoin, PdfTablePart, PdfTableSet, SplitRows, TABLE_SET_SCHEMA,
-    extract_pdf_tables, extract_pdf_tables_bytes,
+    PdfTable, PdfTablePart, PdfTableSet, TABLE_SET_SCHEMA, extract_pdf_tables,
+    extract_pdf_tables_bytes,
 };
 
 /// Output schema of [`PdfTableConversion`].

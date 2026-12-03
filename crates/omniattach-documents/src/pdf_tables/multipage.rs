@@ -14,97 +14,12 @@ use super::discovery::{PdfTableDetector, discover};
 use super::{
     PdfTableConversion, PdfTableGrid, convert_inspection, frame, invalid, limit, markdown,
 };
-use crate::{Options, PdfElementKind, PdfInspection, Result};
+use crate::{JoinBetween, Options, PdfElementKind, PdfInspection, PdfTableJoin, Result, SplitRows};
 use serde::{Deserialize, Serialize};
 use std::path::Path;
 
 /// Output schema of [`PdfTableSet`].
 pub const TABLE_SET_SCHEMA: &str = "omniattach/pdf-table-set/0.2";
-
-/// When tables on consecutive pages are joined. The defaults are tuned on
-/// book and journal layouts; every rule can be loosened or tightened.
-#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
-#[serde(default, deny_unknown_fields)]
-pub struct PdfTableJoin {
-    /// Join at all; `false` keeps one table per page candidate.
-    pub enabled: bool,
-    /// Largest column-boundary difference, as a fraction of the table
-    /// width (0.05 = 5%). Column count and rotation must always match.
-    pub column_tolerance: f64,
-    /// What may stand between the two parts.
-    pub between: JoinBetween,
-    /// Outermost page lines (running header or footer) allowed between the
-    /// parts, when set apart from the body by more than `furniture_gap`.
-    pub furniture_lines: usize,
-    /// Gap that sets furniture apart, in median text line heights.
-    pub furniture_gap: f64,
-    /// Lines containing any of these (case-insensitive) mark a continuation.
-    pub markers: Vec<String>,
-    /// Merging a row broken by the page break.
-    pub split_rows: SplitRows,
-}
-
-impl Default for PdfTableJoin {
-    fn default() -> Self {
-        Self {
-            enabled: true,
-            column_tolerance: 0.05,
-            between: JoinBetween::Furniture,
-            furniture_lines: 2,
-            furniture_gap: 2.0,
-            markers: ["continued", "cont.", "contd"].map(String::from).to_vec(),
-            split_rows: SplitRows::Auto,
-        }
-    }
-}
-
-impl PdfTableJoin {
-    /// No joining: every page candidate is its own table.
-    pub fn disabled() -> Self {
-        Self {
-            enabled: false,
-            ..Self::default()
-        }
-    }
-
-    /// Reject negative or non-finite numbers and empty markers.
-    pub fn validate(&self) -> Result<()> {
-        let ok = |v: f64| v.is_finite() && v >= 0.0;
-        if !ok(self.column_tolerance) || !ok(self.furniture_gap) {
-            return Err(invalid(
-                "join column_tolerance and furniture_gap must be finite and non-negative",
-            ));
-        }
-        if self.markers.iter().any(|m| m.trim().is_empty()) {
-            return Err(invalid("join markers must not be empty"));
-        }
-        Ok(())
-    }
-}
-
-/// Text allowed between two parts of a table.
-#[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq)]
-#[serde(rename_all = "snake_case")]
-pub enum JoinBetween {
-    /// Furniture lines, page numbers and continuation markers only.
-    Furniture,
-    /// Anything: join whenever the columns match.
-    Any,
-}
-
-/// Merging the first row of a continuation into the last row before it.
-#[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq)]
-#[serde(rename_all = "snake_case")]
-pub enum SplitRows {
-    /// Merge when the two rows fill different columns, or the continuation
-    /// leaves the identity column empty: the leftmost column every other
-    /// body row (at least three) fills.
-    Auto,
-    /// Always merge them (documents that break rows at every page).
-    Always,
-    /// Keep them as two rows.
-    Never,
-}
 
 /// All tables of the scanned pages.
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
@@ -141,6 +56,51 @@ pub struct PdfTable {
     pub warnings: Vec<String>,
     #[serde(skip)]
     cells: Vec<Vec<String>>,
+}
+
+impl PdfTable {
+    /// Cell text without Markdown escaping, lines joined by `\n`; the first
+    /// row is the header when [`Self::first_row_is_header`].
+    pub fn plain_cells(&self) -> Vec<Vec<String>> {
+        self.cells
+            .iter()
+            .map(|row| row.iter().map(|c| unrender(c)).collect())
+            .collect()
+    }
+}
+
+/// Undo the cell rendering of `convert`: `<br>` back to a line break and
+/// the escaping entities back to characters (`&` is always escaped, so this
+/// is exact).
+fn unrender(cell: &str) -> String {
+    const ENTITIES: [(&str, char); 11] = [
+        ("&amp;", '&'),
+        ("&lt;", '<'),
+        ("&gt;", '>'),
+        ("&#124;", '|'),
+        ("&#92;", '\\'),
+        ("&#42;", '*'),
+        ("&#95;", '_'),
+        ("&#96;", '`'),
+        ("&#91;", '['),
+        ("&#93;", ']'),
+        ("<br>", '\n'),
+    ];
+    let mut out = String::with_capacity(cell.len());
+    let mut rest = cell;
+    'outer: while !rest.is_empty() {
+        for (entity, c) in ENTITIES {
+            if let Some(tail) = rest.strip_prefix(entity) {
+                out.push(c);
+                rest = tail;
+                continue 'outer;
+            }
+        }
+        let c = rest.chars().next().expect("non-empty");
+        out.push(c);
+        rest = &rest[c.len_utf8()..];
+    }
+    out
 }
 
 /// One page's piece of a [`PdfTable`]; `candidate` is as in `pdf-tables`.
@@ -182,6 +142,19 @@ pub fn extract_pdf_tables_bytes(
     }
     join.validate()?;
     let report = crate::inspect_pdf_bytes(name, bytes, options)?;
+    tables_from_report(name, bytes, &report, pages, join, options)
+}
+
+/// [`extract_pdf_tables_bytes`] on an existing inspection of `bytes`.
+pub(crate) fn tables_from_report(
+    name: &str,
+    bytes: &[u8],
+    report: &PdfInspection,
+    pages: Option<(u32, u32)>,
+    join: &PdfTableJoin,
+    options: &Options,
+) -> Result<PdfTableSet> {
+    let loaded = super::discovery::load(bytes, options)?;
     let count = report.page_count as u32;
     let (first, last) = pages.unwrap_or((1, count));
     if first == 0 || first > last || last > count {
@@ -199,7 +172,7 @@ pub fn extract_pdf_tables_bytes(
     // Per page: its converted candidates, top of the page first.
     let mut found: Vec<(u32, Vec<Piece>)> = Vec::new();
     for page in first..=last {
-        let discovery = match discover(name, bytes, page, options, Some(&report)) {
+        let discovery = match discover(name, bytes, page, options, Some(report), Some(&loaded)) {
             Ok(d) => d,
             Err(e) => {
                 set.warnings.push(format!("page {page}: {e}"));
@@ -208,7 +181,7 @@ pub fn extract_pdf_tables_bytes(
         };
         let mut pieces = Vec::new();
         for candidate in &discovery.candidates {
-            match convert_inspection(&report, &candidate.grid(), options) {
+            match convert_inspection(report, &candidate.grid(), options) {
                 Ok(mut conversion) => {
                     conversion.warnings.push(candidate.detector.note().into());
                     pieces.push(Piece {
@@ -236,8 +209,8 @@ pub fn extract_pdf_tables_bytes(
                     let tail = set.tables[t].parts.last().expect("table has parts");
                     tail.page + 1 == page
                         && same_columns(&tail.grid, &piece.conversion.grid, join.column_tolerance)
-                        && clear(&report, &tail.grid, Side::Below, join)
-                        && clear(&report, &piece.conversion.grid, Side::Above, join)
+                        && clear(report, &tail.grid, Side::Below, join)
+                        && clear(report, &piece.conversion.grid, Side::Above, join)
                 }
             });
             match target {

@@ -108,7 +108,7 @@ pub fn discover_pdf_tables_bytes(
     page: u32,
     options: &Options,
 ) -> Result<PdfTableDiscovery> {
-    discover(name, bytes, page, options, None)
+    discover(name, bytes, page, options, None, None)
 }
 
 pub(super) fn discover(
@@ -117,6 +117,7 @@ pub(super) fn discover(
     page: u32,
     options: &Options,
     report: Option<&PdfInspection>,
+    loaded: Option<&lopdf::Document>,
 ) -> Result<PdfTableDiscovery> {
     if bytes.len() > options.limits.input_bytes {
         return Err(limit("input bytes"));
@@ -125,7 +126,10 @@ pub(super) fn discover(
         content,
         default_page,
         media_box,
-    } = page_content(bytes, page, options)?;
+    } = match loaded {
+        Some(pdf) => page_of(pdf, page, options)?,
+        None => page_content(bytes, page, options)?,
+    };
     let strict = if default_page {
         strict(&content, page, options)
     } else {
@@ -298,7 +302,7 @@ pub fn convert_pdf_table_bytes(
         return Err(limit("input bytes"));
     }
     let report = crate::inspect_pdf_bytes(name, bytes, options)?;
-    let discovery = discover(name, bytes, page, options, Some(&report))?;
+    let discovery = discover(name, bytes, page, options, Some(&report), None)?;
     let selected = discovery
         .candidates
         .get(index)
@@ -347,7 +351,7 @@ struct PageContent {
     media_box: Option<[f64; 4]>,
 }
 
-fn load(bytes: &[u8], options: &Options) -> Result<lopdf::Document> {
+pub(super) fn load(bytes: &[u8], options: &Options) -> Result<lopdf::Document> {
     let max_bytes = options.limits.archive_bytes.min(usize::MAX as u64) as usize;
     let pdf = lopdf::Document::load_mem_with_options(
         bytes,

@@ -163,7 +163,7 @@ pub struct PdfTablesAllArgs {
 }
 /// Page-break joining rules of `pdf-tables-all`; unset flags keep the
 /// `--join-config` file's value or the library default.
-#[derive(Debug, Default, Args)]
+#[derive(Debug, Clone, Default, Args)]
 pub struct JoinArgs {
     /// Keep each page's table separate.
     #[arg(long)]
@@ -279,6 +279,15 @@ pub struct RequestArgs {
     /// Document limits, sent as the `limits` route option.
     #[command(flatten)]
     pub limits: LimitArgs,
+    /// PDF: keep table text as paragraphs instead of Markdown tables.
+    #[arg(long)]
+    pub no_pdf_tables: bool,
+    /// PDF: keep display-equation text as paragraphs instead of LaTeX.
+    #[arg(long)]
+    pub no_pdf_equations: bool,
+    /// PDF table page-break joining, sent as the `pdf_table_join` option.
+    #[command(flatten)]
+    pub join: JoinArgs,
 }
 #[derive(Debug, Args)]
 pub struct PlanArgs {

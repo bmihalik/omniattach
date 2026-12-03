@@ -74,6 +74,15 @@ fn image_markdown(doc: &Document, id: &str, label: &str) -> String {
     let path = percent_encoding::utf8_percent_encode(path, URL);
     format!("![{alt}]({path})")
 }
+/// `$$ ... $$` display math; a number becomes `\tag{n}`. A `$$` inside
+/// the LaTeX cannot occur in valid math and is spaced apart.
+fn equation_markdown(latex: &str, number: Option<&str>) -> String {
+    let latex = latex.trim().replace("$$", "$ $");
+    match number {
+        Some(n) => format!("$$\n{latex} \\tag{{{}}}\n$$", n.replace(['{', '}'], "")),
+        None => format!("$$\n{latex}\n$$"),
+    }
+}
 impl Table {
     pub fn to_csv(&self) -> Result<String> {
         self.to_csv_with(&CsvOptions::default())
@@ -153,6 +162,9 @@ impl Document {
                     b.text.split_whitespace().collect::<Vec<_>>().join(" ")
                 ),
                 BlockKind::ThematicBreak => "---".into(),
+                BlockKind::Equation {
+                    number: Some(number),
+                } => format!("{} ({number})", b.text),
                 _ => b.text.clone(),
             })
             .collect::<Vec<_>>()
@@ -192,6 +204,7 @@ impl Document {
                     .join("\n"),
                 BlockKind::Image { asset_id } => image_markdown(self, asset_id, &b.text),
                 BlockKind::ThematicBreak => "---".into(),
+                BlockKind::Equation { number } => equation_markdown(&b.text, number.as_deref()),
                 BlockKind::Table { table_id } => self
                     .tables
                     .iter()

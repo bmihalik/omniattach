@@ -482,3 +482,82 @@ fn browser_mathml_rendering() {
         s.equations.iter().map(|e| &e.latex).collect::<Vec<_>>()
     );
 }
+
+/// Ordinary conversion: the display becomes an equation block, the prose
+/// and the inline math stay text.
+#[test]
+fn conversion_writes_display_equations_as_latex() {
+    use omniattach_documents::{BlockKind, Format, extract_as};
+    let doc = extract_as("math.pdf", &pdf(DISPLAY), Format::Pdf, &Options::default()).unwrap();
+    let markdown = doc.to_markdown();
+    assert!(
+        markdown.contains("$$\nx^2=\\frac{a}{b}+\\sqrt{y} \\tag{1}\n$$"),
+        "{markdown}"
+    );
+    assert!(
+        markdown.starts_with("This paragraph explains"),
+        "{markdown}"
+    );
+    assert!(markdown.contains("Let x = 3 be the value"), "{markdown}");
+    assert!(!markdown.contains("(1)"), "number is the tag: {markdown}");
+    let equation = doc
+        .blocks
+        .iter()
+        .find(|b| matches!(b.kind, BlockKind::Equation { .. }))
+        .unwrap();
+    assert_eq!(
+        equation.kind,
+        BlockKind::Equation {
+            number: Some("1".into())
+        }
+    );
+    assert_eq!(equation.source.page, Some(1));
+    assert!(doc.to_text().contains("x^2=\\frac{a}{b}+\\sqrt{y} (1)"));
+    assert!(doc.diagnostics.iter().any(|d| d.code == "PDF_ELEMENTS"));
+
+    let off = Options {
+        pdf_equations: false,
+        ..Options::default()
+    };
+    let plain = extract_as("math.pdf", &pdf(DISPLAY), Format::Pdf, &off).unwrap();
+    assert!(!plain.to_markdown().contains("$$"));
+    assert!(
+        plain
+            .blocks
+            .iter()
+            .all(|b| !matches!(b.kind, BlockKind::Equation { .. }))
+    );
+}
+
+/// DDPM converted to Markdown: all 26 numbered displays become tagged
+/// equation blocks, in order, and the results table is a table.
+#[test]
+#[ignore = "needs OMNIATTACH_EQUATION_SAMPLES"]
+fn ddpm_conversion_has_numbered_equations_and_tables() {
+    let dir =
+        std::env::var("OMNIATTACH_EQUATION_SAMPLES").expect("set OMNIATTACH_EQUATION_SAMPLES");
+    let doc = omniattach_documents::extract(
+        std::path::Path::new(&dir).join("arxiv-2006.11239.pdf"),
+        &Options::default(),
+    )
+    .unwrap();
+    let numbers: Vec<String> = doc
+        .blocks
+        .iter()
+        .filter_map(|b| match &b.kind {
+            omniattach_documents::BlockKind::Equation { number } => number.clone(),
+            _ => None,
+        })
+        .collect();
+    let expected: Vec<String> = (1..=26).map(|n| n.to_string()).collect();
+    assert_eq!(numbers, expected);
+    let markdown = doc.to_markdown();
+    assert!(
+        markdown.contains("| Model | IS | FID | NLL Test (Train) |"),
+        "{markdown}"
+    );
+    assert!(
+        markdown.contains(r"q(\mathbf{x}_t|\mathbf{x}_0)=\mathcal{N}"),
+        "{markdown}"
+    );
+}
