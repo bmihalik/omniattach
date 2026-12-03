@@ -10,6 +10,7 @@
 - One `Limits` for policy, parsers and tools: `Policy::{max_input_bytes, max_export_bytes, max_export_files}` become `Policy::limits.{input_bytes, artifact_bytes, artifact_count}`; `input_bytes` is a `u64` and defaults to 512 MiB everywhere (the parsers used 64 MiB). The `limits` route option overrides only the fields it names and rejects the three policy fields. CLI `pdf-*` commands honor `--max-input-bytes` directly (they were capped at 64 MiB).
 - Renamed: examples `documents-convert` and `backends-convert`; tests `layout_commands` (tool commands) and `pdf_equations_route` (facade route). A `module_boundaries` test keeps the documents module free of process, network and backend code.
 - Layout: the library is the repository root package (`src/`, `tests/`, `examples/`, `docs/`, `model-specs/`); the `crates/` folder is gone. The CLI stays in `apps/omniattach-cli`. `MODEL_PROVISIONING.md` moved to `docs/`, and the library README is merged into the root README.
+- Layout: examples moved to `apps/examples` (still `cargo run -p omniattach --example NAME`); `scripts/` moved under `tools/` (`tools/{tables,equations,images}` for Python, `tools/smoke` for the shell smoke tests, next to `tools/lfe-formula-bobine`).
 - `Document.extractor` and the PDF naming plan's generator read `omniattach/<version>`; schema identifiers (`omniattach-documents/0.1`, `omniattach-backends/0.1`, …) are unchanged.
 
 ### API simplification (breaking)

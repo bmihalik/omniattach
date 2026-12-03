@@ -1,6 +1,6 @@
 # Build and test guide
 
-Run commands from the repository root. Packages: `omniattach` (library, repository root: `src/`, `tests/`, `examples/`, `docs/`) and `omniattach-cli` (application, `apps/omniattach-cli`), both 0.5.0; see CHANGELOG.md and PUBLISHING.md.
+Run commands from the repository root. Packages: `omniattach` (library, repository root: `src/`, `tests/`, `docs/`; examples in `apps/examples`) and `omniattach-cli` (application, `apps/omniattach-cli`), both 0.5.0; see CHANGELOG.md and PUBLISHING.md.
 
 ## Toolchain
 
@@ -90,14 +90,14 @@ OMNIATTACH_SPACING_PDF=/path/to/regression.pdf \
 
 Install only tools required by selected routes: LibreOffice, Poppler (pdftotext/pdftoppm), Tesseract and language data, FFmpeg/FFprobe, or an explicitly configured whisper.cpp executable/model. No tools/models are downloaded by registration. The built-in process runner's platform limitations are documented in the backend crate.
 
-scripts/test_pdf_ocr.sh additionally uses ImageMagick and a working PDF-creation route such as img2pdf/tiff2pdf where installed. To use an existing scan:
+tools/smoke/test_pdf_ocr.sh additionally uses ImageMagick and a working PDF-creation route such as img2pdf/tiff2pdf where installed. To use an existing scan:
 
 ```sh
 OMNIATTACH_SCANNED_PDF=/path/to/scan.pdf OMNIATTACH_EXPECTED_OCR_TEXT=word \
   cargo test -p omniattach --features full --test pdf_ocr_route -- --ignored
 ```
 
-scripts/smoke-net.sh downloads public samples and requires network and its selected converters. Review scripts before running. Native converter tests may require --ignored and installed filters/data; unit-test success does not establish real-tool quality.
+tools/smoke/smoke-net.sh downloads public samples and requires network and its selected converters. Review scripts before running. Native converter tests may require --ignored and installed filters/data; unit-test success does not establish real-tool quality.
 
 ## Release checks and cleanup
 

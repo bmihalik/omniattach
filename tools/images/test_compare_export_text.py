@@ -2,7 +2,7 @@
 # SPDX-FileCopyrightText: 2026 Bela Istvan MIHALIK
 # SPDX-License-Identifier: Apache-2.0
 
-"""Run from the repository root: python3 scripts/images/test_compare_export_text.py"""
+"""Run from the repository root: python3 tools/images/test_compare_export_text.py"""
 import contextlib
 import copy
 import io

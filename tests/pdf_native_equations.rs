@@ -522,7 +522,7 @@ fn adam_long_proof_is_one_aligned_block() {
     );
 }
 
-/// `image-equations.pdf` from `scripts/equations/image_equations.py build`:
+/// `image-equations.pdf` from `tools/equations/image_equations.py build`:
 /// 20 numbered equation images between prose, an inline icon and a figure.
 #[test]
 #[ignore = "needs OMNIATTACH_EQUATION_SAMPLES"]

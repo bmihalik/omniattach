@@ -2,14 +2,14 @@
 // SPDX-FileCopyrightText: 2026 Bela Istvan MIHALIK
 // SPDX-License-Identifier: Apache-2.0
 
-//! Opt-in checks against the equation corpus from `scripts/equations/fixtures.py`.
-//! See scripts/README.md; run with `OMNIATTACH_EQUATION_CORPUS=DIR ... -- --ignored`.
+//! Opt-in checks against the equation corpus from `tools/equations/fixtures.py`.
+//! See tools/README.md; run with `OMNIATTACH_EQUATION_CORPUS=DIR ... -- --ignored`.
 use omniattach::documents::*;
 use serde_json::Value;
 use sha2::{Digest, Sha256};
 use std::{io::Cursor, path::PathBuf, sync::Arc};
 
-/// The synthetic equation fixtures made by `scripts/equations/fixtures.py`.
+/// The synthetic equation fixtures made by `tools/equations/fixtures.py`.
 struct Corpus {
     /// Directory of the fixtures.
     root: PathBuf,
@@ -21,7 +21,7 @@ impl Corpus {
     /// Loads the corpus manifest from `OMNIATTACH_EQUATION_CORPUS`.
     fn load() -> Self {
         let root = PathBuf::from(std::env::var_os("OMNIATTACH_EQUATION_CORPUS").expect(
-            "set OMNIATTACH_EQUATION_CORPUS to a directory made by scripts/equations/fixtures.py",
+            "set OMNIATTACH_EQUATION_CORPUS to a directory made by tools/equations/fixtures.py",
         ));
         let manifest: Value =
             serde_json::from_slice(&std::fs::read(root.join("manifest.json")).unwrap()).unwrap();
@@ -113,7 +113,7 @@ fn check_bounds(actual: PdfBounds, expected: &Value) {
 
 /// Inspection keeps the pages, order and hints of the corpus.
 #[test]
-#[ignore = "needs OMNIATTACH_EQUATION_CORPUS (scripts/equations/fixtures.py)"]
+#[ignore = "needs OMNIATTACH_EQUATION_CORPUS (tools/equations/fixtures.py)"]
 fn corpus_inspection_retains_source_pages_sequences_and_hint_references() {
     let c = Corpus::load();
     for entry in c.manifest["documents"].as_array().unwrap() {

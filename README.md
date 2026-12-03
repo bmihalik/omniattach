@@ -6,10 +6,10 @@ The repository holds one library crate and one application that uses it:
 
 | Package | Path | Role |
 |---|---|---|
-| `omniattach` | `/` (`src/`, `tests/`, `examples/`, `docs/`) | The library: parsers (`documents`), tool adapters (`backends`), model store (`models`), routes and export |
+| `omniattach` | `/` (`src/`, `tests/`, `docs/`, `model-specs/`) | The library: parsers (`documents`), tool adapters (`backends`), model store (`models`), routes and export |
 | `omniattach-cli` | `apps/omniattach-cli` | Machine-friendly command line; the executable is `omniattach` |
 
-Both are at version 0.5.0. `scripts/` holds corpus and evaluation tools, and `tools/lfe-formula-bobine` is a standalone formula worker.
+Both are at version 0.5.0. `apps/examples` holds the library's Cargo examples (`cargo run -p omniattach --example NAME`). `tools/` holds development tools: Python corpus and evaluation scripts (`tables/`, `equations/`, `images/`), smoke tests (`smoke/`) and the standalone formula worker `lfe-formula-bobine/`; see [tools/README.md](tools/README.md).
 
 ## Quick start (CLI)
 
@@ -118,6 +118,6 @@ PDF extraction keeps content-stream order and page provenance, builds lines and 
 - [docs/DOCUMENTS.md](docs/DOCUMENTS.md): parsers, formats, document model. [docs/PDF-ELEMENTS.md](docs/PDF-ELEMENTS.md): PDF tables, equations and images. [docs/AZW3.md](docs/AZW3.md), [docs/DEHYPHENATION.md](docs/DEHYPHENATION.md), [docs/RAGDBMAN.md](docs/RAGDBMAN.md).
 - [docs/BACKENDS.md](docs/BACKENDS.md), [docs/TOOL-CONTRACTS.md](docs/TOOL-CONTRACTS.md), [docs/LAYOUT_BACKENDS.md](docs/LAYOUT_BACKENDS.md): external tools. [docs/MODEL_PROVISIONING.md](docs/MODEL_PROVISIONING.md): model store.
 - [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), [docs/FALLBACK.md](docs/FALLBACK.md), [docs/SECURITY.md](docs/SECURITY.md), [docs/TESTING.md](docs/TESTING.md).
-- [scripts/README.md](scripts/README.md): corpus testing.
+- [tools/README.md](tools/README.md): corpus, evaluation and smoke-test tools.
 
 Apache-2.0; dependencies, external tools and models retain their own licenses.

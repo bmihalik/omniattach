@@ -4,7 +4,7 @@
 
 """Compare paragraph text globally, not by source.page; Python 3.10+ stdlib.
 
-Usage: python3 scripts/images/compare_export_text.py IMAGE_EXPORT --reference PLAIN_EXPORT
+Usage: python3 tools/images/compare_export_text.py IMAGE_EXPORT --reference PLAIN_EXPORT
 Optional --report NEW.json never overwrites.
 Offsets count Unicode alphanumeric code points in paragraph-only document order,
 case sensitively, without Unicode normalization. They are not source byte offsets.

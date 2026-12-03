@@ -2,7 +2,7 @@
 # SPDX-FileCopyrightText: 2026 Bela Istvan MIHALIK
 # SPDX-License-Identifier: Apache-2.0
 
-ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 WORK="$ROOT/target/tmp/smoke-net"
 SAMPLES="$WORK/samples"
 OUT="$WORK/out"
