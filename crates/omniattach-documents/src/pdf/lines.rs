@@ -285,6 +285,11 @@ struct Run {
 }
 pub(super) struct Page {
     pub lines: Vec<String>,
+    /// Per line, the page's text runs (in content order) it holds.
+    pub line_runs: Vec<Vec<usize>>,
+    /// Text runs on the page; equals the inspection's non-empty text
+    /// elements of the page, in the same order.
+    pub run_count: usize,
     pub undecoded: usize,
     pub real_gaps: usize,
     pub elements: Vec<PdfElement>,
@@ -773,21 +778,25 @@ pub(super) fn analyze_page(
         0,
         &mut Vec::new(),
     )?;
+    let (lines, line_runs) = build_lines_indexed(
+        &reader
+            .runs
+            .iter()
+            .map(|r| LineRun {
+                x: r.x,
+                end: r.end,
+                y: r.y,
+                height: r.height,
+                text: &r.text,
+                space: r.space,
+            })
+            .collect::<Vec<_>>(),
+    );
+    let run_count = reader.runs.len();
     Ok(Page {
-        lines: build_lines(
-            &reader
-                .runs
-                .iter()
-                .map(|r| LineRun {
-                    x: r.x,
-                    end: r.end,
-                    y: r.y,
-                    height: r.height,
-                    text: &r.text,
-                    space: r.space,
-                })
-                .collect::<Vec<_>>(),
-        ),
+        lines,
+        line_runs,
+        run_count,
         undecoded: reader.undecoded,
         real_gaps: reader.real_gaps,
         elements: reader.collector.map(Collector::finish).unwrap_or_default(),
@@ -808,6 +817,10 @@ pub(crate) struct LineRun<'a> {
 /// horizontal gaps above 0.18 x height insert a space, and gaps above 2.6 x
 /// height or 1.45 x the modal line gap start a paragraph (empty line).
 pub(crate) fn build_lines(runs: &[LineRun<'_>]) -> Vec<String> {
+    build_lines_indexed(runs).0
+}
+/// [`build_lines`] with, per output line, the indices of the runs in it.
+pub(crate) fn build_lines_indexed(runs: &[LineRun<'_>]) -> (Vec<String>, Vec<Vec<usize>>) {
     let mut gaps = BTreeMap::<i64, usize>::new();
     for pair in runs.windows(2) {
         let dy = (pair[1].y - pair[0].y).abs();
@@ -821,6 +834,9 @@ pub(crate) fn build_lines(runs: &[LineRun<'_>]) -> Vec<String> {
         .max_by(|(a, n), (b, m)| n.cmp(m).then_with(|| b.cmp(a)))
         .map(|(g, _)| *g as f64 / 2.);
     let mut out = String::new();
+    // Line number (count of '\n' so far) at which each run starts.
+    let mut run_line = Vec::with_capacity(runs.len());
+    let mut newlines = 0usize;
     let mut last: Option<&LineRun<'_>> = None;
     for run in runs {
         let mut new_line = false;
@@ -832,8 +848,10 @@ pub(crate) fn build_lines(runs: &[LineRun<'_>]) -> Vec<String> {
                 out.truncate(len);
                 if !out.is_empty() {
                     out.push('\n');
+                    newlines += 1;
                     if dy > 2.6 * size || common.is_some_and(|g| dy > 1.45 * g) {
                         out.push('\n');
+                        newlines += 1;
                     }
                 }
                 new_line = true;
@@ -844,6 +862,7 @@ pub(crate) fn build_lines(runs: &[LineRun<'_>]) -> Vec<String> {
         if run.space && !new_line {
             push_space(&mut out);
         }
+        run_line.push(newlines);
         for c in run.text.chars() {
             if c.is_whitespace() {
                 push_space(&mut out);
@@ -853,7 +872,14 @@ pub(crate) fn build_lines(runs: &[LineRun<'_>]) -> Vec<String> {
         }
         last = Some(run);
     }
-    out.lines().map(|l| l.trim_end().to_owned()).collect()
+    let lines: Vec<String> = out.lines().map(|l| l.trim_end().to_owned()).collect();
+    let mut members = vec![Vec::new(); lines.len()];
+    for (index, line) in run_line.into_iter().enumerate() {
+        if let Some(m) = members.get_mut(line) {
+            m.push(index);
+        }
+    }
+    (lines, members)
 }
 fn push_space(out: &mut String) {
     if !out.is_empty() && !out.ends_with([' ', '\n']) {
@@ -897,6 +923,9 @@ pub(super) fn remove_furniture(pages: &mut [Page]) -> usize {
             drop.sort_unstable();
             for i in drop.into_iter().rev() {
                 page.lines.remove(i);
+                if i < page.line_runs.len() {
+                    page.line_runs.remove(i);
+                }
                 removed += 1;
             }
         }
@@ -933,6 +962,9 @@ pub(super) fn remove_furniture(pages: &mut [Page]) -> usize {
             drop.sort_unstable();
             for i in drop.into_iter().rev() {
                 page.lines.remove(i);
+                if i < page.line_runs.len() {
+                    page.line_runs.remove(i);
+                }
                 removed += 1;
             }
         }

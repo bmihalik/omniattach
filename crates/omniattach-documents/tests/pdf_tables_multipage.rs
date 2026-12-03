@@ -417,5 +417,101 @@ mod samples {
             "{:?}",
             spans(&set)
         );
+
+        // Ordinary conversion: one table for the two pages, captions gone.
+        let doc = omniattach_documents::extract(dir.join("02-healthbig.pdf"), &Options::default())
+            .unwrap();
+        assert_eq!(doc.tables.len(), 1);
+        assert_eq!(doc.tables[0].columns[0], "Apps type");
+        assert_eq!(doc.tables[0].rows.len(), 32);
+        let markdown = doc.to_markdown();
+        assert!(!markdown.contains("(continued)"), "{markdown}");
+        assert_eq!(markdown.matches("HealthPROMISE").count(), 1);
+        // The rotated 13-page table is one table, its text not repeated.
+        let doc =
+            omniattach_documents::extract(dir.join("06-cyberbullying.pdf"), &Options::default())
+                .unwrap();
+        assert_eq!(doc.tables.len(), 1);
+        assert_eq!(doc.tables[0].rows.len(), 24);
+        assert_eq!(doc.to_markdown().matches("| Ackers (2012) |").count(), 1);
+    }
+}
+
+mod conversion {
+    use super::*;
+    use omniattach_documents::{BlockKind, Document, Format, extract_as};
+
+    fn convert(pages: &[String], options: &Options) -> Document {
+        extract_as("multi.pdf", &pdf(pages), Format::Pdf, options).unwrap()
+    }
+
+    #[test]
+    fn tables_replace_their_text_in_place() {
+        let pages = [lines(&[(760.0, "Intro text above the table.")])
+            + &table(&XS, 600.0, &[HEADER, &["Alpha", "1"], &["Beta", "2"]])
+            + &lines(&[(400.0, "Text after the table.")])];
+        let doc = convert(&pages, &Options::default());
+        assert_eq!(
+            doc.to_markdown(),
+            "Intro text above the table.\n\n| Name | Value |\n| --- | --- |\n| Alpha | 1 |\n\
+             | Beta | 2 |\n\n\nText after the table.\n"
+        );
+        let table = &doc.tables[0];
+        assert!(table.has_header);
+        assert_eq!(table.columns, ["Name", "Value"]);
+        assert_eq!(table.source.page, Some(1));
+        assert!(matches!(doc.blocks[1].kind, BlockKind::Table { .. }));
+
+        let off = Options {
+            pdf_tables: false,
+            ..Options::default()
+        };
+        let plain = convert(&pages, &off);
+        assert!(plain.tables.is_empty());
+        assert!(plain.to_markdown().contains("Alpha"));
+    }
+
+    #[test]
+    fn continued_table_is_one_table_without_its_captions() {
+        let pages = [
+            first_page(&[HEADER, &["Alpha", "1"], &["Beta", "2"]])
+                + &lines(&[(190.0, "(continued)")]),
+            next_page(
+                &[(740.0, "Table 1 (continued)")],
+                &[HEADER, &["Gamma", "3"]],
+                "2",
+            ),
+        ];
+        let doc = convert(&pages, &Options::default());
+        let markdown = doc.to_markdown();
+        assert_eq!(doc.tables.len(), 1, "{markdown}");
+        assert_eq!(doc.tables[0].rows.len(), 3);
+        assert!(!markdown.to_lowercase().contains("continued"), "{markdown}");
+        assert!(markdown.contains("Table 1 Measured values"), "{markdown}");
+        assert!(markdown.contains("Prose after the table."), "{markdown}");
+        assert_eq!(
+            markdown.matches("| Name | Value |").count(),
+            1,
+            "{markdown}"
+        );
+
+        // Join settings come from the options.
+        let apart = Options {
+            pdf_table_join: PdfTableJoin::disabled(),
+            ..Options::default()
+        };
+        assert_eq!(convert(&pages, &apart).tables.len(), 2);
+    }
+
+    #[test]
+    fn single_column_boxes_stay_text() {
+        let pages = [table(
+            &[50.0, 350.0],
+            600.0,
+            &[&["A boxed note"], &["Second line"]],
+        )];
+        let doc = convert(&pages, &Options::default());
+        assert!(doc.tables.is_empty());
+        assert!(doc.to_markdown().contains("A boxed note"));
     }
 }

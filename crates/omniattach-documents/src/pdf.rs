@@ -1,5 +1,6 @@
 use crate::{BlockKind, Diagnostic, Document, Error, Options, Result, Source, SourceSpan};
 use std::collections::{BTreeMap, BTreeSet};
+mod elements;
 pub(crate) mod lines;
 pub use lines::{PdfBounds, PdfElement, PdfElementAnchor, PdfElementKind};
 const MAX_OUTLINE_ITEMS: usize = 10_000;
@@ -193,9 +194,17 @@ pub(crate) fn extract(doc: &mut Document, bytes: &[u8], options: &Options) -> Re
     if removed > 0 {
         doc.warn("PDF_PAGE_FURNITURE_REMOVED",format!("Removed {removed} page-number or repeated running-header/footer lines using page-edge heuristics"));
     }
+    let elements = elements::Elements::find(doc, bytes, options);
+    let mut emitted = vec![false; elements.as_ref().map_or(0, |e| e.items.len())];
     let mut paragraph = String::new();
     let mut source = SourceSpan::default();
     for (index, ((page, _), text)) in pages.iter().zip(&extracted).enumerate() {
+        let owners = match &elements {
+            Some(found) if !ocr_pages[index] && text.line_runs.len() == text.lines.len() => {
+                found.line_owners(*page, text.run_count, &text.line_runs)
+            }
+            _ => vec![None; text.lines.len()],
+        };
         if missing_pages[index]
             || (!paragraph.is_empty()
                 && ((source.path.as_deref() == Some("ocr")) != ocr_pages[index]))
@@ -207,7 +216,22 @@ pub(crate) fn extract(doc: &mut Document, bytes: &[u8], options: &Options) -> Re
         let (Some(start), Some(end)) = (start, end) else {
             continue;
         };
-        for line in &text.lines[start..=end] {
+        for (i, line) in text.lines.iter().enumerate().take(end + 1).skip(start) {
+            if let (Some(owner), Some(found)) = (owners[i], &elements) {
+                flush_paragraph(doc, &mut paragraph, &source, options)?;
+                if !emitted[owner] {
+                    found.emit(doc, owner, options)?;
+                    emitted[owner] = true;
+                }
+                continue;
+            }
+            // "(continued)", "Table 1 (continued)" around a page break.
+            if let Some(found) = &elements
+                && found.continued_on(*page)
+                && elements::continuation_marker(line.trim(), options)
+            {
+                continue;
+            }
             if line.trim().is_empty() {
                 flush_paragraph(doc, &mut paragraph, &source, options)?;
             } else {
@@ -245,7 +269,7 @@ pub(crate) fn extract(doc: &mut Document, bytes: &[u8], options: &Options) -> Re
             }
         }
     }
-    doc.warn("PDF_TEXT_ONLY","Line-aware PDF text in content-stream order, with geometric line/paragraph heuristics and page-edge furniture removal. Paragraphs may span pages; source.page is the first page. No de-hyphenation, column sorting, vertical-writing or general rotated-layout reconstruction, tables or equations. Bookmarks become headings; empty pages use only a supplied PdfOcr callback. Embedded JPEG/JP2 assets are retained; other image encodings are reported as skipped.");
+    doc.warn("PDF_TEXT_ONLY","Line-aware PDF text in content-stream order, with geometric line/paragraph heuristics and page-edge furniture removal. Paragraphs may span pages; source.page is the first page. No de-hyphenation, column sorting, vertical-writing or general rotated-layout reconstruction; tables and display equations only as reported by PDF_ELEMENTS, inline math stays text. Bookmarks become headings; empty pages use only a supplied PdfOcr callback. Embedded JPEG/JP2 assets are retained; other image encodings are reported as skipped.");
     Ok(())
 }
 fn flush_paragraph(

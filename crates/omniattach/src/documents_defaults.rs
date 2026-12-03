@@ -1,6 +1,6 @@
 //! Document routes backed by omniattach-documents.
 use crate::*;
-use omniattach_documents::{Format as DocFormat, Limits, Options};
+use omniattach_documents::{Format as DocFormat, Limits, Options, PdfTableJoin};
 pub(crate) struct DocumentConverter {
     #[cfg(feature = "backends")]
     runner: std::sync::Arc<dyn omniattach_backends::Runner>,
@@ -45,6 +45,11 @@ struct DocumentConfig {
     dpi: u32,
     dehyphenate_max_tokens: usize,
     limits: Limits,
+    pdf_tables: bool,
+    pdf_equations: bool,
+    pdf_table_join: PdfTableJoin,
+    /// A `pdf_*` option was given (they apply only to PDF documents).
+    pdf_set: bool,
 }
 
 /// `limits` request option: any subset of [`Limits`] except `input_bytes`
@@ -73,6 +78,10 @@ fn parse_document_options(options: &serde_json::Value) -> Result<DocumentConfig>
         dpi: 300,
         dehyphenate_max_tokens: Options::default().dehyphenate_max_tokens,
         limits: Limits::default(),
+        pdf_tables: true,
+        pdf_equations: true,
+        pdf_table_join: PdfTableJoin::default(),
+        pdf_set: false,
     };
     let mut language_or_dpi_set = false;
     match options {
@@ -91,7 +100,21 @@ fn parse_document_options(options: &serde_json::Value) -> Result<DocumentConfig>
                     }
                     "dehyphenate_max_tokens" => cfg.dehyphenate_max_tokens = value.as_u64().filter(|n| *n <= 64).and_then(|n| usize::try_from(n).ok()).ok_or_else(|| Error::Configuration("dehyphenate_max_tokens option must be an integer in 0..=64".into()))?,
                     "limits" => cfg.limits = parse_limits(value)?,
-                    _ => return Err(Error::Configuration("document routes accept only ocr, ocr_language, ocr_dpi, dehyphenate_max_tokens and limits; call omniattach-documents directly for mappings".into())),
+                    "pdf_tables" | "pdf_equations" => {
+                        let on = value.as_bool().ok_or_else(|| Error::Configuration(format!("{key} option must be a boolean")))?;
+                        if key == "pdf_tables" { cfg.pdf_tables = on } else { cfg.pdf_equations = on }
+                        cfg.pdf_set = true;
+                    }
+                    "pdf_table_join" => {
+                        if !value.is_object() {
+                            return Err(Error::Configuration("pdf_table_join option must be an object".into()));
+                        }
+                        let join: PdfTableJoin = serde_json::from_value(value.clone()).map_err(|e| Error::Configuration(format!("pdf_table_join option: {e}")))?;
+                        join.validate().map_err(|e| Error::Configuration(format!("pdf_table_join option: {e}")))?;
+                        cfg.pdf_table_join = join;
+                        cfg.pdf_set = true;
+                    }
+                    _ => return Err(Error::Configuration("document routes accept only ocr, ocr_language, ocr_dpi, dehyphenate_max_tokens, limits, pdf_tables, pdf_equations and pdf_table_join; call omniattach-documents directly for mappings".into())),
                 }
             }
             if language_or_dpi_set && !cfg.enabled {
@@ -124,6 +147,11 @@ impl Converter for DocumentConverter {
         if ocr.enabled && format != DocFormat::Pdf {
             return Err(Error::Configuration(
                 "ocr option applies only to PDF documents".into(),
+            ));
+        }
+        if ocr.pdf_set && format != DocFormat::Pdf {
+            return Err(Error::Configuration(
+                "pdf_tables, pdf_equations and pdf_table_join apply only to PDF documents".into(),
             ));
         }
         #[cfg(feature = "backends")]
@@ -184,6 +212,9 @@ impl Converter for DocumentConverter {
             },
             pdf_ocr,
             dehyphenate_max_tokens: ocr.dehyphenate_max_tokens,
+            pdf_tables: ocr.pdf_tables,
+            pdf_equations: ocr.pdf_equations,
+            pdf_table_join: ocr.pdf_table_join.clone(),
             ..Default::default()
         };
         let bytes = std::fs::read(&input.path)?;
@@ -262,6 +293,32 @@ impl OmniAttachBuilder {
 mod option_tests {
     use super::*;
     use serde_json::json;
+    #[test]
+    fn pdf_element_options() {
+        let cfg = parse_document_options(&json!({})).unwrap();
+        assert!(cfg.pdf_tables && cfg.pdf_equations && !cfg.pdf_set);
+        let cfg = parse_document_options(&json!({
+            "pdf_tables": false,
+            "pdf_equations": false,
+            "pdf_table_join": {"column_tolerance": 0.1, "split_rows": "never"}
+        }))
+        .unwrap();
+        assert!(!cfg.pdf_tables && !cfg.pdf_equations && cfg.pdf_set);
+        assert_eq!(cfg.pdf_table_join.column_tolerance, 0.1);
+        assert_eq!(
+            cfg.pdf_table_join.split_rows,
+            omniattach_documents::SplitRows::Never
+        );
+        for bad in [
+            json!({"pdf_tables": "no"}),
+            json!({"pdf_equations": 1}),
+            json!({"pdf_table_join": {"tolerance": 0.1}}),
+            json!({"pdf_table_join": {"column_tolerance": -1.0}}),
+            json!({"pdf_table_join": []}),
+        ] {
+            assert!(parse_document_options(&bad).is_err(), "{bad}");
+        }
+    }
     #[test]
     fn document_option_defaults_valid_values_and_zero_disable() {
         assert_eq!(
