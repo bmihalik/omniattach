@@ -4,17 +4,25 @@ use omniattach_documents::{Format as DocFormat, Limits, Options, PdfTableJoin};
 pub(crate) struct DocumentConverter {
     #[cfg(feature = "backends")]
     runner: std::sync::Arc<dyn omniattach_backends::Runner>,
+    /// Formula worker for the `pdf_image_equations` option.
+    #[cfg(feature = "backends")]
+    formula: Option<omniattach_backends::FormulaWorkerConfig>,
 }
 impl DocumentConverter {
     pub(crate) fn new() -> Self {
         Self {
             #[cfg(feature = "backends")]
             runner: std::sync::Arc::new(omniattach_backends::ProcessRunner),
+            #[cfg(feature = "backends")]
+            formula: None,
         }
     }
     #[cfg(feature = "backends")]
     pub(crate) fn with_runner(runner: std::sync::Arc<dyn omniattach_backends::Runner>) -> Self {
-        Self { runner }
+        Self {
+            runner,
+            formula: None,
+        }
     }
 }
 fn document_error(error: omniattach_documents::Error) -> Error {
@@ -47,6 +55,8 @@ struct DocumentConfig {
     limits: Limits,
     pdf_tables: bool,
     pdf_equations: bool,
+    pdf_inline_math: bool,
+    pdf_image_equations: bool,
     pdf_table_join: PdfTableJoin,
     /// A `pdf_*` option was given (they apply only to PDF documents).
     pdf_set: bool,
@@ -80,6 +90,8 @@ fn parse_document_options(options: &serde_json::Value) -> Result<DocumentConfig>
         limits: Limits::default(),
         pdf_tables: true,
         pdf_equations: true,
+        pdf_inline_math: true,
+        pdf_image_equations: false,
         pdf_table_join: PdfTableJoin::default(),
         pdf_set: false,
     };
@@ -100,9 +112,9 @@ fn parse_document_options(options: &serde_json::Value) -> Result<DocumentConfig>
                     }
                     "dehyphenate_max_tokens" => cfg.dehyphenate_max_tokens = value.as_u64().filter(|n| *n <= 64).and_then(|n| usize::try_from(n).ok()).ok_or_else(|| Error::Configuration("dehyphenate_max_tokens option must be an integer in 0..=64".into()))?,
                     "limits" => cfg.limits = parse_limits(value)?,
-                    "pdf_tables" | "pdf_equations" => {
+                    "pdf_tables" | "pdf_equations" | "pdf_inline_math" | "pdf_image_equations" => {
                         let on = value.as_bool().ok_or_else(|| Error::Configuration(format!("{key} option must be a boolean")))?;
-                        if key == "pdf_tables" { cfg.pdf_tables = on } else { cfg.pdf_equations = on }
+                        match key.as_str() { "pdf_tables" => cfg.pdf_tables = on, "pdf_equations" => cfg.pdf_equations = on, "pdf_inline_math" => cfg.pdf_inline_math = on, _ => cfg.pdf_image_equations = on }
                         cfg.pdf_set = true;
                     }
                     "pdf_table_join" => {
@@ -114,7 +126,7 @@ fn parse_document_options(options: &serde_json::Value) -> Result<DocumentConfig>
                         cfg.pdf_table_join = join;
                         cfg.pdf_set = true;
                     }
-                    _ => return Err(Error::Configuration("document routes accept only ocr, ocr_language, ocr_dpi, dehyphenate_max_tokens, limits, pdf_tables, pdf_equations and pdf_table_join; call omniattach-documents directly for mappings".into())),
+                    _ => return Err(Error::Configuration("document routes accept only ocr, ocr_language, ocr_dpi, dehyphenate_max_tokens, limits, pdf_tables, pdf_equations, pdf_inline_math, pdf_image_equations and pdf_table_join; call omniattach-documents directly for mappings".into())),
                 }
             }
             if language_or_dpi_set && !cfg.enabled {
@@ -151,7 +163,7 @@ impl Converter for DocumentConverter {
         }
         if ocr.pdf_set && format != DocFormat::Pdf {
             return Err(Error::Configuration(
-                "pdf_tables, pdf_equations and pdf_table_join apply only to PDF documents".into(),
+                "pdf_tables, pdf_equations, pdf_inline_math, pdf_image_equations and pdf_table_join apply only to PDF documents".into(),
             ));
         }
         #[cfg(feature = "backends")]
@@ -159,61 +171,87 @@ impl Converter for DocumentConverter {
             std::sync::Mutex<Vec<omniattach_backends::TextUnit>>,
         > = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
         #[cfg(feature = "backends")]
-        let pdf_ocr = if ocr.enabled {
+        let pdf_ocr_page = if ocr.enabled {
             let path = input.path.clone();
             let language = ocr.language.clone();
             let dpi = ocr.dpi;
             let words_out = ocr_words.clone();
             let runner = self.runner.clone();
             let job = context.clone();
-            Some(omniattach_documents::PdfOcr(std::sync::Arc::new(
-                move |page: u32| -> omniattach_documents::Result<String> {
-                    job.check().map_err(|e| {
-                        omniattach_documents::Error::Parse(format!("OCR context: {e}"))
-                    })?;
+            Some(omniattach_documents::PdfOcrPage(std::sync::Arc::new(
+                move |page: u32| -> omniattach_documents::Result<
+                    omniattach_documents::pdf_tables::ocr::PdfTableOcrPage,
+                > {
+                    use omniattach_documents::pdf_tables::ocr::{
+                        GrayRaster, OcrWord, PdfTableOcrPage,
+                    };
+                    let fail = |e: String| omniattach_documents::Error::Parse(format!("OCR: {e}"));
+                    job.check().map_err(|e| fail(e.to_string()))?;
                     let mut ctx = omniattach_backends::BackendContext::new(runner.as_ref());
                     ctx.run_options.cancellation = job.cancellation().clone();
                     if let Some(remaining) = job.remaining() {
                         ctx.run_options.timeout = ctx.run_options.timeout.min(remaining);
                     }
-                    let units = omniattach_backends::PdfPageOcr::default()
+                    let ocr = omniattach_backends::PdfPageOcr::default()
                         .with_language(language.clone())
-                        .with_dpi(dpi)
-                        .recognize_page_words(&path, page, &ctx)
-                        .map_err(|e| omniattach_documents::Error::Parse(format!("OCR: {e}")))?;
-                    job.check().map_err(|e| {
-                        omniattach_documents::Error::Parse(format!("OCR context: {e}"))
-                    })?;
-                    let text = units
+                        .with_dpi(dpi);
+                    let pgm = ocr
+                        .render_page_gray(&path, page, &ctx)
+                        .map_err(|e| fail(e.to_string()))?;
+                    let raster = GrayRaster::from_pnm(&pgm)?;
+                    // Shading flattened and rules erased: OCR layout analysis
+                    // then keeps table rows; the rules are found in `raster`.
+                    let units = ocr
+                        .recognize_image_words(&raster.for_ocr(f64::from(dpi)).to_pgm(), &ctx)
+                        .map_err(|e| fail(e.to_string()))?;
+                    job.check().map_err(|e| fail(e.to_string()))?;
+                    let words = units
                         .iter()
-                        .map(|w| w.text.as_str())
-                        .collect::<Vec<_>>()
-                        .join(" ");
+                        .filter_map(|w| {
+                            let b = w.location.bbox.as_ref()?;
+                            Some(OcrWord {
+                                text: w.text.clone(),
+                                left: b.left,
+                                top: b.top,
+                                width: b.width,
+                                height: b.height,
+                                confidence: w.confidence,
+                            })
+                        })
+                        .collect();
                     words_out.lock().expect("ocr words lock").extend(units);
-                    Ok(text)
+                    Ok(PdfTableOcrPage {
+                        page,
+                        dpi: f64::from(dpi),
+                        raster,
+                        words,
+                    })
                 },
             )))
         } else {
             None
         };
         #[cfg(not(feature = "backends"))]
-        let pdf_ocr = if ocr.enabled {
+        let pdf_ocr_page = if ocr.enabled {
             return Err(Error::Configuration(
                 "ocr option requires the backends feature".into(),
             ));
         } else {
             None
         };
+        let pdf_formula = self.pdf_formula(&ocr, input, context)?;
         let options = Options {
+            pdf_formula,
             limits: Limits {
                 input_bytes: usize::try_from(context.policy().max_input_bytes)
                     .unwrap_or(usize::MAX),
                 ..ocr.limits.clone()
             },
-            pdf_ocr,
+            pdf_ocr_page,
             dehyphenate_max_tokens: ocr.dehyphenate_max_tokens,
             pdf_tables: ocr.pdf_tables,
             pdf_equations: ocr.pdf_equations,
+            pdf_inline_math: ocr.pdf_inline_math,
             pdf_table_join: ocr.pdf_table_join.clone(),
             ..Default::default()
         };
@@ -274,7 +312,142 @@ impl Converter for DocumentConverter {
         Ok(data)
     }
 }
+impl DocumentConverter {
+    /// The `pdf_image_equations` callback: the configured formula worker,
+    /// run once per document on every equation image.
+    #[cfg(feature = "backends")]
+    fn pdf_formula(
+        &self,
+        cfg: &DocumentConfig,
+        input: &StagedInput,
+        context: &JobContext,
+    ) -> Result<Option<omniattach_documents::PdfFormula>> {
+        if !cfg.pdf_image_equations {
+            return Ok(None);
+        }
+        let Some(config) = self.formula.clone() else {
+            return Err(Error::Configuration(
+                "pdf_image_equations needs a formula worker (OMNIATTACH_PDF_EQUATION_WORKER_CONFIG with --external-backends)".into(),
+            ));
+        };
+        if !context.policy().allow_external {
+            return Err(Error::ExternalDisabled);
+        }
+        let work_dir = input
+            .path
+            .parent()
+            .ok_or_else(|| Error::InvalidInput("missing job directory".into()))?
+            .to_path_buf();
+        let runner = self.runner.clone();
+        let job = context.clone();
+        let staged = input.path.clone();
+        let sha256 = input.source.sha256.clone();
+        Ok(Some(omniattach_documents::PdfFormula(std::sync::Arc::new(
+            move |images: &[omniattach_documents::PdfFormulaImage]| {
+                let fail =
+                    |m: String| omniattach_documents::Error::Parse(format!("formula worker: {m}"));
+                job.check().map_err(|e| fail(e.to_string()))?;
+                let dir = work_dir.join("formula-images");
+                std::fs::create_dir_all(&dir).map_err(|e| fail(e.to_string()))?;
+                let mut batch = Vec::new();
+                for (k, image) in images.iter().enumerate() {
+                    let ext = if image.media_type == "image/jpeg" {
+                        "jpg"
+                    } else {
+                        "png"
+                    };
+                    let path = dir.join(format!("equation-{:04}.{ext}", k + 1));
+                    std::fs::write(&path, &image.bytes).map_err(|e| fail(e.to_string()))?;
+                    batch.push(omniattach_backends::FormulaImage {
+                        id: format!("equation-{:04}", k + 1),
+                        path,
+                    });
+                }
+                let mut run = omniattach_backends::RunOptions {
+                    cancellation: job.cancellation().clone(),
+                    ..Default::default()
+                };
+                if let Some(left) = job.remaining() {
+                    run.timeout = run.timeout.min(left);
+                }
+                let mut check = || {
+                    job.check()
+                        .map_err(|_| omniattach_backends::Error::Cancelled)
+                };
+                let output = omniattach_backends::run_formula_worker(
+                    &config,
+                    runner.as_ref(),
+                    &work_dir,
+                    &batch,
+                    run,
+                    &mut check,
+                );
+                let _ = std::fs::remove_dir_all(&dir);
+                let output = output.map_err(|e| fail(e.to_string()))?;
+                let mut check = || {
+                    job.check()
+                        .map_err(|_| omniattach_backends::Error::Cancelled)
+                };
+                if omniattach_backends::formula_worker::hash_file(&staged, &mut check)
+                    .map_err(|e| fail(e.to_string()))?
+                    != sha256
+                {
+                    return Err(fail("worker changed the staged input".into()));
+                }
+                Ok(batch
+                    .iter()
+                    .map(|b| {
+                        output
+                            .predictions
+                            .get(&b.id)
+                            .cloned()
+                            .unwrap_or_else(|| Err("no result".into()))
+                    })
+                    .collect())
+            },
+        ))))
+    }
+    #[cfg(not(feature = "backends"))]
+    fn pdf_formula(
+        &self,
+        cfg: &DocumentConfig,
+        _input: &StagedInput,
+        _context: &JobContext,
+    ) -> Result<Option<omniattach_documents::PdfFormula>> {
+        if cfg.pdf_image_equations {
+            return Err(Error::Configuration(
+                "pdf_image_equations requires the backends feature".into(),
+            ));
+        }
+        Ok(None)
+    }
+}
 impl OmniAttachBuilder {
+    /// Document routes whose PDF conversion can recognize equation images
+    /// with `config` when a request sets `pdf_image_equations` (and the job
+    /// allows external execution). Use instead of [`Self::with_document_defaults`].
+    #[cfg(feature = "backends")]
+    pub fn with_document_defaults_and_formula_worker(
+        self,
+        config: omniattach_backends::FormulaWorkerConfig,
+    ) -> Result<Self> {
+        config.validate()?;
+        let mut converter = DocumentConverter::new();
+        converter.formula = Some(config);
+        self.with_document_converter(converter)
+    }
+    /// [`Self::with_document_defaults_and_formula_worker`] with an injected runner.
+    #[cfg(feature = "backends")]
+    pub fn with_document_defaults_and_formula_worker_runner(
+        self,
+        config: omniattach_backends::FormulaWorkerConfig,
+        runner: std::sync::Arc<dyn omniattach_backends::Runner>,
+    ) -> Result<Self> {
+        config.validate()?;
+        let mut converter = DocumentConverter::with_runner(runner);
+        converter.formula = Some(config);
+        self.with_document_converter(converter)
+    }
     pub fn with_document_defaults(self) -> Result<Self> {
         self.with_document_converter(DocumentConverter::new())
     }
@@ -300,10 +473,11 @@ mod option_tests {
         let cfg = parse_document_options(&json!({
             "pdf_tables": false,
             "pdf_equations": false,
+            "pdf_inline_math": false,
             "pdf_table_join": {"column_tolerance": 0.1, "split_rows": "never"}
         }))
         .unwrap();
-        assert!(!cfg.pdf_tables && !cfg.pdf_equations && cfg.pdf_set);
+        assert!(!cfg.pdf_tables && !cfg.pdf_equations && !cfg.pdf_inline_math && cfg.pdf_set);
         assert_eq!(cfg.pdf_table_join.column_tolerance, 0.1);
         assert_eq!(
             cfg.pdf_table_join.split_rows,

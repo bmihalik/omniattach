@@ -285,6 +285,14 @@ pub struct RequestArgs {
     /// PDF: keep display-equation text as paragraphs instead of LaTeX.
     #[arg(long)]
     pub no_pdf_equations: bool,
+    /// PDF: keep inline math as plain paragraph text instead of `$...$`.
+    #[arg(long)]
+    pub no_pdf_inline_math: bool,
+    /// PDF: recognize equation images with the formula worker
+    /// (OMNIATTACH_PDF_EQUATION_WORKER_CONFIG; needs --external-backends
+    /// and --allow-external).
+    #[arg(long)]
+    pub pdf_image_equations: bool,
     /// PDF table page-break joining, sent as the `pdf_table_join` option.
     #[command(flatten)]
     pub join: JoinArgs,

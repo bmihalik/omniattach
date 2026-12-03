@@ -425,6 +425,90 @@ pub fn convert_ocr_table(
     Ok(result)
 }
 
+/// A scanned page laid out for PDF conversion: text lines without the
+/// words of its tables, and each table with the line it comes before.
+pub(crate) struct OcrPageLayout {
+    pub lines: Vec<String>,
+    pub tables: Vec<(usize, PdfTableConversion)>,
+}
+
+/// Lines (OCR reading order, the line builder's spacing rules) and, with
+/// `tables`, the tables of two or more columns and rows of `page`.
+pub(crate) fn ocr_page_layout(
+    name: &str,
+    source: &[u8],
+    page: &PdfTableOcrPage,
+    tables: bool,
+    options: &Options,
+) -> Result<OcrPageLayout> {
+    let boxes = page.boxes()?;
+    let mut found = Vec::new();
+    let mut used = std::collections::BTreeSet::new();
+    if tables {
+        let discovery = discover_ocr_tables(name, source, page, options)?;
+        let texts: Vec<TextRun> = boxes
+            .iter()
+            .map(|(sequence, text, bounds)| TextRun {
+                bounds: *bounds,
+                text: Some(text.clone()),
+                gap: true,
+                sequence: *sequence,
+            })
+            .collect();
+        for candidate in &discovery.candidates {
+            if candidate.x_boundaries.len() < 3 || candidate.y_boundaries.len() < 3 {
+                continue;
+            }
+            let grid = candidate.grid();
+            let table = convert_runs(name, &discovery.source_sha256, &texts, &grid, options)?;
+            if table.source_sequences.is_empty() {
+                continue;
+            }
+            used.extend(table.source_sequences.iter().copied());
+            let top = candidate
+                .y_boundaries
+                .iter()
+                .copied()
+                .fold(f64::NEG_INFINITY, f64::max);
+            found.push((top, table));
+        }
+    }
+    let rest: Vec<&(usize, String, PdfBounds)> =
+        boxes.iter().filter(|(s, _, _)| !used.contains(s)).collect();
+    let runs: Vec<crate::pdf::lines::LineRun<'_>> = rest
+        .iter()
+        .map(|(_, text, b)| crate::pdf::lines::LineRun {
+            x: b.left,
+            end: b.right,
+            y: b.bottom,
+            height: (b.top - b.bottom).max(1.0),
+            text,
+            space: true,
+        })
+        .collect();
+    let built = crate::pdf::lines::build_lines_indexed(&runs);
+    // A table comes before the first line that starts below its top.
+    let line_top: Vec<Option<f64>> = built
+        .runs
+        .iter()
+        .map(|members| members.iter().map(|&i| rest[i].2.top).reduce(f64::max))
+        .collect();
+    let tables = found
+        .into_iter()
+        .map(|(top, table)| {
+            let at = line_top
+                .iter()
+                .position(|t| t.is_some_and(|t| t < top))
+                .unwrap_or(built.lines.len());
+            (at, table)
+        })
+        .collect();
+    Ok(OcrPageLayout {
+        lines: built.lines,
+        tables,
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

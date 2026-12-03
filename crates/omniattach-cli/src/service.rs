@@ -86,8 +86,9 @@ fn options(args: &RequestArgs) -> Result<Value> {
     }
     Ok(value)
 }
-/// `--no-pdf-tables`, `--no-pdf-equations` and the `--join-*` flags as the
-/// `pdf_tables`, `pdf_equations` and `pdf_table_join` route options.
+/// `--no-pdf-tables`, `--no-pdf-equations`, `--no-pdf-inline-math` and the
+/// `--join-*` flags as the `pdf_tables`, `pdf_equations`, `pdf_inline_math`
+/// and `pdf_table_join` route options.
 fn pdf_element_options(args: &RequestArgs, options: &mut serde_json::Value) -> Result<()> {
     use crate::args::{JoinBetweenArg, SplitRowsArg};
     let j = &args.join;
@@ -143,6 +144,12 @@ fn pdf_element_options(args: &RequestArgs, options: &mut serde_json::Value) -> R
     }
     if args.no_pdf_equations {
         entries.push(("pdf_equations", json!(false)));
+    }
+    if args.no_pdf_inline_math {
+        entries.push(("pdf_inline_math", json!(false)));
+    }
+    if args.pdf_image_equations {
+        entries.push(("pdf_image_equations", json!(true)));
     }
     if join.as_object().is_some_and(|m| !m.is_empty()) {
         entries.push(("pdf_table_join", join));

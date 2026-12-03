@@ -339,6 +339,70 @@ q 300 0 0 200 100 300 cm /Im Do Q
     assert!(images[0].warnings[0].contains("formula worker"));
 }
 
+/// With a formula recognizer, an image equation becomes an equation block
+/// where the image was drawn; an image drawn elsewhere too stays an asset.
+#[test]
+fn conversion_recognizes_image_equations() {
+    use omniattach_documents::{BlockKind, Format, PdfFormula, extract_as};
+    use std::sync::{Arc, Mutex};
+    let content = "\
+BT /F1 10 Tf 1 0 0 1 72 700 Tm (This paragraph explains the following equation in plain words.) Tj ET
+q 120 0 0 20 200 600 cm /Im Do Q
+BT /F1 10 Tf 1 0 0 1 450 606 Tm ((3)) Tj ET
+BT /F1 10 Tf 1 0 0 1 72 560 Tm (The text after the equation continues the argument here.) Tj ET
+";
+    let seen = Arc::new(Mutex::new(Vec::new()));
+    let log = seen.clone();
+    let options = Options {
+        pdf_formula: Some(PdfFormula(Arc::new(move |images| {
+            log.lock()
+                .unwrap()
+                .extend(images.iter().map(|i| (i.page, i.media_type.clone())));
+            Ok(images
+                .iter()
+                .map(|_| Ok(r"\[ E=mc^2 \]".to_string()))
+                .collect())
+        }))),
+        ..Options::default()
+    };
+    let doc = extract_as("math.pdf", &pdf(content), Format::Pdf, &options).unwrap();
+    assert_eq!(*seen.lock().unwrap(), vec![(1, "image/png".to_string())]);
+    let kinds: Vec<_> = doc.blocks.iter().map(|b| &b.kind).collect();
+    assert!(
+        matches!(
+            kinds[..],
+            [
+                BlockKind::Paragraph,
+                BlockKind::Equation { .. },
+                BlockKind::Paragraph
+            ]
+        ),
+        "{kinds:?}"
+    );
+    let markdown = doc.to_markdown();
+    assert!(markdown.contains("$$\nE=mc^2 \\tag{3}\n$$"), "{markdown}");
+    assert!(doc.assets.is_empty());
+    assert!(
+        doc.diagnostics
+            .iter()
+            .any(|d| d.code == "PDF_IMAGE_EQUATIONS")
+    );
+
+    // Recognizer failure: the image stays.
+    let failing = Options {
+        pdf_formula: Some(PdfFormula(Arc::new(|images| {
+            Ok(images.iter().map(|_| Err("no model".to_string())).collect())
+        }))),
+        ..Options::default()
+    };
+    let doc = extract_as("math.pdf", &pdf(content), Format::Pdf, &failing).unwrap();
+    assert!(
+        doc.blocks
+            .iter()
+            .all(|b| !matches!(b.kind, BlockKind::Equation { .. }))
+    );
+}
+
 #[test]
 fn prose_and_bad_pages_are_rejected() {
     let prose =
@@ -483,8 +547,8 @@ fn browser_mathml_rendering() {
     );
 }
 
-/// Ordinary conversion: the display becomes an equation block, the prose
-/// and the inline math stay text.
+/// Ordinary conversion: the display becomes an equation block; the inline
+/// math is `$...$` in Markdown and plain text elsewhere.
 #[test]
 fn conversion_writes_display_equations_as_latex() {
     use omniattach_documents::{BlockKind, Format, extract_as};
@@ -498,7 +562,12 @@ fn conversion_writes_display_equations_as_latex() {
         markdown.starts_with("This paragraph explains"),
         "{markdown}"
     );
-    assert!(markdown.contains("Let x = 3 be the value"), "{markdown}");
+    assert!(markdown.contains("Let $x=3$ be the value"), "{markdown}");
+    assert!(doc.to_text().contains("Let x = 3 be the value"));
+    let prose = doc.blocks.iter().find(|b| !b.math.is_empty()).unwrap();
+    let math = &prose.math[0];
+    assert_eq!(&prose.text[math.start..math.end], "x = 3");
+    assert_eq!(math.latex, "x=3");
     assert!(!markdown.contains("(1)"), "number is the tag: {markdown}");
     let equation = doc
         .blocks
@@ -515,6 +584,14 @@ fn conversion_writes_display_equations_as_latex() {
     assert!(doc.to_text().contains("x^2=\\frac{a}{b}+\\sqrt{y} (1)"));
     assert!(doc.diagnostics.iter().any(|d| d.code == "PDF_ELEMENTS"));
 
+    let no_inline = Options {
+        pdf_inline_math: false,
+        ..Options::default()
+    };
+    let text = extract_as("math.pdf", &pdf(DISPLAY), Format::Pdf, &no_inline).unwrap();
+    assert!(text.blocks.iter().all(|b| b.math.is_empty()));
+    assert!(text.to_markdown().contains("Let x = 3 be the value"));
+
     let off = Options {
         pdf_equations: false,
         ..Options::default()
@@ -527,6 +604,28 @@ fn conversion_writes_display_equations_as_latex() {
             .iter()
             .all(|b| !matches!(b.kind, BlockKind::Equation { .. }))
     );
+}
+
+/// Around inline math, Markdown escapes `$` and the usual specials; inside
+/// it the LaTeX is written as is. De-hyphenation keeps the span on its text.
+#[test]
+fn inline_math_markdown_escapes_the_prose_around_it() {
+    use omniattach_documents::{Format, extract_as};
+    let content = "\
+BT /F1 10 Tf 1 0 0 1 72 500 Tm (It costs $5 per item_a; let ) Tj ET
+BT /F2 10 Tf 1 0 0 1 199 500 Tm (x) Tj ET
+BT /F1 10 Tf 1 0 0 1 205 500 Tm ( = 3 be the num-) Tj ET
+BT /F1 10 Tf 1 0 0 1 72 488 Tm (ber of items.) Tj ET
+";
+    let doc = extract_as("math.pdf", &pdf(content), Format::Pdf, &Options::default()).unwrap();
+    let markdown = doc.to_markdown();
+    assert!(
+        markdown.contains("It costs \\$5 per item\\_a; let $x=3$ be the number\nof items."),
+        "{markdown}"
+    );
+    let block = doc.blocks.iter().find(|b| !b.math.is_empty()).unwrap();
+    let math = &block.math[0];
+    assert_eq!(&block.text[math.start..math.end], "x = 3");
 }
 
 /// DDPM converted to Markdown: all 26 numbered displays become tagged

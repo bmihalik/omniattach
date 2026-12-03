@@ -394,18 +394,57 @@ fn columns(
         .collect();
     let text_left = phrases.iter().map(|p| p[0]).fold(left, f64::min);
     let text_right = phrases.iter().map(|p| p[1]).fold(right, f64::max);
-    let mut interior: Vec<f64> = vertical
+    // A column rule may be cut into pieces by full-width rows (section
+    // headings, subtotals); the pieces at one x count together.
+    let mut pieces: Vec<(f64, f64)> = Vec::new();
+    for v in vertical
         .iter()
-        .filter(|v| {
-            v.at > left + h
-                && v.at < right - h
-                && v.to.min(top) - v.from.max(bottom) >= 0.5 * (top - bottom)
-        })
-        .map(|v| v.at)
+        .filter(|v| v.at > left + h && v.at < right - h)
+    {
+        let covered = (v.to.min(top) - v.from.max(bottom)).max(0.0);
+        match pieces.iter_mut().find(|(at, _)| (at - v.at).abs() <= 1.0) {
+            Some((_, total)) => *total += covered,
+            None => pieces.push((v.at, covered)),
+        }
+    }
+    let mut interior: Vec<f64> = pieces
+        .into_iter()
+        .filter(|(_, covered)| *covered >= 0.5 * (top - bottom))
+        .map(|(at, _)| at)
         .collect();
     let ruled = !interior.is_empty();
-    if !ruled {
-        interior = text_gaps(segment, left, right, h);
+    let gaps = text_gaps(segment, left, right, h);
+    if ruled {
+        // Rules may separate only column groups; whitespace between two
+        // rules still splits columns when most lines have text on both
+        // sides of it (not just padding beside right-aligned numbers).
+        // With only two such lines, one aligned gap may be chance (two
+        // words in each cell), so the rule pair needs two of them.
+        let mut rules = interior.clone();
+        rules.extend([f64::NEG_INFINITY, f64::INFINITY]);
+        rules.sort_by(f64::total_cmp);
+        let lines: Vec<&Line> = segment.iter().flat_map(|b| &b.lines).collect();
+        let mut found: Vec<(usize, f64, usize)> = Vec::new();
+        for g in gaps {
+            let i = rules.partition_point(|r| *r < g);
+            let (a, b) = (rules[i - 1], rules[i]);
+            let has =
+                |l: &Line, lo: f64, hi: f64| l.phrases.iter().any(|p| p[0] >= lo && p[1] <= hi);
+            let both = lines
+                .iter()
+                .filter(|l| has(l, a, g) && has(l, g, b))
+                .count();
+            if both >= 2 && 2 * both >= lines.len() {
+                found.push((i, g, both));
+            }
+        }
+        for &(i, g, both) in &found {
+            if both >= 3 || found.iter().filter(|f| f.0 == i).count() >= 2 {
+                interior.push(g);
+            }
+        }
+    } else {
+        interior = gaps;
     }
     interior.sort_by(f64::total_cmp);
     let mut xs = vec![text_left.min(left) - 0.5];

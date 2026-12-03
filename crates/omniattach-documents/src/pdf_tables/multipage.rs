@@ -72,6 +72,16 @@ impl PdfTable {
 /// Undo the cell rendering of `convert`: `<br>` back to a line break and
 /// the escaping entities back to characters (`&` is always escaped, so this
 /// is exact).
+impl super::PdfTableConversion {
+    /// Cell text without Markdown escaping, as [`PdfTable::plain_cells`].
+    pub fn plain_cells(&self) -> Vec<Vec<String>> {
+        self.cells
+            .iter()
+            .map(|row| row.iter().map(|c| unrender(c)).collect())
+            .collect()
+    }
+}
+
 fn unrender(cell: &str) -> String {
     const ENTITIES: [(&str, char); 11] = [
         ("&amp;", '&'),

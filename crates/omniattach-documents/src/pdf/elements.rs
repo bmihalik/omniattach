@@ -10,6 +10,7 @@ use crate::pdf_equations::PdfEquation;
 use crate::pdf_tables::PdfTable;
 use crate::{Cell, Document, Options, PdfElementKind, SourceSpan, Table};
 use std::collections::BTreeMap;
+use std::ops::Range;
 
 pub(super) enum Element {
     Table(PdfTable),
@@ -23,12 +24,26 @@ pub(super) struct Elements {
     page_runs: BTreeMap<u32, Vec<usize>>,
     /// Inspection sequence -> index into `items`.
     owner: BTreeMap<usize, usize>,
+    /// Per page: inline math as (inspection sequences, text, LaTeX).
+    inline: BTreeMap<u32, Vec<(Vec<usize>, String, String)>>,
+    /// Per page: recognized image equations as (image sequence, item).
+    images: BTreeMap<u32, Vec<(usize, usize)>>,
+    /// Image XObjects replaced by recognized equations.
+    pub replaced_images: std::collections::BTreeSet<lopdf::ObjectId>,
 }
+
+/// Inline math placed in one line: byte range in the line and LaTeX.
+pub(super) type LineMath = Vec<(Range<usize>, String)>;
 
 impl Elements {
     /// Find tables and equations as `options` asks. Failures leave the
     /// ordinary text untouched and are reported as diagnostics.
-    pub fn find(doc: &mut Document, bytes: &[u8], options: &Options) -> Option<Self> {
+    pub fn find(
+        doc: &mut Document,
+        bytes: &[u8],
+        pdf: &lopdf::Document,
+        options: &Options,
+    ) -> Option<Self> {
         if !options.pdf_tables && !options.pdf_equations {
             return None;
         }
@@ -52,6 +67,9 @@ impl Elements {
             items: Vec::new(),
             page_runs,
             owner: BTreeMap::new(),
+            inline: BTreeMap::new(),
+            images: BTreeMap::new(),
+            replaced_images: Default::default(),
         };
         if options.pdf_tables {
             match crate::pdf_tables::tables_from_report(
@@ -78,12 +96,41 @@ impl Elements {
         if options.pdf_equations {
             match crate::pdf_equations::equations_from_report(bytes, &report, None, options) {
                 Ok(scan) => {
+                    let mut inline = Vec::new();
+                    let mut pictures = Vec::new();
                     for eq in scan.equations {
-                        if eq.display && eq.image_sequence.is_none() && !eq.latex.trim().is_empty()
-                        {
+                        if eq.image_sequence.is_some() {
+                            if eq.display && options.pdf_formula.is_some() {
+                                pictures.push(eq);
+                            }
+                            continue;
+                        }
+                        if eq.latex.trim().is_empty() {
+                            continue;
+                        }
+                        if eq.display {
                             let sequences = eq.source_sequences.clone();
                             found.claim(Element::Equation(eq), &sequences, true);
+                        } else if options.pdf_inline_math && plausible_inline(&eq) {
+                            inline.push(eq);
                         }
+                    }
+                    // Runs already in a table or display stay there.
+                    for eq in inline {
+                        if !eq
+                            .source_sequences
+                            .iter()
+                            .any(|s| found.owner.contains_key(s))
+                        {
+                            found.inline.entry(eq.page).or_default().push((
+                                eq.source_sequences,
+                                eq.text,
+                                eq.latex.trim().to_owned(),
+                            ));
+                        }
+                    }
+                    if let Some(formula) = &options.pdf_formula {
+                        found.recognize(doc, pdf, &report, pictures, formula, options);
                     }
                 }
                 Err(e) => doc.warn(
@@ -106,6 +153,169 @@ impl Elements {
             );
         }
         Some(found)
+    }
+
+    /// Recognize image equations with `formula` in one batch; recognized
+    /// ones become equation items placed where their image was drawn.
+    fn recognize(
+        &mut self,
+        doc: &mut Document,
+        pdf: &lopdf::Document,
+        report: &crate::PdfInspection,
+        equations: Vec<PdfEquation>,
+        formula: &crate::PdfFormula,
+        options: &Options,
+    ) {
+        let limits = crate::pdf_equations::EquationLimits::default();
+        let objects: BTreeMap<usize, lopdf::ObjectId> = report
+            .elements
+            .iter()
+            .filter(|e| e.kind == PdfElementKind::Image)
+            .filter_map(|e| Some((e.sequence, e.anchor.object_id?)))
+            .collect();
+        let mut decoded_left = options.limits.archive_bytes;
+        let mut batch = Vec::new();
+        let mut pending = Vec::new();
+        let mut skipped = 0usize;
+        for eq in equations.into_iter().take(limits.max_equations) {
+            let image = eq
+                .image_sequence
+                .and_then(|s| objects.get(&s))
+                .and_then(|id| match pdf.get_object(*id) {
+                    Ok(lopdf::Object::Stream(stream)) => Some((*id, stream)),
+                    _ => None,
+                })
+                .and_then(|(id, stream)| {
+                    match crate::pdf_images::raster::extract(
+                        stream,
+                        &mut decoded_left,
+                        limits.max_image_bytes as u64,
+                    ) {
+                        Ok(crate::pdf_images::raster::ImageData::Encoded(e))
+                            if matches!(e.media_type, "image/png" | "image/jpeg") =>
+                        {
+                            Some((id, e))
+                        }
+                        _ => None,
+                    }
+                });
+            match image {
+                Some((id, encoded)) => {
+                    batch.push(crate::PdfFormulaImage {
+                        page: eq.page,
+                        media_type: encoded.media_type.into(),
+                        bytes: encoded.bytes,
+                    });
+                    pending.push((id, eq));
+                }
+                None => skipped += 1,
+            }
+        }
+        if skipped > 0 {
+            doc.warn(
+                "PDF_IMAGE_EQUATIONS_UNREADABLE",
+                format!(
+                    "{skipped} equation image(s) could not be decoded to PNG/JPEG; they stay images"
+                ),
+            );
+        }
+        if batch.is_empty() {
+            return;
+        }
+        let results = match (formula.0)(&batch) {
+            Ok(r) if r.len() == batch.len() => r,
+            Ok(_) => {
+                doc.warn(
+                    "PDF_IMAGE_EQUATIONS_SKIPPED",
+                    "formula recognizer returned a different number of results; images kept",
+                );
+                return;
+            }
+            Err(e) => {
+                doc.warn(
+                    "PDF_IMAGE_EQUATIONS_SKIPPED",
+                    format!("Image equations not recognized: {e}"),
+                );
+                return;
+            }
+        };
+        let (mut recognized, mut failed) = (0usize, 0usize);
+        for ((id, mut eq), result) in pending.into_iter().zip(results) {
+            let latex = match &result {
+                Ok(latex) => crate::pdf_equations::math_body(latex),
+                Err(_) => "",
+            };
+            if latex.is_empty() || latex.len() > limits.max_latex_bytes {
+                failed += 1;
+                continue;
+            }
+            eq.latex = latex.to_owned();
+            eq.warnings
+                .push("LaTeX recognized from an image by the formula worker".into());
+            let (page, sequence) = (eq.page, eq.image_sequence.unwrap_or_default());
+            let index = self.items.len();
+            // The number beside the image belongs to the equation.
+            for s in &eq.source_sequences {
+                self.owner.entry(*s).or_insert(index);
+            }
+            self.items.push(Element::Equation(eq));
+            self.images.entry(page).or_default().push((sequence, index));
+            self.replaced_images.insert(id);
+            recognized += 1;
+        }
+        // An image object drawn elsewhere too (a figure) stays an image.
+        let recognized_at: Vec<usize> = self.images.values().flatten().map(|(s, _)| *s).collect();
+        self.replaced_images.retain(|id| {
+            objects
+                .iter()
+                .filter(|(_, o)| *o == id)
+                .all(|(s, _)| recognized_at.contains(s))
+        });
+        doc.warn(
+            "PDF_IMAGE_EQUATIONS",
+            format!(
+                "{recognized} equation image(s) replaced by recognized LaTeX; {failed} not \
+                 recognized (kept as images)"
+            ),
+        );
+    }
+
+    /// Recognized image equations of `page` as (line index, item): each is
+    /// placed before the first line holding text drawn after its image
+    /// (content order), or after the last line.
+    pub fn image_slots(
+        &self,
+        page: u32,
+        run_count: usize,
+        line_runs: &[Vec<usize>],
+    ) -> Vec<(usize, usize)> {
+        let Some(images) = self.images.get(&page) else {
+            return Vec::new();
+        };
+        let none = Vec::new();
+        let sequences = self.page_runs.get(&page).unwrap_or(&none);
+        let lines = line_runs.len();
+        let mut out: Vec<(usize, usize)> = images
+            .iter()
+            .map(|(image, item)| {
+                let line = if sequences.len() == run_count {
+                    sequences
+                        .iter()
+                        .position(|s| s > image)
+                        .and_then(|run| {
+                            line_runs
+                                .iter()
+                                .position(|runs| runs.iter().any(|r| *r >= run))
+                        })
+                        .unwrap_or(lines)
+                } else {
+                    lines
+                };
+                (line, *item)
+            })
+            .collect();
+        out.sort_unstable();
+        out
     }
 
     /// Record `item` as the owner of `sequences`; with `yield_to_others`,
@@ -158,48 +368,82 @@ impl Elements {
             .collect()
     }
 
+    /// Per line of `page`, the inline math found in it. An equation is
+    /// placed only when all its runs are on one line and its text (spaces
+    /// ignored) occurs where those runs are; otherwise it stays text.
+    pub fn line_math(
+        &self,
+        page: u32,
+        run_count: usize,
+        line_runs: &[Vec<usize>],
+        line_ranges: &[Vec<Range<usize>>],
+        lines: &[String],
+    ) -> Vec<LineMath> {
+        let mut out = vec![Vec::new(); lines.len()];
+        let (Some(sequences), Some(inline)) = (self.page_runs.get(&page), self.inline.get(&page))
+        else {
+            return out;
+        };
+        if sequences.len() != run_count
+            || line_runs.len() != lines.len()
+            || line_ranges.len() != lines.len()
+        {
+            return out;
+        }
+        let run_of: BTreeMap<usize, usize> =
+            sequences.iter().enumerate().map(|(i, s)| (*s, i)).collect();
+        let mut place: BTreeMap<usize, (usize, Range<usize>)> = BTreeMap::new();
+        for (line, (runs, ranges)) in line_runs.iter().zip(line_ranges).enumerate() {
+            for (run, range) in runs.iter().zip(ranges) {
+                place.insert(*run, (line, range.clone()));
+            }
+        }
+        for (eq_sequences, text, latex) in inline {
+            let spots: Option<Vec<&(usize, Range<usize>)>> = eq_sequences
+                .iter()
+                .map(|s| run_of.get(s).and_then(|r| place.get(r)))
+                .collect();
+            let Some(spots) = spots.filter(|s| !s.is_empty()) else {
+                continue;
+            };
+            let line = spots[0].0;
+            if spots.iter().any(|(l, _)| *l != line) {
+                continue;
+            }
+            let from = spots.iter().map(|(_, r)| r.start).min().unwrap_or(0);
+            let to = spots.iter().map(|(_, r)| r.end).max().unwrap_or(0);
+            let Some(found) = find_ignoring_spaces(&lines[line], from..to, text) else {
+                continue;
+            };
+            let spans = &mut out[line];
+            if spans
+                .iter()
+                .any(|(r, _): &(Range<usize>, String)| r.start < found.end && found.start < r.end)
+            {
+                continue;
+            }
+            spans.push((found, latex.clone()));
+        }
+        for spans in &mut out {
+            spans.sort_by_key(|(r, _)| r.start);
+        }
+        out
+    }
+
     /// Add element `index` to the document at the current position.
     pub fn emit(&self, doc: &mut Document, index: usize, options: &Options) -> crate::Result<()> {
         if doc.blocks.len() >= options.limits.blocks {
             return Err(crate::Error::LimitExceeded("PDF blocks".into()));
         }
         match &self.items[index] {
-            Element::Table(table) => {
-                let mut cells = table.plain_cells();
-                let header = if table.first_row_is_header && !cells.is_empty() {
-                    Some(cells.remove(0))
-                } else {
-                    None
-                };
-                let width = table.columns;
-                if (cells.len() + 1).saturating_mul(width) > options.limits.cells {
-                    return Err(crate::Error::LimitExceeded("PDF table cells".into()));
-                }
-                let source = SourceSpan {
-                    page: Some(table.page),
-                    ..Default::default()
-                };
-                let columns = match header {
-                    Some(h) => h,
-                    None => (1..=width).map(|i| format!("column_{i}")).collect(),
-                };
-                let rows = cells
-                    .into_iter()
-                    .map(|row| {
-                        let mut row: Vec<Cell> = row.into_iter().map(Cell::text).collect();
-                        row.resize(width, Cell::default());
-                        row
-                    })
-                    .collect();
-                doc.add_table(Table {
-                    id: String::new(),
-                    name: None,
-                    columns,
-                    has_header: table.first_row_is_header,
-                    rows,
-                    source,
-                });
-            }
+            Element::Table(table) => table_block(
+                doc,
+                table.plain_cells(),
+                table.first_row_is_header,
+                table.columns,
+                table.page,
+                options,
+            )?,
             Element::Equation(eq) => doc.paragraph(
                 crate::BlockKind::Equation {
                     number: eq.number.clone(),
@@ -222,6 +466,97 @@ impl Elements {
                 if t.page != t.end_page && t.parts.iter().any(|p| p.page == page))
         })
     }
+}
+
+/// Add a table from plain cells (first row the header when `header`).
+fn table_block(
+    doc: &mut Document,
+    mut cells: Vec<Vec<String>>,
+    header: bool,
+    width: usize,
+    page: u32,
+    options: &Options,
+) -> crate::Result<()> {
+    let head = if header && !cells.is_empty() {
+        Some(cells.remove(0))
+    } else {
+        None
+    };
+    if (cells.len() + 1).saturating_mul(width) > options.limits.cells {
+        return Err(crate::Error::LimitExceeded("PDF table cells".into()));
+    }
+    let columns = match head {
+        Some(h) => h,
+        None => (1..=width).map(|i| format!("column_{i}")).collect(),
+    };
+    let rows = cells
+        .into_iter()
+        .map(|row| {
+            let mut row: Vec<Cell> = row.into_iter().map(Cell::text).collect();
+            row.resize(width, Cell::default());
+            row
+        })
+        .collect();
+    doc.add_table(Table {
+        id: String::new(),
+        name: None,
+        columns,
+        has_header: header,
+        rows,
+        source: SourceSpan {
+            page: Some(page),
+            ..Default::default()
+        },
+    });
+    Ok(())
+}
+
+/// Add a table found on an OCR page.
+pub(super) fn add_table(
+    doc: &mut Document,
+    table: &crate::pdf_tables::PdfTableConversion,
+    page: u32,
+    options: &Options,
+) -> crate::Result<()> {
+    if doc.blocks.len() >= options.limits.blocks {
+        return Err(crate::Error::LimitExceeded("PDF blocks".into()));
+    }
+    let cells = table.plain_cells();
+    let width = table.grid.x_boundaries.len().saturating_sub(1);
+    table_block(doc, cells, table.first_row_is_header, width, page, options)?;
+    if let Some(block) = doc.blocks.last_mut() {
+        block.source.path = Some("ocr".into());
+    }
+    if let Some(t) = doc.tables.last_mut() {
+        t.source.path = Some("ocr".into());
+    }
+    Ok(())
+}
+
+/// Inline candidates worth showing as math: not text hidden in figures
+/// (`<latexit sha1_base64=...>` from TikZ/LaTeXiT exports) and not long.
+fn plausible_inline(eq: &PdfEquation) -> bool {
+    eq.text.chars().count() <= 160 && !eq.text.contains("latexit") && !eq.latex.contains("latexit")
+}
+
+/// The byte range in `line`, inside `within`, whose characters equal those
+/// of `needle` when whitespace is ignored on both sides.
+fn find_ignoring_spaces(line: &str, within: Range<usize>, needle: &str) -> Option<Range<usize>> {
+    let want: Vec<char> = needle.chars().filter(|c| !c.is_whitespace()).collect();
+    let region = line.get(within.clone())?;
+    if want.is_empty() {
+        return None;
+    }
+    let chars: Vec<(usize, char)> = region
+        .char_indices()
+        .filter(|(_, c)| !c.is_whitespace())
+        .collect();
+    let at = chars
+        .windows(want.len())
+        .position(|w| w.iter().map(|(_, c)| *c).eq(want.iter().copied()))?;
+    let (first, _) = chars[at];
+    let (last, c) = chars[at + want.len() - 1];
+    Some(within.start + first..within.start + last + c.len_utf8())
 }
 
 /// A caption that only says a table continues: `(continued)`, `Table 1.1

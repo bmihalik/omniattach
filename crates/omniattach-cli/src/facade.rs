@@ -31,13 +31,33 @@ impl FacadeEngine {
         let mut builder = OmniAttach::builder()
             .with_portable_defaults()
             .map_err(map_error)?;
+        // With a worker config, PDF conversion can also recognize equation
+        // images (the `pdf_image_equations` option).
+        #[cfg(all(feature = "documents", feature = "backends"))]
+        let worker = match &equation_config {
+            Some(path) if config.external_backends => Some(
+                omniattach::pdf_equations_adapter::EquationWorkerConfig::from_file(
+                    std::path::PathBuf::from(path),
+                )
+                .map_err(|e| map_error(e.into()))?,
+            ),
+            _ => None,
+        };
         #[cfg(feature = "documents")]
         {
-            builder = builder
-                .with_document_defaults()
-                .map_err(map_error)?
-                .with_pdf_image_projection()
+            #[cfg(feature = "backends")]
+            {
+                builder = match &worker {
+                    Some(w) => builder.with_document_defaults_and_formula_worker(w.clone()),
+                    None => builder.with_document_defaults(),
+                }
                 .map_err(map_error)?;
+            }
+            #[cfg(not(feature = "backends"))]
+            {
+                builder = builder.with_document_defaults().map_err(map_error)?;
+            }
+            builder = builder.with_pdf_image_projection().map_err(map_error)?;
         }
         #[allow(unused_mut)]
         let mut legacy_routes = false;
@@ -49,12 +69,7 @@ impl FacadeEngine {
                 {
                     builder = builder.with_legacy_office_pipelines().map_err(map_error)?;
                     legacy_routes = true;
-                    if let Some(path) = &equation_config {
-                        let worker =
-                            omniattach::pdf_equations_adapter::EquationWorkerConfig::from_file(
-                                std::path::PathBuf::from(path),
-                            )
-                            .map_err(|e| map_error(e.into()))?;
+                    if let Some(worker) = worker {
                         builder = builder
                             .with_pdf_equation_worker(worker)
                             .map_err(map_error)?;

@@ -1,14 +1,14 @@
 # PDF elements: tables, images and equations
 
 LFE ("lopdf floating elements") extracts non-prose elements from native PDFs.
-Ordinary conversion (`extract`, `convert --goal markdown`) includes tables and
-display equations by default (see [In PDF conversion](#in-pdf-conversion)); the
+Ordinary conversion (`extract`, `convert --goal markdown`) includes tables,
+display equations and inline math by default (see [In PDF conversion](#in-pdf-conversion)); the
 commands below give the full detail per element. Nothing runs a model or OCR
 unless you ask for it (`--ocr`, an equation worker).
 
 | Element | Library entry point | CLI | Status |
 |---|---|---|---|
-| PDF conversion | `extract`, `Options::{pdf_tables, pdf_equations, pdf_table_join}` | `convert --goal markdown` (`--no-pdf-tables`, `--no-pdf-equations`, `--join-*`) | Tables and display equations in place of their text |
+| PDF conversion | `extract`, `Options::{pdf_tables, pdf_equations, pdf_inline_math, pdf_formula, pdf_ocr_page, pdf_table_join}` | `convert --goal markdown` (`--no-pdf-tables`, `--no-pdf-equations`, `--no-pdf-inline-math`, `--pdf-image-equations`, `--join-*`) | Tables, display equations and inline math in place of their text; image equations and OCR-page tables on request |
 | Inspection | `inspect_pdf`, `inspect_pdf_bytes` | `pdf-inspect` example | Stable base |
 | Images | `extract_pdf_with_images` | `convert --goal custom:pdf-images` | JPEG, JPEG 2000, 8-bit Gray/RGB rasters |
 | Equations (text) | `pdf_equations::find_pdf_equations` | `pdf-equations` (`--inline`) | Native-text display and inline math rebuilt as LaTeX (TeX, Word, browsers) |
@@ -34,7 +34,27 @@ those runs are replaced in reading position:
   "Table 1.1 (continued)" are dropped.
 - Native-text display equations become `Equation { number }` blocks whose
   text is LaTeX; Markdown writes `$$ … \tag{n} $$`, plain text `latex (n)`.
-  Inline math stays in the paragraph text, and image equations stay images.
+- Inline math is recorded on the paragraph as `Block.math` (byte ranges of
+  `Block.text` plus LaTeX). Markdown writes `$latex$` there and escapes the
+  rest of the paragraph, including `$` as `\$`; plain text and `Block.text`
+  keep the original characters. An item is placed only when all its runs are
+  on one line and its text (spaces ignored) is found there, so math broken
+  over lines stays text; de-hyphenation moves the ranges with the text.
+  Text hidden in figures (`<latexit sha1_base64=…>`) and items over 160
+  characters are skipped.
+- Image equations (display images that `pdf-equations` detects) stay images
+  unless `Options::pdf_formula` is set: then all of them are sent to it in one
+  batch (PNG/JPEG bytes), and each recognized one becomes an `Equation` block
+  where the image was drawn (before the first text line drawn after it); its
+  `(n)` number is the tag. An image object that is also drawn elsewhere stays
+  an asset. Diagnostics `PDF_IMAGE_EQUATIONS` (counts),
+  `PDF_IMAGE_EQUATIONS_SKIPPED`, `PDF_IMAGE_EQUATIONS_UNREADABLE`.
+- Pages without text use `Options::pdf_ocr_page` when set (else the older
+  text-only `pdf_ocr`): the callback returns the page raster and OCR words
+  (`pdf_tables::ocr::PdfTableOcrPage`). Lines are built from the word boxes
+  with the native line rules, and with `pdf_tables` the `ocr_layout` tables
+  of two or more columns and rows become `Table` blocks (`source.path:
+  "ocr"`) before the first line below them; their words leave the text.
 - A failed pass leaves the text as before with a `PDF_TABLES_SKIPPED`,
   `PDF_EQUATIONS_SKIPPED` or `PDF_ELEMENTS_SKIPPED` diagnostic; `PDF_ELEMENTS`
   counts what was replaced.
@@ -43,12 +63,24 @@ those runs are replaced in reading position:
 |---|---|---|
 | `pdf_tables` | `--no-pdf-tables` | on |
 | `pdf_equations` | `--no-pdf-equations` | on |
+| `pdf_inline_math` | `--no-pdf-inline-math` | on (needs `pdf_equations`) |
+| `pdf_image_equations` (route) / `pdf_formula` (`Options`) | `--pdf-image-equations` | off |
 | `pdf_table_join` | `--no-join`, `--join-*`, `--split-rows`, `--join-config` | `PdfTableJoin::default()` |
 
 The route options apply only to PDF input (other formats reject them).
-Scanned pages read with `--ocr` stay text. On the DDPM paper all 26
-numbered equations come out tagged (1)–(26) and the results tables as tables;
-conversion takes about 40% longer (release build: 1.5 s → 2.2 s).
+`pdf_image_equations` needs a documents route built with
+`with_document_defaults_and_formula_worker` (the CLI does this when
+`OMNIATTACH_PDF_EQUATION_WORKER_CONFIG` is set with `--external-backends`) and
+a job that allows external execution (`--allow-external`); the worker runs
+once per document. The facade's `ocr: true` uses `pdf_ocr_page`
+(`pdftoppm -gray`, Tesseract on `GrayRaster::for_ocr`), so scanned tables
+come out as tables. On the DDPM paper all 26
+numbered equations come out tagged (1)–(26) and the results tables as tables,
+with 206 inline math items in the paragraphs; conversion takes about 40%
+longer (release build: 1.5 s → 2.2 s). On the 12 non-math table samples
+inline math marks 8 items (Greek letters, `P+`, `−0.40`). The 20 equation
+images of `image-equations.pdf` all become tagged LaTeX with the TexTeller
+worker; a scanned WHO table page (7 columns, 36 rows) becomes one table.
 
 ## How it fits together
 
@@ -125,21 +157,29 @@ fully prove:
 | `filled_grid` | Thin filled rectangles (`re f`, ≤ 2 units thick); collinear pieces are merged; consecutive rows with the same columns form one band; a full-width heading row becomes its own candidate | No |
 | `open_rows` | Fallback when `filled_grid` finds nothing: filled rules with no outer vertical borders and full-height interior dividers | Row spans (missing rule inside a column) |
 
-They decline pages with XObjects (`Do`), clips they cannot prove harmless, mixed
+Form XObjects that look like table content (no curves, diagonal lines,
+images or nested forms) are read as page content first; other forms (plots,
+figures) are skipped. The strict detectors decline pages that still draw
+XObjects (`Do`), clips they cannot prove harmless, mixed
 stroked and filled rulings or non-default page Rotate/UserUnit. When they decline
 or find nothing, the `layout` detector runs (the reason is kept as a warning):
 
 1. **Rules** (`rules.rs`): every visible axis-aligned rule, whatever the painting
    style: stroked lines, thin filled rectangles, edges of shaded cells and rows
    (also multi-cell fill paths), cut to the clip and the MediaBox. White paint and
-   images are ignored; Form XObject content is not read.
+   images are ignored; table-like Form XObjects are read as above. Up to
+   `pdf_path_segments` rectangular clips are tracked.
 2. **Frames** (`frame.rs`): the page is tried upright and, if at least 20% of its
    text runs up or down the page, rotated by 90 or 270 degrees. Inspection now
    gives rotated runs correct bounds and a `text_rotation` angle.
 3. **Tables** (`layout.rs`): horizontal rules with the same extent form a table
    region; bands between rules that hold prose split it; a one-line caption
-   crossing the columns is dropped. Columns come from interior vertical rules, or
-   else from whitespace shared by the lines. Rows come from the rules; inside a
+   crossing the columns is dropped. Columns come from interior vertical rules
+   (pieces at one x add up, so full-width section rows do not cut a column
+   rule; together they must cover half the table height) and from whitespace
+   shared by the lines. Between two rules, whitespace splits a column only
+   when most lines have text on both sides (three lines, or two lines with two
+   such gaps), so padding beside right-aligned numbers is not a column. Rows come from the rules; inside a
    tall band a new row starts at a vertical gap, when the first column starts
    again, or on every line for dense data. The header band stays one row. Column
    rules running past the last rule (a table cut by the page edge) close the
@@ -487,11 +527,15 @@ conversion on every page and writes a report (optionally compared with MinerU).
 ## Known gaps
 
 Tables: column spans, merged cells in layout tables (a spanning or perpendicular
-label lands in one row), Form XObject content, borderless
+label lands in one row; a row label beside a column group rule can join the
+next column, as η in DDIM table 1), Form XObjects with curves or images around
+the table, borderless
 tables without any horizontal rule, skewed scans (no deskewing), forms that are
-ruled like tables (they produce layout candidates), small OCR digits.
+ruled like tables (they produce layout candidates), small OCR digits, white text
+on dark OCR header rows (read as noise).
 
-Equations: inline math is found by font and symbol evidence, so math set in
+Equations: inline math broken over two lines stays text; inline math is found
+by font and symbol evidence, so math set in
 the body font between words (`x = 3` all in Times) is missed, and single
 variables make up most inline items; page-break joining needs a relation or
 operator at the break or aligned relations, so a break inside a long sum

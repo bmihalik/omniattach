@@ -29,7 +29,12 @@ pub use error::{Error, Result};
 #[cfg(feature = "pdf")]
 pub use lfe_names::{LfeElementName, LfeNamingPlan, lfe_document_prefix, sanitize_document_stem};
 pub use model::*;
-pub use options::{JoinBetween, Limits, Options, PdfOcr, PdfOcrFn, PdfTableJoin, SplitRows};
+pub use options::{
+    JoinBetween, Limits, Options, PdfFormula, PdfFormulaFn, PdfFormulaImage, PdfOcr, PdfOcrFn,
+    PdfTableJoin, SplitRows,
+};
+#[cfg(feature = "pdf")]
+pub use options::{PdfOcrPage, PdfOcrPageFn};
 #[cfg(feature = "pdf")]
 pub use pdf::{
     PdfBounds, PdfElement, PdfElementAnchor, PdfElementKind, PdfInspection, inspect_pdf,

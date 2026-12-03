@@ -202,3 +202,64 @@ fn omitted_selection_recognizes_detected_equation_images() {
         assert_eq!(bundle.plain_text().matches("x=1").count(), 2 * calls);
     }
 }
+/// The documents route with a formula worker: `pdf_image_equations` turns
+/// the equation images into LaTeX blocks of the ordinary conversion.
+#[test]
+fn document_conversion_recognizes_image_equations() {
+    let temp = tempfile::tempdir().unwrap();
+    let pdf = temp.path().join("a.pdf");
+    fs::write(&pdf, fixture(true)).unwrap();
+    let executable = temp.path().join("worker");
+    fs::write(&executable, b"fake").unwrap();
+    let config = EquationWorkerConfig {
+        argv: vec![executable.to_string_lossy().into_owned()],
+        env: Default::default(),
+        timeout_ms: 1000,
+        artifacts: vec![EquationWorkerArtifact {
+            path: executable.to_string_lossy().into_owned(),
+            sha256: format!("{:x}", Sha256::digest(b"fake")),
+        }],
+    };
+    let runner = Arc::new(Fake {
+        calls: AtomicUsize::new(0),
+        mode: 0,
+    });
+    let engine = OmniAttach::builder()
+        .with_document_defaults_and_formula_worker_runner(config, runner.clone())
+        .unwrap()
+        .build();
+    let request = ConversionRequest::new(&pdf, Goal::Markdown)
+        .with_route("documents")
+        .with_options(json!({"pdf_image_equations": true}));
+    assert!(matches!(
+        engine.convert(&request, &FacadeContext::default()),
+        Err(Error::ExternalDisabled)
+    ));
+    let bundle = engine
+        .convert(&request, &FacadeContext::default().with_external(true))
+        .unwrap();
+    assert_eq!(runner.calls.load(Ordering::SeqCst), 1);
+    assert_eq!(bundle.plain_text().matches("x=1").count(), 2);
+    assert!(
+        bundle
+            .manifest()
+            .warnings
+            .iter()
+            .any(|w| w.code == "PDF_IMAGE_EQUATIONS")
+    );
+    // Without the option the worker does not run.
+    let plain = ConversionRequest::new(&pdf, Goal::Markdown).with_route("documents");
+    engine
+        .convert(&plain, &FacadeContext::default().with_external(true))
+        .unwrap();
+    assert_eq!(runner.calls.load(Ordering::SeqCst), 1);
+    // A documents route without a worker rejects the option.
+    let bare = OmniAttach::builder()
+        .with_document_defaults()
+        .unwrap()
+        .build();
+    assert!(matches!(
+        bare.convert(&request, &FacadeContext::default().with_external(true)),
+        Err(Error::Configuration(_))
+    ));
+}

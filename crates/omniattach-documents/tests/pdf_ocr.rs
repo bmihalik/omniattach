@@ -109,3 +109,102 @@ fn pdf_page_ocr_failure_records_diagnostic_and_continues_remaining_pages() {
     assert_eq!(diag.source.as_ref().and_then(|s| s.page), Some(1));
     assert!(diag.message.contains("page 1"));
 }
+
+/// A scanned page: a prose line, a ruled 2x3 table and a closing line.
+/// With word boxes, conversion writes the prose as paragraphs and the
+/// table as a table block between them.
+#[test]
+fn ocr_page_tables_become_table_blocks() {
+    use omniattach_documents::pdf_tables::ocr::{GrayRaster, OcrWord, PdfTableOcrPage};
+    let scan = || {
+        let (w, h) = (600usize, 520usize);
+        let mut pixels = vec![255u8; w * h];
+        for y in [100usize, 200, 300, 400] {
+            for x in 50..550 {
+                pixels[y * w + x] = 0;
+                pixels[(y + 1) * w + x] = 0;
+            }
+        }
+        for x in [50usize, 300, 549] {
+            for y in 100..402 {
+                pixels[y * w + x] = 0;
+            }
+        }
+        let word = |text: &str, left, top| OcrWord {
+            text: text.into(),
+            left,
+            top,
+            width: 80,
+            height: 30,
+            confidence: Some(90.0),
+        };
+        PdfTableOcrPage {
+            page: 1,
+            dpi: 150.0,
+            raster: GrayRaster {
+                width: w,
+                height: h,
+                pixels,
+            },
+            words: vec![
+                word("Results", 60, 40),
+                word("below", 150, 40),
+                word("Name", 100, 130),
+                word("Value", 350, 130),
+                word("alpha", 100, 230),
+                word("1", 350, 230),
+                word("beta", 100, 330),
+                word("2", 350, 330),
+                word("Source", 60, 450),
+            ],
+        }
+    };
+    let options = Options {
+        // Page 2 of the fixture is blank.
+        pdf_ocr_page: Some(PdfOcrPage(Arc::new(move |page| {
+            let mut s = scan();
+            if page == 2 {
+                s.words.clear();
+            }
+            Ok(s)
+        }))),
+        ..Options::default()
+    };
+    let doc = extract_as("scan.pdf", &two_page_blank_pdf(), Format::Pdf, &options).unwrap();
+    let kinds: Vec<_> = doc
+        .blocks
+        .iter()
+        .map(|b| (&b.kind, b.text.as_str()))
+        .collect();
+    assert!(
+        matches!(
+            kinds[..],
+            [
+                (BlockKind::Paragraph, "Results below"),
+                (BlockKind::Table { .. }, ""),
+                (BlockKind::Paragraph, "Source"),
+            ]
+        ),
+        "{kinds:?}"
+    );
+    assert_eq!(doc.tables[0].columns, ["Name", "Value"]);
+    assert_eq!(doc.tables[0].rows[1][0].display(), "beta");
+    assert_eq!(doc.tables[0].source.path.as_deref(), Some("ocr"));
+    assert!(
+        doc.diagnostics
+            .iter()
+            .any(|d| d.code == "PAGE_WITHOUT_TEXT")
+    );
+    assert!(
+        doc.to_markdown()
+            .contains("| Name | Value |\n| --- | --- |\n| alpha | 1 |")
+    );
+
+    let no_tables = Options {
+        pdf_tables: false,
+        ..options
+    };
+    let doc = extract_as("scan.pdf", &two_page_blank_pdf(), Format::Pdf, &no_tables).unwrap();
+    assert!(doc.tables.is_empty());
+    assert!(doc.to_text().contains("Name Value"));
+}

@@ -121,7 +121,12 @@ fn limit_errors_name_the_flag() {
 #[test]
 fn pdf_element_flags_become_route_options() {
     let r = request(&["plan", "a.pdf"]).unwrap();
-    for key in ["pdf_tables", "pdf_equations", "pdf_table_join"] {
+    for key in [
+        "pdf_tables",
+        "pdf_equations",
+        "pdf_inline_math",
+        "pdf_table_join",
+    ] {
         assert!(r.options.get(key).is_none(), "{key}");
     }
     let r = request(&[
@@ -129,6 +134,7 @@ fn pdf_element_flags_become_route_options() {
         "a.pdf",
         "--no-pdf-tables",
         "--no-pdf-equations",
+        "--no-pdf-inline-math",
         "--join-column-tolerance",
         "0.1",
         "--split-rows",
@@ -139,6 +145,7 @@ fn pdf_element_flags_become_route_options() {
     .unwrap();
     assert_eq!(r.options["pdf_tables"], json!(false));
     assert_eq!(r.options["pdf_equations"], json!(false));
+    assert_eq!(r.options["pdf_inline_math"], json!(false));
     assert_eq!(
         r.options["pdf_table_join"],
         json!({"column_tolerance": 0.1, "split_rows": "never", "markers": ["folytatás"]})

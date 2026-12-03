@@ -4,12 +4,12 @@ use lopdf::{Object, Stream};
 use std::io::{self, Write};
 mod predictor;
 
-pub(super) struct EncodedImage {
+pub(crate) struct EncodedImage {
     pub bytes: Vec<u8>,
     pub extension: &'static str,
     pub media_type: &'static str,
 }
-pub(super) enum ImageData {
+pub(crate) enum ImageData {
     Encoded(EncodedImage),
     Skipped(String),
 }
@@ -17,7 +17,7 @@ fn skip(reason: &str) -> ImageData {
     ImageData::Skipped(reason.into())
 }
 
-pub(super) fn extract(
+pub(crate) fn extract(
     stream: &Stream,
     decoded_left: &mut u64,
     output_limit: u64,

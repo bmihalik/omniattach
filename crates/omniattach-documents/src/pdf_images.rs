@@ -5,7 +5,7 @@ use crate::{
 };
 use sha2::{Digest, Sha256};
 use std::collections::BTreeMap;
-mod raster;
+pub(crate) mod raster;
 mod text;
 
 /// Experimental line-aware text and image-occurrence projection, enabled by `pdf`.

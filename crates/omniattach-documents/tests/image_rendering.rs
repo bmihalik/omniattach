@@ -27,6 +27,7 @@ fn document(path: &str) -> Document {
         section_path: vec![],
         source,
         keep_together: true,
+        math: Vec::new(),
     });
     d
 }

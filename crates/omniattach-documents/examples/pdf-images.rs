@@ -102,6 +102,7 @@ mod export {
                 section_path: Vec::new(),
                 source: SourceSpan::default(),
                 keep_together: true,
+                math: Vec::new(),
             });
             doc
         }

@@ -16,7 +16,6 @@ type Matrix = [f64; 6];
 
 const IDENTITY: Matrix = [1., 0., 0., 1., 0., 0.];
 const MAX_STACK: usize = 128;
-const MAX_CLIPS: usize = 128;
 
 /// One painted path, in page user space.
 pub(super) struct Paint<'a> {
@@ -122,7 +121,7 @@ pub(super) fn scan(
             "Do" if clips_mode == Clips::Ignore => {}
             "Do" => {
                 return Err(invalid(
-                    "selected page invokes XObjects; Forms and images unsupported",
+                    "selected page draws images (XObjects); strict detectors skip such pages",
                 ));
             }
             "m" => {
@@ -232,7 +231,8 @@ pub(super) fn scan(
                     }
                     clip = Some(r);
                     clips.push(r);
-                    if clips.len() > MAX_CLIPS {
+                    // Word and similar writers clip every cell.
+                    if clips.len() > options.limits.pdf_path_segments {
                         return Err(limit("rectangular clips"));
                     }
                 } else {

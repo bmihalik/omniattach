@@ -1,7 +1,7 @@
 //! Shared line-aware PDF interpreter with optional LFE candidate collection.
 use crate::{Error, Options, Result};
 use lopdf::{Dictionary, Document, Encoding, Object, ObjectId, content::Content};
-use std::{collections::BTreeMap, rc::Rc};
+use std::{collections::BTreeMap, ops::Range, rc::Rc};
 mod candidates;
 mod tex_encoding;
 use candidates::{Collector, PathTrace, TextRun, bounds};
@@ -287,6 +287,10 @@ pub(super) struct Page {
     pub lines: Vec<String>,
     /// Per line, the page's text runs (in content order) it holds.
     pub line_runs: Vec<Vec<usize>>,
+    /// Per line, the byte range of each of `line_runs` in the line text.
+    pub line_ranges: Vec<Vec<Range<usize>>>,
+    /// Tables of an OCR page, each with the line it comes before.
+    pub ocr_tables: Vec<(usize, crate::pdf_tables::PdfTableConversion)>,
     /// Text runs on the page; equals the inspection's non-empty text
     /// elements of the page, in the same order.
     pub run_count: usize,
@@ -778,7 +782,11 @@ pub(super) fn analyze_page(
         0,
         &mut Vec::new(),
     )?;
-    let (lines, line_runs) = build_lines_indexed(
+    let IndexedLines {
+        lines,
+        runs: line_runs,
+        ranges: line_ranges,
+    } = build_lines_indexed(
         &reader
             .runs
             .iter()
@@ -796,6 +804,8 @@ pub(super) fn analyze_page(
     Ok(Page {
         lines,
         line_runs,
+        line_ranges,
+        ocr_tables: Vec::new(),
         run_count,
         undecoded: reader.undecoded,
         real_gaps: reader.real_gaps,
@@ -817,10 +827,17 @@ pub(crate) struct LineRun<'a> {
 /// horizontal gaps above 0.18 x height insert a space, and gaps above 2.6 x
 /// height or 1.45 x the modal line gap start a paragraph (empty line).
 pub(crate) fn build_lines(runs: &[LineRun<'_>]) -> Vec<String> {
-    build_lines_indexed(runs).0
+    build_lines_indexed(runs).lines
 }
-/// [`build_lines`] with, per output line, the indices of the runs in it.
-pub(crate) fn build_lines_indexed(runs: &[LineRun<'_>]) -> (Vec<String>, Vec<Vec<usize>>) {
+/// Lines with, per line, the indices of the runs in it and their byte
+/// ranges in the line text.
+pub(crate) struct IndexedLines {
+    pub lines: Vec<String>,
+    pub runs: Vec<Vec<usize>>,
+    pub ranges: Vec<Vec<Range<usize>>>,
+}
+/// [`build_lines`] with the runs of every line.
+pub(crate) fn build_lines_indexed(runs: &[LineRun<'_>]) -> IndexedLines {
     let mut gaps = BTreeMap::<i64, usize>::new();
     for pair in runs.windows(2) {
         let dy = (pair[1].y - pair[0].y).abs();
@@ -836,6 +853,8 @@ pub(crate) fn build_lines_indexed(runs: &[LineRun<'_>]) -> (Vec<String>, Vec<Vec
     let mut out = String::new();
     // Line number (count of '\n' so far) at which each run starts.
     let mut run_line = Vec::with_capacity(runs.len());
+    // Byte offset in `out` where each line starts.
+    let mut line_starts = vec![0usize];
     let mut newlines = 0usize;
     let mut last: Option<&LineRun<'_>> = None;
     for run in runs {
@@ -849,9 +868,11 @@ pub(crate) fn build_lines_indexed(runs: &[LineRun<'_>]) -> (Vec<String>, Vec<Vec
                 if !out.is_empty() {
                     out.push('\n');
                     newlines += 1;
+                    line_starts.push(out.len());
                     if dy > 2.6 * size || common.is_some_and(|g| dy > 1.45 * g) {
                         out.push('\n');
                         newlines += 1;
+                        line_starts.push(out.len());
                     }
                 }
                 new_line = true;
@@ -862,7 +883,7 @@ pub(crate) fn build_lines_indexed(runs: &[LineRun<'_>]) -> (Vec<String>, Vec<Vec
         if run.space && !new_line {
             push_space(&mut out);
         }
-        run_line.push(newlines);
+        let start = out.len() - line_starts[newlines];
         for c in run.text.chars() {
             if c.is_whitespace() {
                 push_space(&mut out);
@@ -870,16 +891,24 @@ pub(crate) fn build_lines_indexed(runs: &[LineRun<'_>]) -> (Vec<String>, Vec<Vec
                 out.push(c);
             }
         }
+        run_line.push((newlines, start..out.len() - line_starts[newlines]));
         last = Some(run);
     }
     let lines: Vec<String> = out.lines().map(|l| l.trim_end().to_owned()).collect();
     let mut members = vec![Vec::new(); lines.len()];
-    for (index, line) in run_line.into_iter().enumerate() {
-        if let Some(m) = members.get_mut(line) {
+    let mut ranges = vec![Vec::new(); lines.len()];
+    for (index, (line, range)) in run_line.into_iter().enumerate() {
+        if let (Some(m), Some(r)) = (members.get_mut(line), ranges.get_mut(line)) {
+            let len = lines[line].len();
             m.push(index);
+            r.push(range.start.min(len)..range.end.min(len));
         }
     }
-    (lines, members)
+    IndexedLines {
+        lines,
+        runs: members,
+        ranges,
+    }
 }
 fn push_space(out: &mut String) {
     if !out.is_empty() && !out.ends_with([' ', '\n']) {
@@ -926,6 +955,14 @@ pub(super) fn remove_furniture(pages: &mut [Page]) -> usize {
                 if i < page.line_runs.len() {
                     page.line_runs.remove(i);
                 }
+                if i < page.line_ranges.len() {
+                    page.line_ranges.remove(i);
+                }
+                for (at, _) in &mut page.ocr_tables {
+                    if *at > i {
+                        *at -= 1;
+                    }
+                }
                 removed += 1;
             }
         }
@@ -964,6 +1001,14 @@ pub(super) fn remove_furniture(pages: &mut [Page]) -> usize {
                 page.lines.remove(i);
                 if i < page.line_runs.len() {
                     page.line_runs.remove(i);
+                }
+                if i < page.line_ranges.len() {
+                    page.line_ranges.remove(i);
+                }
+                for (at, _) in &mut page.ocr_tables {
+                    if *at > i {
+                        *at -= 1;
+                    }
                 }
                 removed += 1;
             }

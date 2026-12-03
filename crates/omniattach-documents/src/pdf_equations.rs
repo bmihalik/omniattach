@@ -130,7 +130,7 @@ impl EquationDocument {
         }
     }
 }
-fn math_body(latex: &str) -> &str {
+pub(crate) fn math_body(latex: &str) -> &str {
     let text = latex.trim();
     for (left, right) in [(r"\[", r"\]"), (r"\(", r"\)"), ("$$", "$$")] {
         if let Some(body) = text.strip_prefix(left).and_then(|s| s.strip_suffix(right)) {

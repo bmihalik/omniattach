@@ -131,6 +131,40 @@ impl std::fmt::Debug for PdfOcr {
         f.write_str("PdfOcr(..)")
     }
 }
+/// Renders and recognizes one image-only PDF page (one-based number): the
+/// grey raster and its OCR words. Lets PDF conversion find tables on it.
+#[cfg(feature = "pdf")]
+pub type PdfOcrPageFn =
+    dyn Fn(u32) -> crate::Result<crate::pdf_tables::ocr::PdfTableOcrPage> + Send + Sync;
+#[cfg(feature = "pdf")]
+#[derive(Clone)]
+pub struct PdfOcrPage(pub Arc<PdfOcrPageFn>);
+#[cfg(feature = "pdf")]
+impl std::fmt::Debug for PdfOcrPage {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("PdfOcrPage(..)")
+    }
+}
+/// One equation image for [`PdfFormula`]: PNG or JPEG bytes.
+#[derive(Debug, Clone)]
+pub struct PdfFormulaImage {
+    /// One-based page.
+    pub page: u32,
+    pub media_type: String,
+    pub bytes: Vec<u8>,
+}
+/// Recognizes equation images in one batch; per image, LaTeX or an error
+/// message, in input order.
+pub type PdfFormulaFn = dyn Fn(&[PdfFormulaImage]) -> crate::Result<Vec<std::result::Result<String, String>>>
+    + Send
+    + Sync;
+#[derive(Clone)]
+pub struct PdfFormula(pub Arc<PdfFormulaFn>);
+impl std::fmt::Debug for PdfFormula {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("PdfFormula(..)")
+    }
+}
 #[derive(Debug, Clone)]
 pub struct Options {
     pub limits: Limits,
@@ -141,6 +175,11 @@ pub struct Options {
     pub xml_table: Option<XmlTableSpec>,
     /// OCR for otherwise empty PDF pages.
     pub pdf_ocr: Option<PdfOcr>,
+    /// OCR with word boxes for otherwise empty PDF pages; takes precedence
+    /// over `pdf_ocr`. Lines follow the word boxes and, with `pdf_tables`,
+    /// ruled or aligned tables become table blocks.
+    #[cfg(feature = "pdf")]
+    pub pdf_ocr_page: Option<PdfOcrPage>,
     /// Estimated maximum tokens in a joined line-end word. Default 6; 0 disables.
     pub dehyphenate_max_tokens: usize,
     /// PDF conversion: tables (two or more columns and rows) replace their
@@ -150,6 +189,14 @@ pub struct Options {
     /// PDF conversion: display equations typeset as text become LaTeX
     /// equation blocks. Default on.
     pub pdf_equations: bool,
+    /// PDF conversion: math inside paragraphs is recorded in `Block.math`
+    /// and rendered as `$latex$` in Markdown. Needs `pdf_equations`.
+    /// Default on.
+    pub pdf_inline_math: bool,
+    /// PDF conversion: recognizes display equations drawn as images (a
+    /// formula worker); recognized ones replace the image. Needs
+    /// `pdf_equations`. Default none: they stay images.
+    pub pdf_formula: Option<PdfFormula>,
 }
 impl Default for Options {
     fn default() -> Self {
@@ -160,10 +207,14 @@ impl Default for Options {
             csv_delimiter: None,
             xml_table: None,
             pdf_ocr: None,
+            #[cfg(feature = "pdf")]
+            pdf_ocr_page: None,
             dehyphenate_max_tokens: 6,
             pdf_tables: true,
             pdf_table_join: PdfTableJoin::default(),
             pdf_equations: true,
+            pdf_inline_math: true,
+            pdf_formula: None,
         }
     }
 }

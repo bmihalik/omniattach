@@ -48,7 +48,10 @@ impl omniattach::backends::Runner for FakeOcrRunner {
             .into_owned();
         let stdout = match program.as_str() {
             "pdftoppm" => {
-                std::fs::write(spec.cwd.join("page.png"), b"png")?;
+                // `-gray` output: a white 200x200 binary PGM.
+                let mut pgm = b"P5\n200 200\n255\n".to_vec();
+                pgm.resize(pgm.len() + 200 * 200, 255);
+                std::fs::write(spec.cwd.join("page.pgm"), pgm)?;
                 Vec::new()
             }
             "tesseract" => FAKE_TSV.as_bytes().to_vec(),

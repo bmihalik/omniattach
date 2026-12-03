@@ -95,6 +95,18 @@ pub struct Block {
     pub section_path: Vec<String>,
     pub source: SourceSpan,
     pub keep_together: bool,
+    /// Inline math inside `text` (PDF paragraphs), sorted and disjoint.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub math: Vec<InlineMath>,
+}
+/// A stretch of `Block.text` that is inline math. Markdown renders it as
+/// `$latex$`; plain text keeps the original characters.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct InlineMath {
+    /// Byte range in `Block.text`.
+    pub start: usize,
+    pub end: usize,
+    pub latex: String,
 }
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(tag = "type", content = "value", rename_all = "snake_case")]
@@ -172,6 +184,7 @@ impl Document {
             section_path,
             source,
             keep_together,
+            math: Vec::new(),
         });
     }
     pub(crate) fn heading(&mut self, level: u8, text: String, span: SourceSpan) {

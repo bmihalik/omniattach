@@ -148,7 +148,36 @@ pub(crate) fn extract(doc: &mut Document, bytes: &[u8], options: &Options) -> Re
         }
         let mut ocr_source = false;
         if text.lines.iter().all(|l| l.trim().is_empty()) {
-            if let Some(ocr) = &options.pdf_ocr {
+            if let Some(ocr) = &options.pdf_ocr_page {
+                let laid_out = (ocr.0)(*page).and_then(|scan| {
+                    crate::pdf_tables::ocr::ocr_page_layout(
+                        &doc.source.name,
+                        bytes,
+                        &scan,
+                        options.pdf_tables,
+                        options,
+                    )
+                });
+                match laid_out {
+                    Ok(layout) if !layout.lines.is_empty() || !layout.tables.is_empty() => {
+                        text.line_runs = vec![Vec::new(); layout.lines.len()];
+                        text.line_ranges = vec![Vec::new(); layout.lines.len()];
+                        text.lines = layout.lines;
+                        text.ocr_tables = layout.tables;
+                        ocr_source = true;
+                    }
+                    Ok(_) => doc.diagnostics.push(Diagnostic {
+                        code: "PAGE_WITHOUT_TEXT".into(),
+                        message: format!("Page {page} has no text after OCR"),
+                        source: Some(span.clone()),
+                    }),
+                    Err(e) => doc.diagnostics.push(Diagnostic {
+                        code: "PDF_PAGE_OCR_FAILED".into(),
+                        message: format!("Page {page} OCR failed: {e}"),
+                        source: Some(span.clone()),
+                    }),
+                }
+            } else if let Some(ocr) = &options.pdf_ocr {
                 match (ocr.0)(*page) {
                     Ok(recognized) if !recognized.trim().is_empty() => {
                         text.lines = recognized.lines().map(str::to_owned).collect();
@@ -175,7 +204,8 @@ pub(crate) fn extract(doc: &mut Document, bytes: &[u8], options: &Options) -> Re
                 });
             }
         }
-        missing_pages.push(text.lines.iter().all(|l| l.trim().is_empty()));
+        missing_pages
+            .push(text.lines.iter().all(|l| l.trim().is_empty()) && text.ocr_tables.is_empty());
         for line in &text.lines {
             total_text = total_text
                 .checked_add(line.len() as u64)
@@ -194,9 +224,9 @@ pub(crate) fn extract(doc: &mut Document, bytes: &[u8], options: &Options) -> Re
     if removed > 0 {
         doc.warn("PDF_PAGE_FURNITURE_REMOVED",format!("Removed {removed} page-number or repeated running-header/footer lines using page-edge heuristics"));
     }
-    let elements = elements::Elements::find(doc, bytes, options);
+    let elements = elements::Elements::find(doc, bytes, &pdf, options);
     let mut emitted = vec![false; elements.as_ref().map_or(0, |e| e.items.len())];
-    let mut paragraph = String::new();
+    let mut paragraph = Paragraph::default();
     let mut source = SourceSpan::default();
     for (index, ((page, _), text)) in pages.iter().zip(&extracted).enumerate() {
         let owners = match &elements {
@@ -205,8 +235,24 @@ pub(crate) fn extract(doc: &mut Document, bytes: &[u8], options: &Options) -> Re
             }
             _ => vec![None; text.lines.len()],
         };
+        let math = match &elements {
+            Some(found) if !ocr_pages[index] => found.line_math(
+                *page,
+                text.run_count,
+                &text.line_runs,
+                &text.line_ranges,
+                &text.lines,
+            ),
+            _ => vec![Vec::new(); text.lines.len()],
+        };
+        let slots = match &elements {
+            Some(found) if !ocr_pages[index] => {
+                found.image_slots(*page, text.run_count, &text.line_runs)
+            }
+            _ => Vec::new(),
+        };
         if missing_pages[index]
-            || (!paragraph.is_empty()
+            || (!paragraph.text.is_empty()
                 && ((source.path.as_deref() == Some("ocr")) != ocr_pages[index]))
         {
             flush_paragraph(doc, &mut paragraph, &source, options)?;
@@ -214,15 +260,53 @@ pub(crate) fn extract(doc: &mut Document, bytes: &[u8], options: &Options) -> Re
         let start = text.lines.iter().position(|l| !l.trim().is_empty());
         let end = text.lines.iter().rposition(|l| !l.trim().is_empty());
         let (Some(start), Some(end)) = (start, end) else {
+            for (_, table) in &text.ocr_tables {
+                flush_paragraph(doc, &mut paragraph, &source, options)?;
+                elements::add_table(doc, table, *page, options)?;
+            }
+            if let Some(found) = &elements {
+                for (_, item) in &slots {
+                    emit_once(
+                        doc,
+                        found,
+                        *item,
+                        &mut emitted,
+                        &mut paragraph,
+                        &source,
+                        options,
+                    )?;
+                }
+            }
             continue;
         };
         for (i, line) in text.lines.iter().enumerate().take(end + 1).skip(start) {
-            if let (Some(owner), Some(found)) = (owners[i], &elements) {
+            for (_, table) in text.ocr_tables.iter().filter(|(l, _)| (*l).max(start) == i) {
                 flush_paragraph(doc, &mut paragraph, &source, options)?;
-                if !emitted[owner] {
-                    found.emit(doc, owner, options)?;
-                    emitted[owner] = true;
+                elements::add_table(doc, table, *page, options)?;
+            }
+            if let Some(found) = &elements {
+                for (_, item) in slots.iter().filter(|(l, _)| (*l).max(start) == i) {
+                    emit_once(
+                        doc,
+                        found,
+                        *item,
+                        &mut emitted,
+                        &mut paragraph,
+                        &source,
+                        options,
+                    )?;
                 }
+            }
+            if let (Some(owner), Some(found)) = (owners[i], &elements) {
+                emit_once(
+                    doc,
+                    found,
+                    owner,
+                    &mut emitted,
+                    &mut paragraph,
+                    &source,
+                    options,
+                )?;
                 continue;
             }
             // "(continued)", "Table 1 (continued)" around a page break.
@@ -235,16 +319,44 @@ pub(crate) fn extract(doc: &mut Document, bytes: &[u8], options: &Options) -> Re
             if line.trim().is_empty() {
                 flush_paragraph(doc, &mut paragraph, &source, options)?;
             } else {
-                if paragraph.is_empty() {
+                if paragraph.text.is_empty() {
                     source = SourceSpan {
                         page: Some(*page),
                         path: ocr_pages[index].then(|| "ocr".into()),
                         ..Default::default()
                     };
                 } else {
-                    paragraph.push('\n');
+                    paragraph.text.push('\n');
                 }
-                paragraph.push_str(line.trim_end());
+                let at = paragraph.text.len();
+                let line = line.trim_end();
+                paragraph.text.push_str(line);
+                for (range, latex) in &math[i] {
+                    if range.end <= line.len() {
+                        paragraph.math.push(crate::InlineMath {
+                            start: at + range.start,
+                            end: at + range.end,
+                            latex: latex.clone(),
+                        });
+                    }
+                }
+            }
+        }
+        for (_, table) in text.ocr_tables.iter().filter(|(l, _)| *l > end) {
+            flush_paragraph(doc, &mut paragraph, &source, options)?;
+            elements::add_table(doc, table, *page, options)?;
+        }
+        if let Some(found) = &elements {
+            for (_, item) in slots.iter().filter(|(l, _)| *l > end) {
+                emit_once(
+                    doc,
+                    found,
+                    *item,
+                    &mut emitted,
+                    &mut paragraph,
+                    &source,
+                    options,
+                )?;
             }
         }
     }
@@ -264,25 +376,55 @@ pub(crate) fn extract(doc: &mut Document, bytes: &[u8], options: &Options) -> Re
             }
         };
         for image in images {
-            if seen.insert(image.id) {
+            let replaced = elements
+                .as_ref()
+                .is_some_and(|e| e.replaced_images.contains(&image.id));
+            if seen.insert(image.id) && !replaced {
                 attach_image(doc, &pdf, *page, image.id, options)?;
             }
         }
     }
-    doc.warn("PDF_TEXT_ONLY","Line-aware PDF text in content-stream order, with geometric line/paragraph heuristics and page-edge furniture removal. Paragraphs may span pages; source.page is the first page. No de-hyphenation, column sorting, vertical-writing or general rotated-layout reconstruction; tables and display equations only as reported by PDF_ELEMENTS, inline math stays text. Bookmarks become headings; empty pages use only a supplied PdfOcr callback. Embedded JPEG/JP2 assets are retained; other image encodings are reported as skipped.");
+    doc.warn("PDF_TEXT_ONLY","Line-aware PDF text in content-stream order, with geometric line/paragraph heuristics and page-edge furniture removal. Paragraphs may span pages; source.page is the first page. No de-hyphenation, column sorting, vertical-writing or general rotated-layout reconstruction; tables, display equations and inline math only as reported by PDF_ELEMENTS (inline math in Block.math; Markdown $...$). Bookmarks become headings; empty pages use only a supplied PdfOcr callback. Embedded JPEG/JP2 assets are retained; other image encodings are reported as skipped.");
     Ok(())
+}
+/// End the paragraph and add element `item` unless it is already in.
+fn emit_once(
+    doc: &mut Document,
+    found: &elements::Elements,
+    item: usize,
+    emitted: &mut [bool],
+    paragraph: &mut Paragraph,
+    source: &SourceSpan,
+    options: &Options,
+) -> Result<()> {
+    flush_paragraph(doc, paragraph, source, options)?;
+    if !emitted[item] {
+        found.emit(doc, item, options)?;
+        emitted[item] = true;
+    }
+    Ok(())
+}
+/// Paragraph text being assembled, with its inline math.
+#[derive(Default)]
+struct Paragraph {
+    text: String,
+    math: Vec<crate::InlineMath>,
 }
 fn flush_paragraph(
     doc: &mut Document,
-    text: &mut String,
+    paragraph: &mut Paragraph,
     span: &SourceSpan,
     options: &Options,
 ) -> Result<()> {
+    let Paragraph { text, math } = std::mem::take(paragraph);
     if !text.is_empty() {
         if doc.blocks.len() >= options.limits.blocks {
             return Err(Error::LimitExceeded("PDF blocks".into()));
         }
-        doc.paragraph(BlockKind::Paragraph, std::mem::take(text), span.clone());
+        doc.paragraph(BlockKind::Paragraph, text, span.clone());
+        if let Some(block) = doc.blocks.last_mut() {
+            block.math = math;
+        }
     }
     Ok(())
 }

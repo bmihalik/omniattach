@@ -122,14 +122,24 @@ pub(super) fn discover(
     if bytes.len() > options.limits.input_bytes {
         return Err(limit("input bytes"));
     }
+    let owned;
+    let pdf = match loaded {
+        Some(pdf) => pdf,
+        None => {
+            owned = load(bytes, options)?;
+            &owned
+        }
+    };
     let PageContent {
-        content,
+        mut content,
         default_page,
         media_box,
-    } = match loaded {
-        Some(pdf) => page_of(pdf, page, options)?,
-        None => page_content(bytes, page, options)?,
-    };
+    } = page_of(pdf, page, options)?;
+    // Tables drawn inside Form XObjects (Word, InDesign and many
+    // converters wrap page content in forms) are read like page content.
+    if let Some(&id) = pdf.get_pages().get(&page) {
+        expand_forms(pdf, id, &mut content, false, options)?;
+    }
     let strict = if default_page {
         strict(&content, page, options)
     } else {
@@ -139,7 +149,8 @@ pub(super) fn discover(
     let candidates = match strict {
         Ok((grids, detector)) if !grids.is_empty() => {
             warnings.push(
-                "Vector rulings in page content only; no XObjects, scanned tables or cross-page joins"
+                "Vector rulings in page content and table-like Form XObjects; no images, scanned \
+                 tables or cross-page joins"
                     .to_string(),
             );
             warnings.push(detector.note().into());
@@ -163,8 +174,8 @@ pub(super) fn discover(
             };
             let found = layout_tables(&content, media_box, report, page, options)?;
             warnings.push(
-                "Layout detection: rules from any painting style plus text alignment; images and \
-                 Form XObjects are ignored and cross-page joins are not made"
+                "Layout detection: rules from any painting style (Form XObjects included) plus \
+                 text alignment; images are ignored and cross-page joins are not made"
                     .into(),
             );
             if found.is_empty() && !has_text(report, page) {
@@ -370,10 +381,6 @@ pub(super) fn load(bytes: &[u8], options: &Options) -> Result<lopdf::Document> {
     Ok(pdf)
 }
 
-fn page_content(bytes: &[u8], page: u32, options: &Options) -> Result<PageContent> {
-    page_of(&load(bytes, options)?, page, options)
-}
-
 /// Horizontal and vertical rules of `pages` (all pages when empty), for
 /// detectors outside the table code. Rotated or scaled pages are skipped.
 pub(crate) fn page_rules(
@@ -395,18 +402,7 @@ pub(crate) fn page_rules(
             continue;
         }
         if let Some(&id) = ids.get(&page) {
-            let (direct, inherited) = pdf
-                .get_page_resources(id)
-                .map_err(|e| Error::Parse(e.to_string()))?;
-            let resources = direct.cloned().or_else(|| {
-                inherited
-                    .first()
-                    .and_then(|r| pdf.get_dictionary(*r).ok().cloned())
-            });
-            let mut budget = options.limits.xml_nodes as usize;
-            let operations = std::mem::take(&mut content.content.operations);
-            content.content.operations =
-                inline_forms(&pdf, operations, resources.as_ref(), 0, &mut budget)?;
+            expand_forms(&pdf, id, &mut content.content, true, options)?;
         }
         // A page with more rules than the limit (dense plots) gets none;
         // the caller reports it instead of failing the document.
@@ -425,10 +421,14 @@ pub(crate) fn page_rules(
 
 /// Replace `Do` of Form XObjects by `q <Matrix> cm <form content> Q`, so
 /// paths drawn inside forms (common for arXiv-stamped pages) are seen.
+/// Replace Form XObject calls by their content (wrapped in `q`, the form
+/// `Matrix`, `Q`); with `masks`, image masks become filled unit squares
+/// (dvips/Ghostscript rules). Image XObjects stay `Do` operations.
 fn inline_forms(
     pdf: &lopdf::Document,
     operations: Vec<lopdf::content::Operation>,
     resources: Option<&lopdf::Dictionary>,
+    masks: bool,
     depth: usize,
     budget: &mut usize,
 ) -> Result<Vec<lopdf::content::Operation>> {
@@ -461,7 +461,8 @@ fn inline_forms(
         *budget = budget
             .checked_sub(1)
             .ok_or_else(|| limit("content operations"))?;
-        if op.operator == "BI"
+        if masks
+            && op.operator == "BI"
             && let Some(Object::Stream(image)) = op.operands.first()
         {
             if mask(&image.dict) {
@@ -469,7 +470,7 @@ fn inline_forms(
             }
             continue;
         }
-        let image_mask = (op.operator == "Do")
+        let image_mask = (masks && op.operator == "Do")
             .then(|| op.operands.first().and_then(|n| n.as_name().ok()))
             .flatten()
             .and_then(|name| xobjects.as_ref()?.get(name).ok()?.as_reference().ok())
@@ -498,6 +499,13 @@ fn inline_forms(
         let Ok(inner) = Content::decode(&data) else {
             continue;
         };
+        // For tables (`!masks`), only forms drawn like tables: straight
+        // horizontal/vertical lines and rectangles, no images or nested
+        // forms. Figures (plots, image grids, heatmaps) stay out.
+        if !masks && !table_like(&inner.operations) {
+            out.push(op);
+            continue;
+        }
         let own = stream
             .dict
             .get(b"Resources")
@@ -508,6 +516,7 @@ fn inline_forms(
             pdf,
             inner.operations,
             own.as_ref().or(resources),
+            masks,
             depth + 1,
             budget,
         )?;
@@ -521,6 +530,60 @@ fn inline_forms(
         out.push(Operation::new("Q", vec![]));
     }
     Ok(out)
+}
+
+/// Whether every path in `operations` is made of horizontal or vertical
+/// segments and rectangles (no curves, no diagonals) and nothing invokes
+/// an XObject or inline image.
+fn table_like(operations: &[lopdf::content::Operation]) -> bool {
+    let number = |o: &lopdf::Object| {
+        o.as_float()
+            .ok()
+            .map(f64::from)
+            .or_else(|| o.as_i64().ok().map(|v| v as f64))
+    };
+    let mut current: Option<(f64, f64)> = None;
+    for op in operations {
+        let a = &op.operands;
+        match op.operator.as_str() {
+            "c" | "v" | "y" | "Do" | "BI" => return false,
+            "m" => current = a.first().and_then(number).zip(a.get(1).and_then(number)),
+            "l" => {
+                let next = a.first().and_then(number).zip(a.get(1).and_then(number));
+                if let (Some((x0, y0)), Some((x1, y1))) = (current, next)
+                    && (x1 - x0).abs() > 0.5
+                    && (y1 - y0).abs() > 0.5
+                {
+                    return false;
+                }
+                current = next;
+            }
+            _ => {}
+        }
+    }
+    true
+}
+
+/// Inline the Form XObjects of page `id` into `content` (see [`inline_forms`]).
+fn expand_forms(
+    pdf: &lopdf::Document,
+    id: lopdf::ObjectId,
+    content: &mut Content,
+    masks: bool,
+    options: &Options,
+) -> Result<()> {
+    let (direct, inherited) = pdf
+        .get_page_resources(id)
+        .map_err(|e| Error::Parse(e.to_string()))?;
+    let resources = direct.cloned().or_else(|| {
+        inherited
+            .first()
+            .and_then(|r| pdf.get_dictionary(*r).ok().cloned())
+    });
+    let mut budget = options.limits.xml_nodes as usize;
+    let operations = std::mem::take(&mut content.operations);
+    content.operations = inline_forms(pdf, operations, resources.as_ref(), masks, 0, &mut budget)?;
+    Ok(())
 }
 
 fn page_of(pdf: &lopdf::Document, page: u32, options: &Options) -> Result<PageContent> {

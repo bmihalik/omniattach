@@ -33,6 +33,29 @@ fn escape(text: &str) -> String {
     }
     out
 }
+/// Paragraph text with inline math: `$latex$` inside the spans, escaped
+/// text (and `\$`) outside them.
+fn with_math(text: &str, math: &[crate::InlineMath]) -> String {
+    let mut out = String::new();
+    let mut at = 0;
+    let plain = |s: &str| escape(s).replace('$', "\\$");
+    for m in math {
+        let (Some(before), Some(_)) = (text.get(at..m.start), text.get(m.start..m.end)) else {
+            continue;
+        };
+        let latex = m.latex.trim().replace(['\n', '\r'], " ");
+        if latex.is_empty() || latex.contains('$') {
+            continue;
+        }
+        out.push_str(&plain(before));
+        out.push('$');
+        out.push_str(&latex);
+        out.push('$');
+        at = m.end;
+    }
+    out.push_str(&plain(&text[at..]));
+    out
+}
 fn table_cell(text: &str) -> String {
     escape(text).replace('\n', "<br>").replace('\r', "")
 }
@@ -211,6 +234,7 @@ impl Document {
                     .find(|t| t.id == *table_id)
                     .map(Table::to_markdown)
                     .unwrap_or_default(),
+                _ if !b.math.is_empty() => with_math(&b.text, &b.math),
                 _ => escape(&b.text),
             });
         }

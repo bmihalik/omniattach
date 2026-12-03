@@ -114,6 +114,9 @@ pub(crate) fn apply_document(doc: &mut Document, max_tokens: usize) {
             BlockKind::Paragraph | BlockKind::ListItem { .. } | BlockKind::Quote
         ) {
             let (text, stats) = process(&block.text, max_tokens, false);
+            if !block.math.is_empty() && text != block.text {
+                block.math = remap_math(&block.text, &text, &block.math);
+            }
             block.text = text;
             total.joined = total.joined.saturating_add(stats.joined);
             total.skipped_long = total.skipped_long.saturating_add(stats.skipped_long);
@@ -122,6 +125,39 @@ pub(crate) fn apply_document(doc: &mut Document, max_tokens: usize) {
     if total.joined != 0 || total.skipped_long != 0 {
         doc.warn("DEHYPHENATED", format!("Joined {} line-end word fragments; skipped {} over-budget candidates (dehyphenate_max_tokens={max_tokens})", total.joined, total.skipped_long));
     }
+}
+
+/// Move inline math spans from `old` to `new` text. De-hyphenation only
+/// drops hyphens and whitespace and turns spaces into line breaks, so the
+/// other characters keep their order; a span whose text changed is dropped.
+fn remap_math(old: &str, new: &str, math: &[crate::InlineMath]) -> Vec<crate::InlineMath> {
+    // Byte offset in `new` for every char boundary of `old` (None: dropped).
+    let mut map = vec![None; old.len() + 1];
+    let mut new_chars = new.char_indices().peekable();
+    for (i, c) in old.char_indices() {
+        if let Some(&(j, d)) = new_chars.peek()
+            && (d == c || (d.is_whitespace() && c.is_whitespace()))
+        {
+            map[i] = Some(j);
+            new_chars.next();
+        }
+    }
+    map[old.len()] = Some(new.len());
+    let squash = |s: &str| s.split_whitespace().collect::<String>();
+    math.iter()
+        .filter_map(|m| {
+            let start = map.get(m.start).copied().flatten()?;
+            // End: just after the last kept character of the span.
+            let (last, c) = old.get(m.start..m.end)?.char_indices().next_back()?;
+            let end = map.get(m.start + last).copied().flatten()? + c.len_utf8();
+            let moved = new.get(start..end)?;
+            (squash(moved) == squash(&old[m.start..m.end])).then(|| crate::InlineMath {
+                start,
+                end,
+                latex: m.latex.clone(),
+            })
+        })
+        .collect()
 }
 
 #[cfg(test)]

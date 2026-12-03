@@ -765,3 +765,76 @@ mod samples {
         }
     }
 }
+
+/// One-page PDF whose page content only calls the Form XObject `/Fm`.
+fn pdf_with_form(form: &str) -> Vec<u8> {
+    let mut doc = lopdf::Document::with_version("1.4");
+    let pages = doc.new_object_id();
+    let font = doc.add_object(dictionary! {
+        "Type" => "Font", "Subtype" => "Type1", "BaseFont" => "Helvetica", "Encoding" => "WinAnsiEncoding",
+    });
+    let form = doc.add_object(Stream::new(
+        dictionary! {
+            "Type" => "XObject", "Subtype" => "Form",
+            "BBox" => vec![0.into(), 0.into(), 600.into(), 800.into()],
+            "Resources" => dictionary! {"Font" => dictionary! {"F1" => font}},
+        },
+        form.as_bytes().to_vec(),
+    ));
+    let stream = doc.add_object(Stream::new(dictionary! {}, b"q /Fm Do Q".to_vec()));
+    let page = doc.add_object(dictionary! {
+        "Type" => "Page", "Parent" => pages, "Contents" => stream,
+        "Resources" => dictionary! {"XObject" => dictionary! {"Fm" => form}},
+        "MediaBox" => vec![0.into(), 0.into(), 600.into(), 800.into()],
+    });
+    doc.objects.insert(
+        pages,
+        Object::Dictionary(
+            dictionary! {"Type" => "Pages", "Kids" => vec![page.into()], "Count" => 1},
+        ),
+    );
+    let root = doc.add_object(dictionary! {"Type" => "Catalog", "Pages" => pages});
+    doc.trailer.set("Root", root);
+    let mut bytes = Vec::new();
+    doc.save_to(&mut bytes).unwrap();
+    bytes
+}
+
+#[test]
+fn ruled_table_inside_form_xobject_is_found() {
+    let bytes = pdf_with_form(&format!("{GRID}{TEXT}"));
+    let grids = discover(&bytes).unwrap();
+    assert_eq!(grids.len(), 1, "{grids:?}");
+    assert_eq!(markdown(&bytes, 1).unwrap(), EXPECTED);
+}
+
+#[test]
+fn plot_form_xobject_rules_are_not_read_as_a_table() {
+    // A chart: axes and grid lines plus a curve. Its lines are not table
+    // rules, so the form is not inlined and only text alignment remains.
+    let curve = "50 100 m 100 200 150 50 250 160 c S\n";
+    let bytes = pdf_with_form(&format!("{GRID}{curve}{TEXT}"));
+    let found = discover_pdf_tables_bytes("fixture.pdf", &bytes, 1, &Options::default()).unwrap();
+    // Strict detectors see the unexpanded `Do` and decline; layout sees
+    // no rules, so any table it reports comes from text alone.
+    assert!(
+        found
+            .candidates
+            .iter()
+            .all(|c| c.detector == PdfTableDetector::Layout),
+        "{found:?}"
+    );
+    let ruled_form = discover_pdf_tables_bytes(
+        "fixture.pdf",
+        &pdf_with_form(&format!("{GRID}{TEXT}")),
+        1,
+        &Options::default(),
+    )
+    .unwrap();
+    assert!(
+        ruled_form
+            .candidates
+            .iter()
+            .all(|c| c.detector != PdfTableDetector::Layout)
+    );
+}
