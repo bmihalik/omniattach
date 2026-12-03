@@ -43,6 +43,7 @@ omniattach pdf-tables input.pdf --page 2 --pretty
 omniattach pdf-table  input.pdf --page 2 --candidate 1 --output-format markdown
 # Every table of the document (or --pages 6-18), continued tables joined
 omniattach pdf-tables-all input.pdf --output-format markdown
+omniattach pdf-tables-all input.pdf --join-column-tolerance 0.1 --split-rows never
 # Scanned page: render + Tesseract (runs pdftoppm and tesseract from PATH)
 omniattach pdf-table  scan.pdf --page 1 --candidate 1 --ocr --ocr-language eng --output-format markdown
 
@@ -162,25 +163,43 @@ Markdown and warnings.
 
 ### Multi-page tables
 
-`extract_pdf_tables(path, pages, join, options)` (CLI `pdf-tables-all INPUT
-[--pages A-B] [--no-join]`) converts every candidate of each page in the range,
-top to bottom, and returns a `PdfTableSet` (schema `omniattach/pdf-table-set/0.1`).
-A candidate that fails to convert becomes a warning. Each `PdfTable` lists its
-`parts` (page, candidate, detector, grid, rows) and spans `page..end_page`.
+`extract_pdf_tables(path, pages, &join, options)` (CLI `pdf-tables-all INPUT
+[--pages A-B]`) converts every candidate of each page in the range, top to
+bottom, and returns a `PdfTableSet` (schema `omniattach/pdf-table-set/0.2`)
+that also echoes the `join` settings used. A candidate that fails to convert
+becomes a warning. Each `PdfTable` lists its `parts` (page, candidate,
+detector, grid, rows added) and spans `page..end_page`.
 
-With `join` (the default) the last table of a page continues as the first
-table of the next page when:
+The last table of a page continues as the first table of the next page when:
 
-- nothing but a running header/footer, a page number or a "continued" caption
-  ("Table 1.1 (continued)", "cont.", "contd") stands below the first or above
-  the second table, read in the table's own (possibly rotated) frame; up to two
-  outermost lines set well apart from the body count as header/footer;
 - both have the same rotation and column count, and every column boundary
-  matches within 5% of the table width.
+  matches within `column_tolerance` of the table width;
+- nothing stands below the first or above the second table (read in the
+  table's own, possibly rotated, frame) but page numbers, lines containing a
+  marker ("Table 1.1 (continued)") and up to `furniture_lines` outermost lines
+  set more than `furniture_gap` line heights apart from the body (running
+  header/footer). `between: any` skips this check.
 
 A first row equal to the table's header (letters and digits, case-insensitive)
-is dropped and counted in `repeated_headers_removed`. Chains run over any
-number of pages. Rows split by the page break stay two rows.
+is dropped (`repeated_headers_removed`). A row broken by the page break is
+merged back (`split_rows_merged`, cells joined with `<br>`). With `split_rows:
+auto` this happens when the two halves fill different columns, or when the
+continuation leaves the identity column empty: the leftmost column that every
+other body row fills (at least three rows). A new row with a blank cell keeps
+its identity cell, so it is not merged. Chains run over any number of pages.
+
+| `PdfTableJoin` field | CLI flag | Default |
+|---|---|---|
+| `enabled` | `--no-join` | `true` |
+| `column_tolerance` | `--join-column-tolerance F` | `0.05` |
+| `between` | `--join-between furniture\|any` | `furniture` |
+| `furniture_lines` | `--join-furniture-lines N` | `2` |
+| `furniture_gap` | `--join-furniture-gap LINES` | `2.0` |
+| `markers` | `--join-marker TEXT` (repeat; replaces the list) | `continued`, `cont.`, `contd` |
+| `split_rows` | `--split-rows auto\|always\|never` | `auto` |
+
+`--join-config FILE` reads a JSON object with any of these fields (unknown
+fields are rejected); flags override it. Out-of-range values are usage errors.
 
 ### Adding a detector
 
@@ -434,7 +453,7 @@ conversion on every page and writes a report (optionally compared with MinerU).
 ## Known gaps
 
 Tables: column spans, merged cells in layout tables (a spanning or perpendicular
-label lands in one row), rows split by a page break (two rows when joined), Form XObject content, borderless
+label lands in one row), Form XObject content, borderless
 tables without any horizontal rule, skewed scans (no deskewing), forms that are
 ruled like tables (they produce layout candidates), small OCR digits.
 

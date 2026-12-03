@@ -1,7 +1,7 @@
 use clap::Parser;
 use omniattach_cli::{
     Runtime,
-    args::{Cli, Command, TableOutputFormat},
+    args::{Cli, Command, JoinBetweenArg, SplitRowsArg, TableOutputFormat},
     dispatch,
     service::InspectionOnlyEngine,
 };
@@ -59,12 +59,50 @@ fn tables_all_parses_page_ranges() {
     let Command::PdfTablesAll(args) = parse(&[]).unwrap().command else {
         panic!("wrong command");
     };
-    assert_eq!((args.pages, args.no_join), (None, false));
+    assert_eq!((args.pages, args.join.no_join), (None, false));
+    assert!(args.join.split_rows.is_none() && args.join.join_markers.is_empty());
     let Command::PdfTablesAll(args) = parse(&["--pages", "6-18", "--no-join"]).unwrap().command
     else {
         panic!("wrong command");
     };
-    assert_eq!((args.pages, args.no_join), (Some((6, 18)), true));
+    assert_eq!((args.pages, args.join.no_join), (Some((6, 18)), true));
+    let Command::PdfTablesAll(args) = parse(&[
+        "--join-column-tolerance",
+        "0.1",
+        "--join-between",
+        "any",
+        "--join-furniture-lines",
+        "0",
+        "--join-furniture-gap",
+        "3",
+        "--join-marker",
+        "folytatás",
+        "--join-marker",
+        "cont.",
+        "--split-rows",
+        "never",
+        "--join-config",
+        "j.json",
+    ])
+    .unwrap()
+    .command
+    else {
+        panic!("wrong command");
+    };
+    let j = &args.join;
+    assert_eq!(j.join_column_tolerance, Some(0.1));
+    assert_eq!(j.join_between, Some(JoinBetweenArg::Any));
+    assert_eq!(
+        (j.join_furniture_lines, j.join_furniture_gap),
+        (Some(0), Some(3.0))
+    );
+    assert_eq!(j.join_markers, ["folytatás", "cont."]);
+    assert_eq!(j.split_rows, Some(SplitRowsArg::Never));
+    assert_eq!(
+        j.join_config.as_deref(),
+        Some(std::path::Path::new("j.json"))
+    );
+    assert!(parse(&["--split-rows", "maybe"]).is_err());
     let Command::PdfTablesAll(args) = parse(&["--pages", "4"]).unwrap().command else {
         panic!("wrong command");
     };
@@ -210,12 +248,36 @@ mod binary {
                 .unwrap()
         };
         let value: Value = serde_json::from_str(&success(&run(&[]))).unwrap();
-        assert_eq!(value["schema_version"], "omniattach/pdf-table-set/0.1");
+        assert_eq!(value["schema_version"], "omniattach/pdf-table-set/0.2");
         assert_eq!(value["pages"], serde_json::json!([1]));
         assert_eq!(value["tables"][0]["markdown"], EXPECTED);
         assert_eq!(value["tables"][0]["parts"][0]["detector"], "stroked_grid");
         let markdown = success(&run(&["--output-format", "markdown"]));
         assert_eq!(markdown, format!("## Table 1 (page 1)\n\n{EXPECTED}\n"));
+        assert_eq!(value["join"]["split_rows"], "auto");
+        assert_eq!(value["join"]["column_tolerance"], 0.05);
+        // Flags override the config file, which overrides the defaults.
+        let config = f.dir.path().join("join.json");
+        std::fs::write(&config, r#"{"split_rows": "never", "furniture_lines": 1}"#).unwrap();
+        let value: Value = serde_json::from_str(&success(&run(&[
+            "--join-config",
+            config.to_str().unwrap(),
+            "--split-rows",
+            "always",
+            "--join-marker",
+            "folytatás",
+        ])))
+        .unwrap();
+        assert_eq!(value["join"]["split_rows"], "always");
+        assert_eq!(value["join"]["furniture_lines"], 1);
+        assert_eq!(value["join"]["markers"], serde_json::json!(["folytatás"]));
+        std::fs::write(&config, r#"{"tolerance": 1}"#).unwrap();
+        failure(
+            &run(&["--join-config", config.to_str().unwrap()]),
+            "INVALID_ARGUMENT",
+            2,
+        );
+        failure(&run(&["--join-column-tolerance=-1"]), "INVALID_ARGUMENT", 2);
         failure(&run(&["--pages", "2"]), "INVALID_INPUT", 3);
         failure(&run(&["--max-output-bytes", "10"]), "LIMIT_EXCEEDED", 6);
     }

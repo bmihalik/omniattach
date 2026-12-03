@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### Multi-page tables: split rows and join settings
+
+- A row broken by the page break is merged back into one row (`split_rows_merged`): the halves fill different columns, or the continuation leaves the identity column (leftmost column every other row fills) empty. On 02-healthbig, "HealthPROMISE" (name on page 2, country and description on page 3) is one row again; the 13-page cyberbullying table gets no false merges.
+- `PdfTableJoin` (Serialize/Deserialize, `deny_unknown_fields`) replaces the `join: bool` argument of `extract_pdf_tables(_bytes)`: `enabled`, `column_tolerance`, `between` (`furniture`/`any`), `furniture_lines`, `furniture_gap`, `markers`, `split_rows` (`auto`/`always`/`never`). CLI `pdf-tables-all` flags `--join-column-tolerance`, `--join-between`, `--join-furniture-lines`, `--join-furniture-gap`, `--join-marker` (repeatable), `--split-rows`, and `--join-config FILE`. Schema `omniattach/pdf-table-set/0.2` echoes the settings as `join`.
+
 ### Multi-page tables
 
 - New `pdf_tables::{extract_pdf_tables, extract_pdf_tables_bytes}` and CLI `pdf-tables-all INPUT [--pages A-B] [--no-join] [--output-format json|markdown]`: every table of a page range as one `PdfTableSet` (schema `omniattach/pdf-table-set/0.1`). A table continued on the next page (only running headers, page numbers or "continued" captions between; same rotation, columns within 5% of the width) is joined into one table with `parts` and `end_page`, and a repeated header row is dropped. On the samples: an open-rows table over pages 2-3, a rotated 13-page table (pages 6-18, 12 repeated headers dropped) and a 3-page layout table are each one table; two different tables on consecutive pages stay apart. Per-page `pdf-tables`/`pdf-table` output is unchanged on the 618-page corpus.

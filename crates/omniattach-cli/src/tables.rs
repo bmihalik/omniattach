@@ -469,6 +469,55 @@ pub(super) fn equations(
     }
 }
 
+/// Join settings: `--join-config` (or the defaults), then the flags.
+#[cfg(feature = "documents")]
+fn join_settings(
+    args: &crate::args::JoinArgs,
+) -> Result<omniattach::documents::pdf_tables::PdfTableJoin> {
+    use crate::args::{JoinBetweenArg, SplitRowsArg};
+    use omniattach::documents::pdf_tables::{JoinBetween, PdfTableJoin, SplitRows};
+    let mut join = match &args.join_config {
+        Some(path) => {
+            let text = std::fs::read_to_string(path)
+                .map_err(|e| CliError::usage(format!("cannot read --join-config: {e}")))?;
+            serde_json::from_str::<PdfTableJoin>(&text)
+                .map_err(|e| CliError::usage(format!("invalid --join-config: {e}")))?
+        }
+        None => PdfTableJoin::default(),
+    };
+    if args.no_join {
+        join.enabled = false;
+    }
+    if let Some(v) = args.join_column_tolerance {
+        join.column_tolerance = v;
+    }
+    if let Some(v) = args.join_between {
+        join.between = match v {
+            JoinBetweenArg::Furniture => JoinBetween::Furniture,
+            JoinBetweenArg::Any => JoinBetween::Any,
+        };
+    }
+    if let Some(v) = args.join_furniture_lines {
+        join.furniture_lines = v;
+    }
+    if let Some(v) = args.join_furniture_gap {
+        join.furniture_gap = v;
+    }
+    if !args.join_markers.is_empty() {
+        join.markers = args.join_markers.clone();
+    }
+    if let Some(v) = args.split_rows {
+        join.split_rows = match v {
+            SplitRowsArg::Auto => SplitRows::Auto,
+            SplitRowsArg::Always => SplitRows::Always,
+            SplitRowsArg::Never => SplitRows::Never,
+        };
+    }
+    join.validate()
+        .map_err(|e| CliError::usage(e.to_string()))?;
+    Ok(join)
+}
+
 /// Markdown of a table set: one section per table with its pages.
 #[cfg(feature = "documents")]
 fn tables_markdown(set: &omniattach::documents::pdf_tables::PdfTableSet) -> String {
@@ -502,10 +551,11 @@ pub(super) fn all(
             .map_err(|_| CliError::usage("max-input-bytes is too large on this platform"))?;
         options.limits.input_bytes = options.limits.input_bytes.min(cap);
         apply_limits(&mut options.limits, &args.limits)?;
+        let join = join_settings(&args.join)?;
         let set = omniattach::documents::pdf_tables::extract_pdf_tables(
             &args.input,
             args.pages,
-            !args.no_join,
+            &join,
             &options,
         )
         .map_err(map_error)?;

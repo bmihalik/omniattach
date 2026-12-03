@@ -5,7 +5,9 @@
 #![cfg(feature = "pdf")]
 use lopdf::{Object, Stream, dictionary};
 use omniattach_documents::Options;
-use omniattach_documents::pdf_tables::{PdfTableSet, TABLE_SET_SCHEMA, extract_pdf_tables_bytes};
+use omniattach_documents::pdf_tables::{
+    JoinBetween, PdfTableJoin, PdfTableSet, SplitRows, TABLE_SET_SCHEMA, extract_pdf_tables_bytes,
+};
 
 /// Ruled table with its top edge at `top`; one 30 pt row per entry, columns
 /// split at `xs`.
@@ -23,7 +25,7 @@ fn table(xs: &[f64], top: f64, rows: &[&[&str]]) -> String {
     out.push_str("S\nBT /F1 10 Tf ");
     for (k, row) in rows.iter().enumerate() {
         let y = top - 30.0 * k as f64 - 20.0;
-        for (cell, x) in row.iter().zip(xs) {
+        for (cell, x) in row.iter().zip(xs).filter(|(cell, _)| !cell.is_empty()) {
             out.push_str(&format!("1 0 0 1 {} {y} Tm ({cell}) Tj ", x + 10.0));
         }
     }
@@ -72,8 +74,17 @@ fn pdf(pages_content: &[String]) -> Vec<u8> {
 const XS: [f64; 3] = [50.0, 200.0, 350.0];
 const HEADER: &[&str] = &["Name", "Value"];
 
-fn extract(pages: &[String], join: bool) -> PdfTableSet {
+fn extract_with(pages: &[String], join: &PdfTableJoin) -> PdfTableSet {
     extract_pdf_tables_bytes("multi.pdf", &pdf(pages), None, join, &Options::default()).unwrap()
+}
+
+fn extract(pages: &[String], join: bool) -> PdfTableSet {
+    let settings = if join {
+        PdfTableJoin::default()
+    } else {
+        PdfTableJoin::disabled()
+    };
+    extract_with(pages, &settings)
 }
 
 /// Page ending with a table (intro text above it, page number below).
@@ -180,13 +191,183 @@ fn chains_over_three_pages_and_honours_page_range() {
     );
 
     let bytes = pdf(&pages);
-    let part =
-        extract_pdf_tables_bytes("m", &bytes, Some((2, 3)), true, &Options::default()).unwrap();
+    let part = extract_pdf_tables_bytes(
+        "m",
+        &bytes,
+        Some((2, 3)),
+        &PdfTableJoin::default(),
+        &Options::default(),
+    )
+    .unwrap();
     assert_eq!(part.pages, vec![2, 3]);
     assert_eq!((part.tables[0].page, part.tables[0].end_page), (2, 3));
     assert!(
-        extract_pdf_tables_bytes("m", &bytes, Some((2, 9)), true, &Options::default()).is_err()
+        extract_pdf_tables_bytes(
+            "m",
+            &bytes,
+            Some((2, 9)),
+            &PdfTableJoin::default(),
+            &Options::default()
+        )
+        .is_err()
     );
+}
+
+const XS3: [f64; 4] = [50.0, 150.0, 300.0, 450.0];
+
+/// Three-column table over two pages: four full rows, then the last row
+/// broken by the page (`second` starts page 2).
+fn broken_row(first: &[&str], second: &[&str]) -> [String; 2] {
+    let head: &[&str] = &["Study", "Sample", "Result"];
+    let rows1: Vec<&[&str]> = vec![
+        head,
+        &["Ann", "10 pupils", "4%"],
+        &["Bob", "20 pupils", "5%"],
+        &["Cid", "30 pupils", "6%"],
+        first,
+    ];
+    let rows2: Vec<&[&str]> = vec![head, second, &["Eve", "50 pupils", "8%"]];
+    [
+        table(&XS3, 300.0, &rows1) + &lines(&[(30.0, "1")]),
+        table(&XS3, 700.0, &rows2) + &lines(&[(30.0, "2")]),
+    ]
+}
+
+fn rows_of(markdown: &str) -> Vec<String> {
+    markdown.lines().skip(2).map(String::from).collect()
+}
+
+#[test]
+fn merges_a_row_broken_by_the_page() {
+    // The continuation leaves the identity column (Study) empty.
+    let pages = broken_row(&["Dan", "40 pupils", "aged 11"], &["", "", "to 14; 7%"]);
+    let t = &extract(&pages, true).tables[0];
+    assert_eq!(
+        (t.rows, t.split_rows_merged, t.repeated_headers_removed),
+        (6, 1, 1)
+    );
+    assert_eq!(
+        rows_of(&t.markdown)[3],
+        "| Dan | 40 pupils | aged 11<br>to 14; 7% |"
+    );
+    assert_eq!(t.parts[1].rows, 1);
+    // The two halves fill different columns.
+    let pages = broken_row(&["Dan", "", ""], &["", "40 pupils", "7%"]);
+    let t = &extract(&pages, true).tables[0];
+    assert_eq!(t.split_rows_merged, 1);
+    assert_eq!(rows_of(&t.markdown)[3], "| Dan | 40 pupils | 7% |");
+    // `never` keeps both rows.
+    let never = PdfTableJoin {
+        split_rows: SplitRows::Never,
+        ..PdfTableJoin::default()
+    };
+    let t = &extract_with(&pages, &never).tables[0];
+    assert_eq!((t.rows, t.split_rows_merged), (7, 0));
+}
+
+#[test]
+fn keeps_full_rows_with_a_blank_cell_apart() {
+    // A new row (Study filled) with an empty Result is not a continuation.
+    let pages = broken_row(&["Dan", "40 pupils", "7%"], &["Fay", "45 pupils", ""]);
+    let t = &extract(&pages, true).tables[0];
+    assert_eq!((t.rows, t.split_rows_merged), (7, 0));
+    // `always` merges regardless.
+    let always = PdfTableJoin {
+        split_rows: SplitRows::Always,
+        ..PdfTableJoin::default()
+    };
+    let t = &extract_with(&pages, &always).tables[0];
+    assert_eq!((t.rows, t.split_rows_merged), (6, 1));
+    assert_eq!(
+        rows_of(&t.markdown)[3],
+        "| Dan<br>Fay | 40 pupils<br>45 pupils | 7% |"
+    );
+}
+
+#[test]
+fn join_rules_are_configurable() {
+    let prose = [
+        first_page(&[HEADER, &["Alpha", "1"]]),
+        next_page(
+            &[
+                (760.0, "A new section starts here and"),
+                (746.0, "describes a different table"),
+                (732.0, "of results."),
+            ],
+            &[HEADER, &["Beta", "2"]],
+            "2",
+        ),
+    ];
+    assert_eq!(extract(&prose, true).tables.len(), 2);
+    let any = PdfTableJoin {
+        between: JoinBetween::Any,
+        ..PdfTableJoin::default()
+    };
+    assert_eq!(extract_with(&prose, &any).tables.len(), 1);
+
+    // Column tolerance: boundaries 30 pt apart on a 300 pt wide table.
+    let shifted = [
+        first_page(&[HEADER, &["Alpha", "1"]]),
+        table(&[50.0, 230.0, 350.0], 700.0, &[HEADER, &["Beta", "2"]]) + &lines(&[(30.0, "2")]),
+    ];
+    assert_eq!(extract(&shifted, true).tables.len(), 2);
+    let loose = PdfTableJoin {
+        column_tolerance: 0.15,
+        ..PdfTableJoin::default()
+    };
+    assert_eq!(extract_with(&shifted, &loose).tables.len(), 1);
+
+    // A running header counts as furniture by default, not with zero lines.
+    let header = [
+        first_page(&[HEADER, &["Alpha", "1"]]),
+        next_page(
+            &[(780.0, "Journal of Tests 12 (2026)")],
+            &[HEADER, &["Beta", "2"]],
+            "2",
+        ),
+    ];
+    assert_eq!(extract(&header, true).tables.len(), 1);
+    let strict = PdfTableJoin {
+        furniture_lines: 0,
+        ..PdfTableJoin::default()
+    };
+    assert_eq!(extract_with(&header, &strict).tables.len(), 2);
+    // ... unless it is a configured marker.
+    let marked = PdfTableJoin {
+        furniture_lines: 0,
+        markers: vec!["journal of tests".into()],
+        ..PdfTableJoin::default()
+    };
+    assert_eq!(extract_with(&header, &marked).tables.len(), 1);
+}
+
+#[test]
+fn join_settings_serialize_and_validate() {
+    let set = extract(&[first_page(&[HEADER, &["Alpha", "1"]])], true);
+    assert_eq!(set.join, PdfTableJoin::default());
+    let partial: PdfTableJoin =
+        serde_json::from_str(r#"{"column_tolerance": 0.1, "split_rows": "never"}"#).unwrap();
+    assert_eq!(partial.column_tolerance, 0.1);
+    assert_eq!(partial.split_rows, SplitRows::Never);
+    assert_eq!(partial.furniture_lines, 2);
+    assert!(serde_json::from_str::<PdfTableJoin>(r#"{"tolerance": 0.1}"#).is_err());
+    let bytes = pdf(&[first_page(&[HEADER, &["Alpha", "1"]])]);
+    for bad in [
+        PdfTableJoin {
+            column_tolerance: -1.0,
+            ..PdfTableJoin::default()
+        },
+        PdfTableJoin {
+            furniture_gap: f64::NAN,
+            ..PdfTableJoin::default()
+        },
+        PdfTableJoin {
+            markers: vec![" ".into()],
+            ..PdfTableJoin::default()
+        },
+    ] {
+        assert!(extract_pdf_tables_bytes("m", &bytes, None, &bad, &Options::default()).is_err());
+    }
 }
 
 mod samples {
@@ -202,7 +383,7 @@ mod samples {
             omniattach_documents::pdf_tables::extract_pdf_tables(
                 dir.join(file),
                 None,
-                true,
+                &PdfTableJoin::default(),
                 &Options::default(),
             )
             .unwrap()
@@ -214,10 +395,20 @@ mod samples {
                 .collect()
         };
         // Open-rows table over two pages, rotated Table 5.1 over 13 pages.
-        assert_eq!(spans(&run("02-healthbig.pdf")), vec![(2, 3, 4)]);
+        let set = run("02-healthbig.pdf");
+        assert_eq!(spans(&set), vec![(2, 3, 4)]);
+        // HealthPROMISE is broken by the page: name on page 2, the rest on 3.
+        assert_eq!(set.tables[0].split_rows_merged, 1);
+        assert!(
+            set.tables[0]
+                .markdown
+                .contains("| HealthPROMISE &#91;58&#93; | United<br>States | Patient-engaged care")
+        );
         let set = run("06-cyberbullying.pdf");
         assert_eq!(spans(&set), vec![(6, 18, 5)]);
         assert_eq!(set.tables[0].repeated_headers_removed, 12);
+        // Every page starts with a new study.
+        assert_eq!(set.tables[0].split_rows_merged, 0);
         assert_eq!(spans(&run("08-redcyberbullschools.pdf")), vec![(2, 4, 5)]);
         // Consecutive but different tables stay apart.
         let set = run("07-redcyberbull.pdf");

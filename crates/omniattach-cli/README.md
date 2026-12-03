@@ -23,7 +23,7 @@ Default features include the facade and documents, including Office, PDF, EPUB, 
 | convert INPUT --output NEW_DIR | Convert, durably export and print the result |
 | pdf-tables INPUT --page N | List table candidates on a PDF page (JSON) |
 | pdf-table INPUT --page N --candidate K | Convert one candidate (JSON, or `--output-format markdown`) |
-| pdf-tables-all INPUT [--pages A-B] [--no-join] | Convert every table, joining tables continued over page breaks (JSON or Markdown) |
+| pdf-tables-all INPUT [--pages A-B] [--no-join] | Convert every table, joining tables continued over page breaks and rows broken by them (JSON or Markdown); join rules via `--join-*`, `--split-rows`, `--join-config` |
 | pdf-equations INPUT [--page N] [--inline] [--recognize-images] | Native-text equations as LaTeX (JSON, or `--output-format markdown`); image equations through a worker |
 
 ```sh

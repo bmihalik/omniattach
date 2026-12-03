@@ -150,9 +150,8 @@ pub struct PdfTablesAllArgs {
     /// One-based page or inclusive range, e.g. `4` or `6-18`; all pages when omitted.
     #[arg(long, value_parser = parse_pages)]
     pub pages: Option<(u32, u32)>,
-    /// Keep each page's table separate.
-    #[arg(long)]
-    pub no_join: bool,
+    #[command(flatten)]
+    pub join: JoinArgs,
     #[arg(long, value_enum, default_value = "json")]
     pub output_format: TableOutputFormat,
     #[arg(long, default_value_t = 536870912)]
@@ -161,6 +160,47 @@ pub struct PdfTablesAllArgs {
     pub max_output_bytes: u64,
     #[command(flatten)]
     pub limits: LimitArgs,
+}
+/// Page-break joining rules of `pdf-tables-all`; unset flags keep the
+/// `--join-config` file's value or the library default.
+#[derive(Debug, Default, Args)]
+pub struct JoinArgs {
+    /// Keep each page's table separate.
+    #[arg(long)]
+    pub no_join: bool,
+    /// JSON file with join settings (the `join` object of the output).
+    #[arg(long, value_name = "PATH")]
+    pub join_config: Option<PathBuf>,
+    /// Largest column-boundary difference as a fraction of the table width (default 0.05).
+    #[arg(long, value_name = "FRACTION")]
+    pub join_column_tolerance: Option<f64>,
+    /// What may stand between two parts: `furniture` (default) or `any`.
+    #[arg(long, value_enum)]
+    pub join_between: Option<JoinBetweenArg>,
+    /// Running header/footer lines allowed between the parts (default 2).
+    #[arg(long, value_name = "N")]
+    pub join_furniture_lines: Option<usize>,
+    /// Gap setting furniture apart from the body, in line heights (default 2).
+    #[arg(long, value_name = "LINES")]
+    pub join_furniture_gap: Option<f64>,
+    /// Continuation marker text; repeat for several. Replaces the defaults
+    /// (`continued`, `cont.`, `contd`).
+    #[arg(long = "join-marker", value_name = "TEXT")]
+    pub join_markers: Vec<String>,
+    /// Merging a row broken by the page break (default auto).
+    #[arg(long, value_enum)]
+    pub split_rows: Option<SplitRowsArg>,
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
+pub enum JoinBetweenArg {
+    Furniture,
+    Any,
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
+pub enum SplitRowsArg {
+    Auto,
+    Always,
+    Never,
 }
 /// `N` or `A-B`, one-based.
 pub fn parse_pages(text: &str) -> std::result::Result<(u32, u32), String> {

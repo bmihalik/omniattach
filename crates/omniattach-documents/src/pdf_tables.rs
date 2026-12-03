@@ -34,8 +34,8 @@ pub use discovery::{
     convert_pdf_table_bytes, discover_pdf_tables, discover_pdf_tables_bytes,
 };
 pub use multipage::{
-    PdfTable, PdfTablePart, PdfTableSet, TABLE_SET_SCHEMA, extract_pdf_tables,
-    extract_pdf_tables_bytes,
+    JoinBetween, PdfTable, PdfTableJoin, PdfTablePart, PdfTableSet, SplitRows, TABLE_SET_SCHEMA,
+    extract_pdf_tables, extract_pdf_tables_bytes,
 };
 
 /// Output schema of [`PdfTableConversion`].
