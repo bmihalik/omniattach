@@ -376,7 +376,7 @@ pub(crate) fn page_rules(
     bytes: &[u8],
     pages: &[u32],
     options: &Options,
-) -> Result<std::collections::BTreeMap<u32, Vec<super::rules::Rule>>> {
+) -> Result<std::collections::BTreeMap<u32, Option<Vec<super::rules::Rule>>>> {
     let pdf = load(bytes, options)?;
     let wanted: Vec<u32> = if pages.is_empty() {
         pdf.get_pages().keys().copied().collect()
@@ -404,10 +404,17 @@ pub(crate) fn page_rules(
             content.content.operations =
                 inline_forms(&pdf, operations, resources.as_ref(), 0, &mut budget)?;
         }
-        out.insert(
-            page,
-            super::rules::collect_raw(&content.content, options, content.media_box)?,
-        );
+        // A page with more rules than the limit (dense plots) gets none;
+        // the caller reports it instead of failing the document.
+        match super::rules::collect_raw(&content.content, options, content.media_box) {
+            Ok(rules) => {
+                out.insert(page, Some(rules));
+            }
+            Err(Error::LimitExceeded(_)) => {
+                out.insert(page, None);
+            }
+            Err(e) => return Err(e),
+        }
     }
     Ok(out)
 }

@@ -9,6 +9,11 @@ class NativeVsSource(unittest.TestCase):
         self.assertEqual(nvs.tokens(r'\left( \frac{a}{b} \right) \,'), nvs.tokens(r'(\frac a b)'))
         self.assertEqual(nvs.score(r'\mathbf{x}_{t}', r'\boldsymbol x_t'), 1.0)
 
+    def test_rows_split_outside_nested_environments(self):
+        rows = nvs.top_rows(r'a &= \begin{cases} 1 \\ 2 \end{cases} \\ b &= c')
+        self.assertEqual(len(rows), 2)
+        self.assertIn(r'\end{cases}', rows[0])
+
     def test_numbered_rows_and_macros(self):
         tex = r'''\newcommand{\bx}{\mathbf{x}}
 \begin{document}

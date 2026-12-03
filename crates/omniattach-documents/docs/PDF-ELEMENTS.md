@@ -191,7 +191,9 @@ Most papers draw equations as positioned glyphs, so no OCR or model is needed.
 `find_pdf_equations(path, page, &options)` (or `find_pdf_equations_bytes`)
 returns `PdfEquationScan` (`omniattach/pdf-native-equations/0.2`). Each
 equation has its page, number (`3`, `2.1`, `A.1`, `4b`), bounds, best-effort
-LaTeX, plain text, source inspection sequences and `display`: `true` for an
+LaTeX, plain text, source inspection sequences, `end_page` for a display that
+continues on the next page (`page` and `bounds` describe its first part), and
+`display`: `true` for an
 equation on its own line, `false` for inline math, which also carries
 `context` (the text of its line). Image equations have `image_sequence` set
 (see below). The CLI prints displays only unless `--inline` is given.
@@ -203,7 +205,9 @@ How it works (`src/pdf_equations/`):
    is mostly body-font letters; otherwise it is math when it uses a math font
    (CMMI/CMSY/CMEX, `*Math*`, Symbol, MSBM, ...) or math symbols. Nearby math
    segments, the segments a fraction bar connects and a trailing `(n)` number
-   form one equation; two numbered lines never merge. A block needs a
+   form one equation; two numbered lines never merge. A number that stands
+   alone on the line just below a row reaching the right margin belongs to
+   that row (TeX moves it down when the row is too long). A block needs a
    relation or a number; paragraph-ending inline math, numbered algorithm
    steps and digit-only table rows are dropped. TeX extension glyphs (CMEX)
    and radicals hang below their origin, so their boxes are re-estimated.
@@ -213,13 +217,18 @@ How it works (`src/pdf_equations/`):
    relations line up. The rows become one `aligned` block (`&` before the
    first relation). A tight block whose relations line up is split at those
    baselines in the same way (long proofs).
-3. Inline math: in prose lines, runs in a math font, a non-text font, with
+3. Page breaks: the last display of a page body and the first display of
+   the next one become one `aligned` equation when nothing else lies between
+   them (up to two outermost lines set more than two line heights apart,
+   such as running headers and page numbers, are ignored), at most one of
+   them is numbered, and the break falls at a relation or operator.
+4. Inline math: in prose lines, runs in a math font, a non-text font, with
    math symbols, or small and off the baseline (text-font scripts) are math;
    nearby small runs above and below the line join them. A prose-font run
    such as ` = 3 be the value` only contributes the math before its first and
    after its last word. Footnote markers, bullets, lone operators and lines
    with URLs are skipped.
-4. `layout.rs` rebuilds the structure: upright letters become words
+5. `layout.rs` rebuilds the structure: upright letters become words
    (`\log`, `\mathrm{softmax}`), accents attach to their base, horizontal
    rules become `\sqrt` (after a `√`), `\frac` (text above and below) or
    `\overline`, innermost first. TeX draws `\underbrace`/`\overbrace` as two
@@ -229,21 +238,33 @@ How it works (`src/pdf_equations/`):
    condition). Big operators and `lim`-like words take stacked limits; several
    full-size baselines become `matrix` rows; finally sizes and baselines give
    sub- and superscripts.
-5. `latex.rs` maps characters and fonts: Greek, operators, relations, arrows,
+6. `latex.rs` maps characters and fonts: Greek, operators, relations, arrows,
    math alphanumerics (U+1D400 block: bold, script, double-struck, ...), font
    alphabets (CMBX bold, CMMIB bold italic, MSBM `\mathbb`, EUFM, RSFS).
 
 Rules come from page content, including Form XObjects and image-mask rules
 (dvips/Ghostscript draw fraction bars as tiny image masks). Simple TeX fonts
 without ToUnicode are decoded with the OT1/OML/OMS/OMX tables
-(`pdf/lines/tex_encoding.rs`); inspection text runs carry their `font`.
+(`pdf/lines/tex_encoding.rs`), and codes a ToUnicode map leaves as U+FFFD
+(CMEX integrals and big delimiters) fall back to them; inspection text runs
+carry their `font`. A page with more drawn rules than the limit (dense plots)
+is read without rules and reported in `warnings` instead of failing the scan.
 
 Measured with `scripts/equations/native_vs_source.py` against the arXiv LaTeX
 sources (token similarity after removing spacing, `\left`/`\right`, braces and
-environment names): Attention (1706.03762) 3/3 numbered equations exact; DDPM
-(2006.11239) 25/26 found, mean 0.956, 25 at ≥ 0.9; VAE (1312.6114) 24/24
-found, mean 0.970, 22 at ≥ 0.9. Adam (1412.6980), hep-th/9711200 and
-Wikipedia's Maxwell's equations PDF were checked by eye.
+environment names; rows split at top-level `\\` only):
+
+| Paper | Numbered | Found | Mean | ≥ 0.9 |
+|---|---|---|---|---|
+| Attention (1706.03762) | 3 | 3 | 1.000 | 3 |
+| DDPM (2006.11239) | 26 | 26 | 0.995 | 26 |
+| VAE (1312.6114) | 24 | 24 | 0.970 | 22 |
+| Neural ODE (1806.07366) | 53 | 50 | 0.846 | 33 |
+| DDIM (2010.02502) | 67 | 67 | 0.895 | 47 |
+| VAE tutorial (1606.05908) | 22 | 17 | 0.710 | 12 |
+
+Adam (1412.6980), hep-th/9711200 and Wikipedia's Maxwell's equations PDF were
+checked by eye.
 
 ### Images (worker)
 
@@ -369,9 +390,12 @@ ruled like tables (they produce layout candidates), small OCR digits.
 
 Equations: inline math is found by font and symbol evidence, so math set in
 the body font between words (`x = 3` all in Times) is missed, and single
-variables make up most inline items; an equation split by a page break is two
-equations; glyphs drawn as vector outlines (e.g. Chrome's `∯`) are missing and
-some CMEX big operators decode as U+FFFD inline; fonts without any Unicode
+variables make up most inline items; a page-break continuation is joined only
+across two pages and only when the break falls at a relation or operator (no
+tested real paper has one; generated PDFs cover it); glyphs drawn as vector
+outlines (e.g. Chrome's `∯`) are missing; PDFs with more Form XObject calls
+than `Options::limits.archive_entries` (e.g. 1503.03585) fail in the shared
+content interpreter, ordinary extraction included; fonts without any Unicode
 mapping (some Word/InDesign Cambria Math PDFs) give unreadable text. Image
 equations: detection is geometric (a small standalone figure can match), images
 behind filter chains (e.g. ASCII85 + Flate) or inline images are not exported,

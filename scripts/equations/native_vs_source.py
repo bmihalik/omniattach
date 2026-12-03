@@ -78,6 +78,21 @@ def expand(s, ms):
         if not changed: break
     return s
 
+def top_rows(content):
+    """Split align-like content at row breaks outside nested environments (cases, array)."""
+    rows, depth, start = [], 0, 0
+    for m in re.finditer(r'\\(begin|end)\{[^}]*\}|\\\\', content):
+        if m.group(1) == 'begin':
+            depth += 1
+        elif m.group(1) == 'end':
+            depth -= 1
+        elif depth == 0:
+            rows.append(content[start:m.start()])
+            start = m.end()
+    rows.append(content[start:])
+    return rows
+
+
 def numbered(s):
     ms = macros(s)
     body = s[s.find(r'\begin{document}'):]
@@ -90,7 +105,7 @@ def numbered(s):
         if m.group(1) == 'equation' or re.search(r'\\begin\{(split|aligned)\}', content):
             rows = [content]
         else:
-            rows = re.split(r'\\\\', content)
+            rows = top_rows(content)
         pending = ''
         for r in rows:
             if not r.strip(): continue

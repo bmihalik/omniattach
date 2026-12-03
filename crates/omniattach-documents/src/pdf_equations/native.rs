@@ -49,6 +49,10 @@ pub struct PdfEquation {
     /// `latex` stays empty until a formula worker recognizes it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub image_sequence: Option<usize>,
+    /// Set when the display continues across a page break: the last page.
+    /// `page` and `bounds` describe the part on the first page.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub end_page: Option<u32>,
     pub warnings: Vec<String>,
 }
 
@@ -134,10 +138,24 @@ pub fn find_pdf_equations_bytes(
         equations: Vec::new(),
         warnings: Vec::new(),
     };
+    let mut scans: Vec<PageScan> = Vec::new();
     for (number, runs) in pages {
-        let rules = rules.remove(&number).unwrap_or_default();
+        let rules = match rules.remove(&number) {
+            Some(Some(rules)) => rules,
+            Some(None) => {
+                scan.warnings.push(format!(
+                    "page {number}: too many drawn rules; fractions and roots are read without them"
+                ));
+                Vec::new()
+            }
+            None => Vec::new(),
+        };
         let images = images.remove(&number).unwrap_or_default();
-        for equation in page_equations(number, runs, &rules, &images) {
+        scans.push(page_equations(number, runs, &rules, &images));
+    }
+    join_page_breaks(&mut scans);
+    for page in scans {
+        for (equation, _) in page.found {
             if scan.equations.len() >= options.limits.blocks {
                 scan.warnings.push("equation limit reached".into());
                 return Ok(scan);
@@ -146,6 +164,100 @@ pub fn find_pdf_equations_bytes(
         }
     }
     Ok(scan)
+}
+
+/// Equations of one page with the layout rows of each display, and the
+/// top and bottom of the page body (running headers and page numbers
+/// left out).
+struct PageScan {
+    page: u32,
+    found: Vec<(PdfEquation, Vec<Vec<layout::Node>>)>,
+    top: f64,
+    bottom: f64,
+    h: f64,
+}
+
+/// A display that ends one page body and one that starts the next become
+/// one equation when at most one is numbered and the break falls at a
+/// relation or operator (a row starting with `=`, or ending with `+`).
+fn join_page_breaks(scans: &mut [PageScan]) {
+    for k in 1..scans.len() {
+        let (before, after) = scans.split_at_mut(k);
+        let (a, b) = (&mut before[k - 1], &mut after[0]);
+        if b.page != a.page + 1 {
+            continue;
+        }
+        let last = (0..a.found.len())
+            .filter(|&i| !a.found[i].1.is_empty())
+            .min_by(|&x, &y| {
+                a.found[x]
+                    .0
+                    .bounds
+                    .bottom
+                    .total_cmp(&a.found[y].0.bounds.bottom)
+            });
+        let first = (0..b.found.len())
+            .filter(|&i| !b.found[i].1.is_empty())
+            .max_by(|&x, &y| b.found[x].0.bounds.top.total_cmp(&b.found[y].0.bounds.top));
+        let (Some(i), Some(j)) = (last, first) else {
+            continue;
+        };
+        let (upper, lower) = (&a.found[i], &b.found[j]);
+        let joins = upper.0.bounds.bottom - 0.5 * a.h <= a.bottom
+            && lower.0.bounds.top + 0.5 * b.h >= b.top
+            && !(upper.0.number.is_some() && lower.0.number.is_some())
+            && (upper.0.end_page.is_none())
+            && continues(upper.1.last(), lower.1.first());
+        if !joins {
+            continue;
+        }
+        let (equation, rows) = b.found.remove(j);
+        let (target, target_rows) = &mut a.found[i];
+        target_rows.extend(rows);
+        target.latex = latex::aligned(target_rows);
+        target.number = target.number.take().or(equation.number);
+        target.end_page = Some(b.page);
+        target.text = format!("{} {}", target.text, equation.text);
+        target.source_sequences.extend(equation.source_sequences);
+        target.source_sequences.sort_unstable();
+        target.warnings = warnings_for(&target.latex);
+        target.warnings.push(format!(
+            "continues on page {}; bounds cover page {} only",
+            b.page, a.page
+        ));
+    }
+}
+
+/// A row that starts with a relation or operator continues the previous
+/// row, as does a row after one that ends with one.
+fn continues(previous: Option<&Vec<layout::Node>>, next: Option<&Vec<layout::Node>>) -> bool {
+    let joint = |node: Option<&layout::Node>| {
+        matches!(node, Some(layout::Node::Sym(s, _))
+            if s.chars().count() == 1
+                && s.chars().all(|c| latex::relation(c) || "+−-±∓×·⋅∗".contains(c)))
+    };
+    joint(next.and_then(|r| r.first())) || joint(previous.and_then(|r| r.last()))
+}
+
+/// Top and bottom of the page body: up to two outermost lines separated
+/// from the rest by more than two line heights (running headers, page
+/// numbers) are left out.
+fn body_extent(mut boxes: Vec<(f64, f64)>, h: f64) -> (f64, f64) {
+    if boxes.is_empty() {
+        return (0.0, 0.0);
+    }
+    boxes.sort_by(|x, y| y.1.total_cmp(&x.1));
+    let mut k = 0;
+    while k < 2 && k + 1 < boxes.len() && boxes[k].0 - boxes[k + 1].1 > 2.0 * h {
+        k += 1;
+    }
+    let top = boxes[k].1;
+    boxes.sort_by(|x, y| x.0.total_cmp(&y.0));
+    let mut k = 0;
+    while k < 2 && k + 1 < boxes.len() && boxes[k + 1].0 - boxes[k].1 > 2.0 * h {
+        k += 1;
+    }
+    (top, boxes[k].0)
 }
 
 #[derive(Clone, Debug)]
@@ -320,7 +432,7 @@ fn page_equations(
     runs: Vec<Run>,
     rules: &[Rule],
     images: &[(usize, PdfBounds)],
-) -> Vec<PdfEquation> {
+) -> PageScan {
     let h = median(
         runs.iter()
             .filter(|r| !r.neutral)
@@ -364,9 +476,13 @@ fn page_equations(
             None => lines.push((r.b, r.t, vec![i])),
         }
     }
+    let mut extents: Vec<(f64, f64)> = lines.iter().map(|(b, t, _)| (*b, *t)).collect();
+    extents.extend(images.iter().map(|(_, b)| (b.bottom, b.top)));
+    let (body_top, body_bottom) = body_extent(extents, h);
     let mut math: Vec<Segment> = Vec::new();
     let mut prose_lines: Vec<Segment> = Vec::new();
-    let mut numbers: Vec<Segment> = Vec::new();
+    // Equation numbers and whether they stand alone on their line.
+    let mut numbers: Vec<(Segment, bool)> = Vec::new();
     for (_, _, mut members) in lines {
         members.sort_by(|&a, &b| runs[a].l.total_cmp(&runs[b].l));
         // A trailing `(n)` close to a long equation is still its number.
@@ -392,7 +508,8 @@ fn page_equations(
                 break;
             }
         }
-        numbers.extend(trailing);
+        let alone = members.is_empty();
+        numbers.extend(trailing.map(|n| (n, alone)));
         let mut segments: Vec<Segment> = Vec::new();
         for i in members {
             let r = &runs[i];
@@ -445,11 +562,27 @@ fn page_equations(
     // Numbers attach to the nearest math segment on their left that
     // overlaps vertically.
     let mut orphans: Vec<Segment> = Vec::new();
-    for n in numbers {
+    for (n, alone) in numbers {
         let target = math
             .iter_mut()
             .filter(|s| s.l < n.l && s.number.is_none() && s.t.min(n.t) - s.b.max(n.b) > 0.0)
             .min_by(|a, b| (n.l - a.r).abs().total_cmp(&(n.l - b.r).abs()));
+        let target = match target {
+            Some(s) => Some(s),
+            // TeX sets the number of a row too long for it on the next line
+            // at the right margin.
+            None if alone => math
+                .iter_mut()
+                .filter(|s| {
+                    s.number.is_none()
+                        && s.l < n.l
+                        && s.r > n.l - 3.0 * h
+                        && n.t <= s.b + 0.3 * h
+                        && s.b - n.t < 1.0 * h
+                })
+                .max_by(|a, b| a.b.total_cmp(&b.b)),
+            None => None,
+        };
         match target {
             Some(s) => s.number = n.number,
             None => orphans.push(n),
@@ -538,7 +671,7 @@ fn page_equations(
         .collect();
     let groups = environments(blocks, &runs, h);
     let mut used = vec![false; runs.len()];
-    let mut out: Vec<PdfEquation> = Vec::new();
+    let mut out: Vec<(PdfEquation, Vec<Vec<layout::Node>>)> = Vec::new();
     for group in groups {
         for s in &group {
             for &i in &s.runs {
@@ -553,23 +686,24 @@ fn page_equations(
         }
     }
     for line in &prose_lines {
-        out.extend(inline(page, line, &runs, &mut used, &bars, h, &textual));
+        let found = inline(page, line, &runs, &mut used, &bars, h, &textual);
+        out.extend(found.into_iter().map(|e| (e, Vec::new())));
     }
-    out.extend(image_equations(
-        page,
-        images,
-        &prose_lines,
-        &orphans,
-        &runs,
-        h,
-    ));
-    out.sort_by(|a, b| {
+    let found = image_equations(page, images, &prose_lines, &orphans, &runs, h);
+    out.extend(found.into_iter().map(|e| (e, Vec::new())));
+    out.sort_by(|(a, _), (b, _)| {
         b.bounds
             .top
             .total_cmp(&a.bounds.top)
             .then(a.bounds.left.total_cmp(&b.bounds.left))
     });
-    out
+    PageScan {
+        page,
+        found: out,
+        top: body_top,
+        bottom: body_bottom,
+        h,
+    }
 }
 
 /// Images that sit on their own line like a display equation: 0.6 to 8
@@ -619,6 +753,7 @@ fn image_equations(
             display: true,
             context: None,
             image_sequence: Some(*sequence),
+            end_page: None,
             warnings: vec![
                 "equation image: LaTeX needs a formula worker (pdf-equations --recognize-images)"
                     .into(),
@@ -744,7 +879,13 @@ fn warnings_for(latex: &str) -> Vec<String> {
     }
 }
 
-fn display(page: u32, group: Vec<Segment>, runs: &[Run], bars: &[Bar], h: f64) -> PdfEquation {
+fn display(
+    page: u32,
+    group: Vec<Segment>,
+    runs: &[Run],
+    bars: &[Bar],
+    h: f64,
+) -> (PdfEquation, Vec<Vec<layout::Node>>) {
     let mut rows: Vec<Vec<layout::Node>> = Vec::new();
     for block in &group {
         let glyphs = glyphs_of(block, runs);
@@ -781,7 +922,7 @@ fn display(page: u32, group: Vec<Segment>, runs: &[Run], bars: &[Bar], h: f64) -
             .reduce(|a, b| if min { a.min(b) } else { a.max(b) })
             .unwrap_or(0.0)
     };
-    PdfEquation {
+    let equation = PdfEquation {
         page,
         number,
         bounds: PdfBounds {
@@ -797,8 +938,10 @@ fn display(page: u32, group: Vec<Segment>, runs: &[Run], bars: &[Bar], h: f64) -
         source_sequences: sequences,
         display: true,
         image_sequence: None,
+        end_page: None,
         context: None,
-    }
+    };
+    (equation, rows)
 }
 
 /// Tightly stacked `align` rows (tall fractions touching the next row)
@@ -997,6 +1140,7 @@ fn inline(
             source_sequences: sequences,
             display: false,
             image_sequence: None,
+            end_page: None,
             context: Some(context.clone()),
         });
     }

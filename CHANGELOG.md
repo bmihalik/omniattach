@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+### PDF equations: page breaks and robustness
+
+- A display that continues on the next page (nothing but a running header or page number between, at most one numbered part, break at a relation or operator) becomes one `aligned` equation with `end_page`.
+- A number TeX sets on the line below a too-long row is attached to it (DDPM (22): 25 → 26 of 26 found, mean 0.956 → 0.995).
+- Codes that a ToUnicode map leaves as U+FFFD in Computer Modern fonts (CMEX integrals, big delimiters) fall back to the TeX tables. Pages with too many drawn rules no longer fail the scan (warning instead); a panic when limits stand before their operator is fixed. Both seen on Neural ODE (1806.07366). Tables are unchanged on the 618-page corpus.
+- `native_vs_source.py` splits rows only at top-level `\\` (nested `cases` shifted the numbering); new reference scores for Neural ODE, DDIM and the VAE tutorial.
+
 ### PDF equations: inline math, structures, multi-line and image equations
 
 - Native scan schema `omniattach/pdf-native-equations/0.2`: equations gain `display`, `context` (inline) and `image_sequence` (image equations). Inline math inside prose lines is extracted (math fonts, symbols, text-font scripts; a prose-font run only contributes the math before its first and after its last word); CLI `pdf-equations --inline`, displays only by default.

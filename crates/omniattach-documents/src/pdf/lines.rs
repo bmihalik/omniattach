@@ -92,6 +92,8 @@ struct Font<'a> {
     name: Option<String>,
     /// Computer Modern built-in encoding, for CM fonts without ToUnicode.
     tex: Option<&'static [&'static str; 128]>,
+    /// TeX table for codes a ToUnicode map leaves as U+FFFD (CMEX pieces).
+    tex_fallback: Option<&'static [&'static str; 128]>,
     encoding: Option<Encoding<'a>>,
     cid: bool,
     widths: BTreeMap<u32, f64>,
@@ -113,12 +115,14 @@ impl<'a> Font<'a> {
                     _ => n.into_owned(),
                 }
             });
-        let tex = (!cid && d.get(b"ToUnicode").is_err())
+        let table = (!cid)
             .then(|| name.as_deref().and_then(tex_encoding::table))
             .flatten();
+        let tex = table.filter(|_| d.get(b"ToUnicode").is_err());
         let mut font = Self {
             name,
             tex,
+            tex_fallback: table,
             encoding: d.get_font_encoding(pdf).ok(),
             cid,
             widths: BTreeMap::new(),
@@ -330,7 +334,24 @@ impl Reader {
             None => font
                 .encoding
                 .as_ref()
-                .and_then(|e| Document::decode_text(e, bytes).ok()),
+                .and_then(|e| Document::decode_text(e, bytes).ok())
+                .map(|text| match font.tex_fallback {
+                    Some(table)
+                        if text.contains('\u{FFFD}') && text.chars().count() == bytes.len() =>
+                    {
+                        text.chars()
+                            .zip(bytes)
+                            .map(|(c, b)| {
+                                if c == '\u{FFFD}' {
+                                    tex_encoding::decode(table, &[*b])
+                                } else {
+                                    c.to_string()
+                                }
+                            })
+                            .collect()
+                    }
+                    _ => text,
+                }),
         };
         let device = Matrix::translate(0., state.rise).then(*tm).then(state.ctm);
         let (x, y) = device.origin();

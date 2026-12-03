@@ -29,6 +29,10 @@ fn font(doc: &mut lopdf::Document, base: &str) -> Object {
 }
 
 fn pdf(content: &str) -> Vec<u8> {
+    pdf_pages(&[content])
+}
+
+fn pdf_pages(contents: &[&str]) -> Vec<u8> {
     let mut doc = lopdf::Document::with_version("1.4");
     let pages = doc.new_object_id();
     let times = doc.add_object(dictionary! {
@@ -48,17 +52,20 @@ fn pdf(content: &str) -> Vec<u8> {
         },
         b"ABC".to_vec(),
     ));
-    let stream = doc.add_object(Stream::new(dictionary! {}, content.as_bytes().to_vec()));
-    let page = doc.add_object(dictionary! {
-        "Type" => "Page", "Parent" => pages, "Contents" => stream,
-        "Resources" => dictionary! {"Font" => fonts, "XObject" => dictionary! {"Im" => image}},
-        "MediaBox" => vec![0.into(), 0.into(), 600.into(), 800.into()],
-    });
+    let mut kids: Vec<Object> = Vec::new();
+    for content in contents {
+        let stream = doc.add_object(Stream::new(dictionary! {}, content.as_bytes().to_vec()));
+        let page = doc.add_object(dictionary! {
+            "Type" => "Page", "Parent" => pages, "Contents" => stream,
+            "Resources" => dictionary! {"Font" => fonts.clone(), "XObject" => dictionary! {"Im" => image}},
+            "MediaBox" => vec![0.into(), 0.into(), 600.into(), 800.into()],
+        });
+        kids.push(page.into());
+    }
+    let count = kids.len() as i64;
     doc.objects.insert(
         pages,
-        Object::Dictionary(
-            dictionary! {"Type" => "Pages", "Kids" => vec![page.into()], "Count" => 1},
-        ),
+        Object::Dictionary(dictionary! {"Type" => "Pages", "Kids" => kids, "Count" => count}),
     );
     let root = doc.add_object(dictionary! {"Type" => "Catalog", "Pages" => pages});
     doc.trailer.set("Root", root);
@@ -142,6 +149,77 @@ fn unnumbered_rows_join_the_numbered_equation() {
         r"\begin{aligned}a&=b+c \\ &=d\end{aligned}"
     );
     assert_eq!(displays[0].number.as_deref(), Some("2"));
+}
+
+/// `a = b + c` ends page 1 (above the page number); `= d (5)` starts page
+/// 2 (below a running header). `between` adds a prose line before it.
+fn page_break(between: bool) -> PdfEquationScan {
+    let first = "\
+BT /F1 10 Tf 1 0 0 1 72 700 Tm (This paragraph explains the following equation in plain words.) Tj ET
+BT /F2 10 Tf 1 0 0 1 200 80 Tm (a) Tj ET
+BT /F3 10 Tf 1 0 0 1 212 80 Tm (=) Tj ET
+BT /F2 10 Tf 1 0 0 1 224 80 Tm (b) Tj ET
+BT /F3 10 Tf 1 0 0 1 232 80 Tm (+) Tj ET
+BT /F2 10 Tf 1 0 0 1 242 80 Tm (c) Tj ET
+BT /F1 10 Tf 1 0 0 1 300 30 Tm (1) Tj ET
+";
+    let mut second = String::from(
+        "BT /F1 10 Tf 1 0 0 1 72 770 Tm (A running header of this paper with several words) Tj ET\n",
+    );
+    if between {
+        second.push_str("BT /F1 10 Tf 1 0 0 1 72 735 Tm (Then we also find the following relation for d.) Tj ET\n");
+    }
+    second.push_str(
+        "\
+BT /F3 10 Tf 1 0 0 1 212 720 Tm (=) Tj ET
+BT /F2 10 Tf 1 0 0 1 224 720 Tm (d) Tj ET
+BT /F1 10 Tf 1 0 0 1 450 720 Tm ((5)) Tj ET
+BT /F1 10 Tf 1 0 0 1 72 690 Tm (The paragraph after the equation goes on in plain words.) Tj ET
+",
+    );
+    find_pdf_equations_bytes(
+        "break.pdf",
+        &pdf_pages(&[first, &second]),
+        None,
+        &Options::default(),
+    )
+    .unwrap()
+}
+
+#[test]
+fn display_continued_on_the_next_page_is_one_equation() {
+    let found = page_break(false);
+    let displays: Vec<_> = found.equations.iter().filter(|e| e.display).collect();
+    assert_eq!(displays.len(), 1, "{displays:#?}");
+    let eq = displays[0];
+    assert_eq!(eq.latex, r"\begin{aligned}a&=b+c \\ &=d\end{aligned}");
+    assert_eq!((eq.page, eq.end_page), (1, Some(2)));
+    assert_eq!(eq.number.as_deref(), Some("5"));
+}
+
+#[test]
+fn prose_after_a_page_break_keeps_equations_apart() {
+    let found = page_break(true);
+    let displays: Vec<_> = found.equations.iter().filter(|e| e.display).collect();
+    assert_eq!(displays.len(), 2, "{displays:#?}");
+    assert!(displays.iter().all(|e| e.end_page.is_none()));
+}
+
+#[test]
+fn number_set_below_a_long_row_is_attached() {
+    // TeX moves `(6)` to the next line when the row reaches the margin.
+    let content = "\
+BT /F1 10 Tf 1 0 0 1 72 700 Tm (This paragraph explains the following equation in plain words.) Tj ET
+BT /F2 10 Tf 1 0 0 1 200 600 Tm (x) Tj ET
+BT /F3 10 Tf 1 0 0 1 212 600 Tm (=) Tj ET
+BT /F2 10 Tf 1 0 0 1 224 600 Tm (yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy) Tj ET
+BT /F1 10 Tf 1 0 0 1 450 586 Tm ((6)) Tj ET
+BT /F1 10 Tf 1 0 0 1 72 560 Tm (The paragraph after the equation goes on in plain words.) Tj ET
+";
+    let found = scan(content);
+    let displays: Vec<_> = found.equations.iter().filter(|e| e.display).collect();
+    assert_eq!(displays.len(), 1, "{displays:#?}");
+    assert_eq!(displays[0].number.as_deref(), Some("6"));
 }
 
 #[test]
@@ -235,8 +313,10 @@ fn ddpm_paper() {
         "{eq13}"
     );
     assert_eq!(eq13.matches(r"\begin{cases}").count(), 2, "{eq13}");
+    // (22) starts page 14; its number sits below the long row.
+    assert!(numbered(&s, "22").starts_with(r"=\mathbb{E}_q[D_{\mathrm{KL}}"));
     let numbers = s.equations.iter().filter(|e| e.number.is_some()).count();
-    assert!(numbers >= 24, "{numbers} numbered equations");
+    assert_eq!(numbers, 26, "{numbers} numbered equations");
 }
 
 #[test]

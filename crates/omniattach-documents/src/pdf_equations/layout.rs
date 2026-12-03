@@ -673,7 +673,20 @@ fn limits(items: &mut Vec<Item>) {
             i += 1;
             continue;
         }
-        let op = items.remove(i);
+        // A placeholder keeps the operator's place while its limits, which
+        // may stand before it in `items`, are taken out; NaN geometry
+        // keeps every predicate from taking it.
+        let hole = Item {
+            l: f64::NAN,
+            b: f64::NAN,
+            r: f64::NAN,
+            t: f64::NAN,
+            base: f64::NAN,
+            size: f64::NAN,
+            neutral: true,
+            node: Node::Empty,
+        };
+        let op = std::mem::replace(&mut items[i], hole);
         let margin = 0.3 * (op.r - op.l).max(0.5 * op.size);
         let near = |it: &Item| it.cx() > op.l - margin && it.cx() < op.r + margin;
         let small = |it: &Item| !it.neutral && (op.neutral || it.size <= op.size * 1.05);
@@ -696,9 +709,13 @@ fn limits(items: &mut Vec<Item>) {
                 small(it) && wide(it) && it.b >= op.t - 0.4 * it.size
             });
         }
+        let at = items
+            .iter()
+            .position(|it| it.base.is_nan())
+            .expect("operator placeholder");
         if lower.is_empty() && upper.is_empty() {
-            items.insert(i, op);
-            i += 1;
+            items[at] = op;
+            i = at + 1;
             continue;
         }
         let all: Vec<Item> = lower.iter().chain(&upper).cloned().collect();
@@ -717,8 +734,8 @@ fn limits(items: &mut Vec<Item>) {
                 upper: row(upper),
             },
         };
-        items.insert(i, item);
-        i += 1;
+        items[at] = item;
+        i = at + 1;
     }
 }
 
