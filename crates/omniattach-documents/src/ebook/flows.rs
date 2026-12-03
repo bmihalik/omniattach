@@ -2,6 +2,8 @@
 use super::{invalid, u32_at};
 use crate::{Error, Result};
 
+/// The first (HTML) flow of `decoded`; `declared` is the header's text
+/// length, which must equal the end of the last flow.
 pub(super) fn first_flow<'a>(
     decoded: &'a [u8],
     declared: usize,
@@ -50,9 +52,11 @@ pub(super) fn first_flow<'a>(
             decoded.len()
         )));
     }
-    if primary_end != declared {
+    // The header's text length covers every flow (KindleGen and Calibre
+    // both write the total), not just the first one.
+    if previous != declared {
         return Err(invalid(&format!(
-            "FDST primary endpoint {primary_end} differs from declared text length {declared}"
+            "FDST flows end at {previous}, but the header declares {declared} text bytes"
         )));
     }
     Ok((&decoded[..primary_end], count - 1))
@@ -73,10 +77,11 @@ mod tests {
     }
     #[test]
     fn reported_primary_and_total_length_patterns() {
-        for (primary, total) in [(1_062_524, 1_096_756), (80_305, 80_430)] {
+        // Gutenberg KF8 files: the header declares the total of all flows.
+        for (primary, total) in [(1_692_915, 1_698_524), (234_555, 239_888)] {
             let data = vec![b'x'; total];
             let fdst = table(&[(0, primary), (primary, total)]);
-            let (text, skipped) = first_flow(&data, primary, &fdst, 2, 100).unwrap();
+            let (text, skipped) = first_flow(&data, total, &fdst, 2, 100).unwrap();
             assert_eq!(text.len(), primary);
             assert_eq!(skipped, 1);
         }
@@ -91,13 +96,15 @@ mod tests {
             vec![(0, 5), (5, 11)],
             vec![(0, 5), (5, 9)],
         ] {
-            assert!(first_flow(&data, 5, &table(&ranges), 2, 100).is_err());
+            assert!(first_flow(&data, 10, &table(&ranges), 2, 100).is_err());
         }
         let fdst = table(&[(0, 5), (5, 10)]);
-        assert!(first_flow(&data, 4, &fdst, 2, 100).is_err());
-        assert!(first_flow(&data, 5, &fdst, 3, 100).is_err());
-        assert!(first_flow(&data, 5, &fdst, 2, 1).is_err());
-        assert!(first_flow(&data, 5, &fdst[..15], 2, 100).is_err());
+        assert!(first_flow(&data, 10, &fdst, 2, 100).is_ok());
+        // Declared length is the total, so the first flow's end is wrong.
+        assert!(first_flow(&data, 5, &fdst, 2, 100).is_err());
+        assert!(first_flow(&data, 10, &fdst, 3, 100).is_err());
+        assert!(first_flow(&data, 10, &fdst, 2, 1).is_err());
+        assert!(first_flow(&data, 10, &fdst[..15], 2, 100).is_err());
     }
     #[cfg(feature = "azw3")]
     fn fixture(fdst_index: u32, flow_count: u32, declared: usize) -> Vec<u8> {
@@ -134,7 +141,8 @@ mod tests {
     #[test]
     fn library_projects_only_primary_and_rejects_invalid_reference() {
         use crate::{Options, extract_bytes};
-        let declared = b"<p>Primary book text</p>".len();
+        let declared =
+            b"<p>Primary book text</p>".len() + b"<p>SECONDARY_MUST_NOT_APPEAR</p>".len();
         let doc =
             extract_bytes("flows.azw3", &fixture(2, 2, declared), &Options::default()).unwrap();
         assert!(doc.to_text().contains("Primary book text"));
@@ -146,14 +154,17 @@ mod tests {
                 .any(|d| d.code == "AZW3_SECONDARY_FLOWS_SKIPPED")
         );
         assert!(extract_bytes("bad.azw3", &fixture(99, 2, declared), &Options::default()).is_err());
-        // A stray FDST record must not override an absent header reference.
-        assert!(
-            extract_bytes(
-                "no-reference.azw3",
-                &fixture(u32::MAX, 0, declared),
-                &Options::default()
-            )
-            .is_err()
-        );
+        // A stray FDST record must not override an absent header reference:
+        // then the whole text is one flow.
+        let whole = extract_bytes(
+            "no-reference.azw3",
+            &fixture(u32::MAX, 0, declared),
+            &Options::default(),
+        )
+        .unwrap();
+        assert!(whole.to_text().contains("SECONDARY_MUST_NOT_APPEAR"));
+        // The header must declare the total, not the first flow.
+        let first = b"<p>Primary book text</p>".len();
+        assert!(extract_bytes("short.azw3", &fixture(2, 2, first), &Options::default()).is_err());
     }
 }

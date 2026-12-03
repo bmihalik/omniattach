@@ -87,7 +87,7 @@ fn xml_without_mapping_fails_with_clear_invalid_argument() {
         e["error"]["message"]
             .as_str()
             .unwrap()
-            .contains("explicit column mapping")
+            .contains("--xml-mapping")
     );
     assert!(!output.exists());
 }
@@ -161,4 +161,84 @@ fn external_route_permission_is_distinct_from_registration() {
         serde_json::from_slice::<Value>(&o.stderr).unwrap()["error"]["code"],
         "EXTERNAL_DISABLED"
     );
+}
+#[cfg(feature = "documents")]
+#[test]
+fn xml_mapping_file_converts_records_to_a_table() {
+    let d = tempfile::tempdir().unwrap();
+    let data = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../omniattach-documents/tests/data"
+    );
+    let output = d.path().join("out");
+    let o = run(&[
+        "convert",
+        &format!("{data}/measurements.xml"),
+        "--goal",
+        "markdown",
+        "--xml-mapping",
+        &format!("{data}/measurements-mapping.json"),
+        "--output",
+        output.to_str().unwrap(),
+    ]);
+    assert!(o.status.success(), "{}", String::from_utf8_lossy(&o.stderr));
+    let markdown = std::fs::read_to_string(output.join("document.md")).unwrap();
+    assert!(
+        markdown.starts_with("| id | material | value | unit | tags |"),
+        "{markdown}"
+    );
+    assert!(
+        markdown.contains("| 001 | Reference A | 1.2300 | ppm |"),
+        "{markdown}"
+    );
+    // A mapping for a non-XML input is rejected.
+    let o = run(&[
+        "convert",
+        &format!("{data}/names.xls"),
+        "--xml-mapping",
+        &format!("{data}/measurements-mapping.json"),
+        "--output",
+        d.path().join("other").to_str().unwrap(),
+    ]);
+    assert_eq!(o.status.code(), Some(2));
+}
+#[cfg(feature = "documents")]
+#[test]
+fn legacy_xls_converts_in_process_with_header_row() {
+    let d = tempfile::tempdir().unwrap();
+    let input = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../omniattach-documents/tests/data/names.xls"
+    );
+    let output = d.path().join("out");
+    let o = run(&[
+        "convert",
+        input,
+        "--goal",
+        "markdown",
+        "--output",
+        output.to_str().unwrap(),
+    ]);
+    assert!(o.status.success(), "{}", String::from_utf8_lossy(&o.stderr));
+    let markdown = std::fs::read_to_string(output.join("document.md")).unwrap();
+    assert!(
+        markdown.starts_with("| Name | Value |\n| --- | --- |\n| Alpha | 42 |"),
+        "{markdown}"
+    );
+}
+#[test]
+fn capabilities_report_build_features_and_xls() {
+    let o = run(&["capabilities"]);
+    let v: Value = serde_json::from_slice(&o.stdout).unwrap();
+    let build = &v["build"];
+    assert_eq!(build["documents"], cfg!(feature = "documents"));
+    assert_eq!(build["table_ocr"], cfg!(feature = "table-ocr"));
+    assert_eq!(build["equation_worker"], cfg!(feature = "equation-worker"));
+    assert_eq!(build["external_adapter"], cfg!(feature = "backends"));
+    if cfg!(feature = "documents") {
+        let routes = v["registered"]["routes"].as_array().unwrap();
+        let documents = routes.iter().find(|r| r["id"] == "documents").unwrap();
+        let formats = documents["formats"].as_array().unwrap();
+        assert!(formats.iter().any(|f| f == "xls"));
+    }
 }

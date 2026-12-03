@@ -154,6 +154,16 @@ fn pdf_element_options(args: &RequestArgs, options: &mut serde_json::Value) -> R
     if join.as_object().is_some_and(|m| !m.is_empty()) {
         entries.push(("pdf_table_join", join));
     }
+    if let Some(path) = &args.xml_mapping {
+        let text = std::fs::read_to_string(path)
+            .map_err(|e| CliError::usage(format!("cannot read --xml-mapping: {e}")))?;
+        let value: serde_json::Value = serde_json::from_str(&text)
+            .map_err(|e| CliError::usage(format!("invalid --xml-mapping: {e}")))?;
+        if !value.is_object() {
+            return Err(CliError::usage("--xml-mapping must hold a JSON object"));
+        }
+        entries.push(("xml_table", value));
+    }
     if entries.is_empty() {
         return Ok(());
     }
@@ -163,7 +173,7 @@ fn pdf_element_options(args: &RequestArgs, options: &mut serde_json::Value) -> R
     for (key, value) in entries {
         if map.insert(key.into(), value).is_some() {
             return Err(CliError::usage(format!(
-                "PDF element flags conflict with {key} in options JSON"
+                "{key} flags conflict with {key} in options JSON"
             )));
         }
     }

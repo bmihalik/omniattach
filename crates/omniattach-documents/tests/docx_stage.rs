@@ -151,8 +151,15 @@ fn docx_list_markers_count_and_restart() {
             Some("list-level:0;marker:3."),
         ]
     );
+    // Markers stay in the source path; the text is the item content.
     let texts: Vec<&str> = doc.blocks.iter().map(|b| b.text.as_str()).collect();
-    assert_eq!(texts, vec!["1. First", "2. Second", "a) Sub", "3. Third"]);
+    assert_eq!(texts, vec!["First", "Second", "Sub", "Third"]);
+    assert_eq!(doc.blocks[2].parent_id.as_ref(), Some(&doc.blocks[1].id));
+    assert_eq!(doc.blocks[3].parent_id, None);
+    assert_eq!(
+        doc.to_markdown(),
+        "1. First\n1. Second\n   1. Sub\n1. Third\n"
+    );
 }
 
 #[test]
@@ -166,4 +173,49 @@ fn docx_text_box_paragraphs_are_separate_blocks() {
     assert_eq!(doc.blocks[0].source.path, None);
     assert_eq!(doc.blocks[1].text, "Boxed");
     assert_eq!(doc.blocks[1].source.path.as_deref(), Some("textbox"));
+}
+
+const MATH_NS: &str = "http://schemas.openxmlformats.org/officeDocument/2006/math";
+
+#[test]
+fn docx_equations_become_latex() {
+    let body = format!(
+        r#"<w:p><w:r><w:t xml:space="preserve">Energy </w:t></w:r><m:oMath xmlns:m="{MATH_NS}"><m:r><m:t>E=m</m:t></m:r><m:sSup><m:e><m:r><m:t>c</m:t></m:r></m:e><m:sup><m:r><m:t>2</m:t></m:r></m:sup></m:sSup></m:oMath><w:r><w:t xml:space="preserve"> holds.</w:t></w:r></w:p><w:p><m:oMathPara xmlns:m="{MATH_NS}"><m:oMath><m:f><m:num><m:r><m:t>a</m:t></m:r></m:num><m:den><m:r><m:t>b</m:t></m:r></m:den></m:f></m:oMath></m:oMathPara></w:p>"#
+    );
+    let doc = read("a.docx", &[("word/document.xml", &document(&body))]);
+    assert_eq!(doc.blocks.len(), 2);
+    assert_eq!(doc.blocks[0].math.len(), 1);
+    assert_eq!(doc.blocks[0].math[0].latex, "E=mc^2");
+    assert!(matches!(doc.blocks[1].kind, BlockKind::Equation { .. }));
+    assert_eq!(doc.blocks[1].text, "\\frac{a}{b}");
+    assert_eq!(
+        doc.to_markdown(),
+        "Energy $E=mc^2$ holds.\n\n$$\n\\frac{a}{b}\n$$\n"
+    );
+}
+
+#[test]
+fn docx_tables_keep_merged_columns_and_header_row() {
+    let cell = |text: &str, span: u8| {
+        let props = if span > 1 {
+            format!(r#"<w:tcPr><w:gridSpan w:val="{span}"/></w:tcPr>"#)
+        } else {
+            String::new()
+        };
+        format!(r#"<w:tc>{props}<w:p><w:r><w:t>{text}</w:t></w:r></w:p></w:tc>"#)
+    };
+    let body = format!(
+        "<w:tbl><w:tr>{}{}</w:tr><w:tr>{}{}{}</w:tr></w:tbl>",
+        cell("Group", 2),
+        cell("C", 1),
+        cell("a", 1),
+        cell("b", 1),
+        cell("c", 1)
+    );
+    let doc = read("a.docx", &[("word/document.xml", &document(&body))]);
+    let table = &doc.tables[0];
+    assert!(table.has_header);
+    assert_eq!(table.columns, vec!["Group", "", "C"]);
+    let row: Vec<&str> = table.rows[0].iter().map(Cell::display).collect();
+    assert_eq!(row, vec!["a", "b", "c"]);
 }

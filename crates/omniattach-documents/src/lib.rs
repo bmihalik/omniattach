@@ -6,6 +6,7 @@ mod error;
 mod html;
 #[cfg(feature = "pdf")]
 mod lfe_names;
+mod math;
 mod model;
 #[cfg(feature = "office")]
 mod office;
@@ -196,7 +197,7 @@ pub fn extract_as(name: &str, bytes: &[u8], format: Format, options: &Options) -
                     options,
                 )?,
                 Format::Markdown => text::markdown(&mut doc, &input, options)?,
-                Format::Html => html::extract(&mut doc, &input, None, options)?,
+                Format::Html => html::extract(&mut doc, &input, None, html::Flavor::Html, options)?,
                 Format::Csv | Format::Tsv => text::delimited(
                     &mut doc,
                     &input,

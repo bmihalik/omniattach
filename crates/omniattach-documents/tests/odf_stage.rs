@@ -70,3 +70,73 @@ fn children_of_returns_nested_items() {
         .collect();
     assert_eq!(children, vec!["B"]);
 }
+
+#[test]
+fn odt_formula_objects_footnotes_and_numbered_lists() {
+    let content = r#"<office:document-content xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" xmlns:draw="urn:oasis:names:tc:opendocument:xmlns:drawing:1.0" xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0" xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0" xmlns:xlink="http://www.w3.org/1999/xlink"><office:automatic-styles><text:list-style style:name="L1"><text:list-level-style-number text:level="1" style:num-format="1"/></text:list-style></office:automatic-styles><office:body><office:text><text:p>Energy <draw:frame><draw:object xlink:href="./Formula-0/"/></draw:frame> holds.<text:note text:id="ftn1"><text:note-citation>1</text:note-citation><text:note-body><text:p>The note.</text:p></text:note-body></text:note></text:p><text:p><draw:frame><draw:object xlink:href="Formula-1/"/></draw:frame></text:p><text:list text:style-name="L1"><text:list-item><text:p>One</text:p></text:list-item></text:list></office:text></office:body></office:document-content>"#;
+    let inline = r#"<math xmlns="http://www.w3.org/1998/Math/MathML"><msup><mi>c</mi><mn>2</mn></msup></math>"#;
+    let display = r#"<math xmlns="http://www.w3.org/1998/Math/MathML" display="block"><mfrac><mi>a</mi><mi>b</mi></mfrac></math>"#;
+    let doc = read(
+        "a.odt",
+        &[
+            ("content.xml", content),
+            ("Formula-0/content.xml", inline),
+            ("Formula-1/content.xml", display),
+        ],
+    );
+    let texts: Vec<&str> = doc.blocks.iter().map(|b| b.text.as_str()).collect();
+    assert_eq!(
+        texts,
+        vec!["Energy c2 holds.", "The note.", "\\frac{a}{b}", "One"]
+    );
+    assert_eq!(doc.blocks[0].math[0].latex, "c^2");
+    assert_eq!(doc.blocks[1].source.path.as_deref(), Some("footnote:ftn1"));
+    assert!(matches!(doc.blocks[2].kind, BlockKind::Equation { .. }));
+    assert!(matches!(
+        doc.blocks[3].kind,
+        BlockKind::ListItem { ordered: true }
+    ));
+}
+
+#[test]
+fn odt_table_first_row_is_header() {
+    let input = ODF.replace(
+        "BODY",
+        r#"<office:text><table:table><table:table-row><table:table-cell><text:p>Name</text:p></table:table-cell></table:table-row><table:table-row><table:table-cell><text:p>Alpha</text:p></table:table-cell></table:table-row></table:table></office:text>"#,
+    );
+    let doc = read("a.odt", &[("content.xml", &input)]);
+    assert!(doc.tables[0].has_header);
+    assert_eq!(doc.tables[0].columns, vec!["Name"]);
+    assert_eq!(doc.tables[0].rows.len(), 1);
+}
+
+#[test]
+fn ods_text_first_row_is_header_numbers_are_not() {
+    let sheet = |rows: &str| {
+        format!(
+            r#"<office:document-content xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0"><office:body><office:spreadsheet><table:table table:name="S">{rows}</table:table></office:spreadsheet></office:body></office:document-content>"#
+        )
+    };
+    let row = |a: &str, b: &str| {
+        format!(
+            r#"<table:table-row><table:table-cell office:value-type="string"><text:p>{a}</text:p></table:table-cell><table:table-cell office:value-type="float" office:value="{b}"><text:p>{b}</text:p></table:table-cell></table:table-row>"#
+        )
+    };
+    let header = format!(
+        r#"<table:table-row><table:table-cell office:value-type="string"><text:p>Name</text:p></table:table-cell><table:table-cell office:value-type="string"><text:p>Value</text:p></table:table-cell></table:table-row>{}"#,
+        row("Alpha", "42")
+    );
+    let doc = read("a.ods", &[("content.xml", &sheet(&header))]);
+    assert!(doc.tables[0].has_header);
+    assert_eq!(doc.tables[0].columns, vec!["Name", "Value"]);
+    assert_eq!(doc.tables[0].rows.len(), 1);
+    let doc = read(
+        "a.ods",
+        &[(
+            "content.xml",
+            &sheet(&format!("{}{}", row("A", "1"), row("B", "2"))),
+        )],
+    );
+    assert!(!doc.tables[0].has_header);
+    assert_eq!(doc.tables[0].columns, vec!["A", "B"]);
+}

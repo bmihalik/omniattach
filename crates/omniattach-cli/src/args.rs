@@ -296,6 +296,10 @@ pub struct RequestArgs {
     /// PDF table page-break joining, sent as the `pdf_table_join` option.
     #[command(flatten)]
     pub join: JoinArgs,
+    /// XML: JSON file with the record/column mapping (`XmlTableSpec`:
+    /// record_path, namespaces, columns), sent as the `xml_table` option.
+    #[arg(long, value_name = "FILE")]
+    pub xml_mapping: Option<PathBuf>,
 }
 #[derive(Debug, Args)]
 pub struct PlanArgs {

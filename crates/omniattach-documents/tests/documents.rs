@@ -304,3 +304,22 @@ fn xml_invalid_deeper_selector_errors_even_without_children() {
     let spec = XmlTableSpec::new("/root/item", vec![XmlColumn::new("v", "missing/bad:v")]);
     assert!(extract_xml_table("a.xml", b"<root/>", spec, &Options::default()).is_err());
 }
+
+#[test]
+fn html_mathml_and_tex_spans_become_latex() {
+    let doc = read(
+        "a.html",
+        r#"<p>Energy <math><semantics><mrow><mi>E</mi><mo>=</mo><mi>m</mi><msup><mi>c</mi><mn>2</mn></msup></mrow><annotation encoding="application/x-tex">E = mc^2</annotation></semantics></math> holds.</p><p><math display="block"><mfrac><mi>a</mi><mi>b</mi></mfrac></math></p><p>Also <span class="math inline">\(x+1\)</span>.</p>"#,
+    );
+    let texts: Vec<&str> = doc.blocks.iter().map(|b| b.text.as_str()).collect();
+    assert_eq!(
+        texts,
+        vec!["Energy E=mc2 holds.", "\\frac{a}{b}", "Also x+1."]
+    );
+    assert_eq!(doc.blocks[0].math[0].latex, "E = mc^2");
+    assert!(matches!(doc.blocks[1].kind, BlockKind::Equation { .. }));
+    assert_eq!(
+        doc.to_markdown(),
+        "Energy $E = mc^2$ holds.\n\n$$\n\\frac{a}{b}\n$$\n\nAlso $x+1$.\n"
+    );
+}

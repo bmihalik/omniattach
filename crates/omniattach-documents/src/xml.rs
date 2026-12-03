@@ -6,8 +6,10 @@ use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct XmlTableSpec {
     pub record_path: String,
+    #[serde(default)]
     pub namespaces: BTreeMap<String, String>,
     pub columns: Vec<XmlColumn>,
 }
@@ -25,9 +27,12 @@ impl XmlTableSpec {
     }
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct XmlColumn {
     pub name: String,
     pub selector: String,
+    /// Several matches for one record: rejected unless set.
+    #[serde(default)]
     pub repeated: Repeated,
 }
 impl XmlColumn {
@@ -43,9 +48,10 @@ impl XmlColumn {
         self
     }
 }
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(tag = "mode", content = "separator", rename_all = "snake_case")]
 pub enum Repeated {
+    #[default]
     Reject,
     Join(String),
     Json,

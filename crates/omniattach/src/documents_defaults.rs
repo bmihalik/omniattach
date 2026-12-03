@@ -34,7 +34,8 @@ fn document_format(format: Format) -> Option<DocFormat> {
         Format::Pptx => DocFormat::Pptx,
         Format::Odt => DocFormat::Odt,
         Format::Odp => DocFormat::Odp,
-        Format::Xlsx | Format::Ods => DocFormat::Workbook,
+        Format::Xlsx | Format::Xls | Format::Ods => DocFormat::Workbook,
+        Format::Xml => DocFormat::Xml,
         Format::Epub => DocFormat::Epub,
         Format::Mobi => DocFormat::Mobi,
         Format::Azw3 => DocFormat::Azw3,
@@ -60,6 +61,8 @@ struct DocumentConfig {
     pdf_table_join: PdfTableJoin,
     /// A `pdf_*` option was given (they apply only to PDF documents).
     pdf_set: bool,
+    /// `xml_table`: the record/column mapping XML documents need.
+    xml_table: Option<omniattach_documents::XmlTableSpec>,
 }
 
 /// `limits` request option: any subset of [`Limits`] except `input_bytes`
@@ -94,6 +97,7 @@ fn parse_document_options(options: &serde_json::Value) -> Result<DocumentConfig>
         pdf_image_equations: false,
         pdf_table_join: PdfTableJoin::default(),
         pdf_set: false,
+        xml_table: None,
     };
     let mut language_or_dpi_set = false;
     match options {
@@ -126,7 +130,17 @@ fn parse_document_options(options: &serde_json::Value) -> Result<DocumentConfig>
                         cfg.pdf_table_join = join;
                         cfg.pdf_set = true;
                     }
-                    _ => return Err(Error::Configuration("document routes accept only ocr, ocr_language, ocr_dpi, dehyphenate_max_tokens, limits, pdf_tables, pdf_equations, pdf_inline_math, pdf_image_equations and pdf_table_join; call omniattach-documents directly for mappings".into())),
+                    "xml_table" => {
+                        if !value.is_object() {
+                            return Err(Error::Configuration("xml_table option must be an object".into()));
+                        }
+                        let spec: omniattach_documents::XmlTableSpec = serde_json::from_value(value.clone()).map_err(|e| Error::Configuration(format!("xml_table option: {e}")))?;
+                        if spec.record_path.trim().is_empty() || spec.columns.is_empty() {
+                            return Err(Error::Configuration("xml_table option needs a record_path and at least one column".into()));
+                        }
+                        cfg.xml_table = Some(spec);
+                    }
+                    _ => return Err(Error::Configuration("document routes accept only ocr, ocr_language, ocr_dpi, dehyphenate_max_tokens, limits, pdf_tables, pdf_equations, pdf_inline_math, pdf_image_equations, pdf_table_join and xml_table".into())),
                 }
             }
             if language_or_dpi_set && !cfg.enabled {
@@ -150,8 +164,13 @@ impl Converter for DocumentConverter {
     ) -> Result<ConversionData> {
         context.check()?;
         let ocr = parse_document_options(&request.options)?;
-        if input.format == Format::Xml {
-            return Err(Error::Configuration("XML needs an explicit column mapping; records are not guessed. Use omniattach-documents::extract_xml_table".into()));
+        if input.format == Format::Xml && ocr.xml_table.is_none() {
+            return Err(Error::Configuration("XML needs an explicit column mapping; records are not guessed. Pass the xml_table option (CLI: --xml-mapping FILE)".into()));
+        }
+        if input.format != Format::Xml && ocr.xml_table.is_some() {
+            return Err(Error::Configuration(
+                "xml_table option applies only to XML documents".into(),
+            ));
         }
         let format = document_format(input.format).ok_or_else(|| {
             Error::Configuration(format!("no document adapter for {:?}", input.format))
@@ -253,6 +272,7 @@ impl Converter for DocumentConverter {
             pdf_equations: ocr.pdf_equations,
             pdf_inline_math: ocr.pdf_inline_math,
             pdf_table_join: ocr.pdf_table_join.clone(),
+            xml_table: ocr.xml_table.clone(),
             ..Default::default()
         };
         let bytes = std::fs::read(&input.path)?;
@@ -459,7 +479,7 @@ impl OmniAttachBuilder {
         self.with_document_converter(DocumentConverter::with_runner(runner))
     }
     fn with_document_converter(self, converter: DocumentConverter) -> Result<Self> {
-        self.register(Route::new("documents",vec![Format::Docx,Format::Pptx,Format::Odt,Format::Odp,Format::Xlsx,Format::Ods,Format::Epub,Format::Mobi,Format::Azw3,Format::Pdf,Format::Html,Format::Csv,Format::Tsv,Format::Json,Format::JsonLines,Format::Xml],vec![Goal::Extract,Goal::Markdown,Goal::Tables],ExecutionKind::InProcess).described("omniattach-documents: Office, ODF, EPUB, MOBI, experimental AZW3, PDF, HTML, CSV, JSON; XML needs a mapping"),converter)
+        self.register(Route::new("documents",vec![Format::Docx,Format::Pptx,Format::Odt,Format::Odp,Format::Xlsx,Format::Xls,Format::Ods,Format::Epub,Format::Mobi,Format::Azw3,Format::Pdf,Format::Html,Format::Csv,Format::Tsv,Format::Json,Format::JsonLines,Format::Xml],vec![Goal::Extract,Goal::Markdown,Goal::Tables],ExecutionKind::InProcess).described("omniattach-documents: Office (DOCX, PPTX, XLSX, XLS), ODF, EPUB, MOBI, experimental AZW3, PDF, HTML, CSV, JSON; XML with the xml_table mapping option"),converter)
     }
 }
 #[cfg(test)]

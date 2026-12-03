@@ -134,7 +134,13 @@ pub(crate) fn extract(
     let mut previous = table_end;
     for index in 0..count {
         let offset = u32_at(bytes, 78 + index * 8)?;
-        if offset < previous || offset >= bytes.len() || (index > 0 && offset == previous) {
+        if offset >= bytes.len() {
+            return Err(invalid(&format!(
+                "record {index} starts at byte {offset}, past the end of the {}-byte file (truncated download?)",
+                bytes.len()
+            )));
+        }
+        if offset < previous || (index > 0 && offset == previous) {
             return Err(invalid("invalid record offsets"));
         }
         offsets.push(offset);
@@ -160,11 +166,15 @@ pub(crate) fn extract(
         return Err(invalid("invalid MOBI header length"));
     }
     let version = u32_at(header, 36)?;
-    if format == Format::Mobi && version >= 8 {
-        return Err(invalid(
-            "KF8 content requires explicit Format::Azw3 and the azw3 feature",
-        ));
-    }
+    // A .mobi file holding KF8 (Kindle Format 8) content is read as AZW3.
+    let format = if format == Format::Mobi && version >= 8 {
+        if !cfg!(feature = "azw3") {
+            return Err(invalid("KF8 content requires the azw3 feature"));
+        }
+        Format::Azw3
+    } else {
+        format
+    };
     let flags = if length >= 228 {
         u16_at(header, 242)?
     } else {
@@ -243,9 +253,15 @@ pub(crate) fn extract(
     if html.trim().is_empty() {
         return Err(invalid("no readable text"));
     }
-    crate::html::extract(doc, &html, None, options)?;
+    // MOBI 6 (KindleGen) marks headings with <font size>; KF8 has real <hN>.
+    let flavor = if format == Format::Mobi {
+        crate::html::Flavor::Mobi
+    } else {
+        crate::html::Flavor::Html
+    };
+    crate::html::extract(doc, &html, None, flavor, options)?;
     if ignored_flows > 0 {
-        doc.warn("AZW3_SECONDARY_FLOWS_SKIPPED", format!("Validated FDST table covers {} decoded bytes; only the {expected}-byte primary flow was projected. {ignored_flows} secondary flows ({} bytes) were not rendered or exported.", output.len(), output.len() - primary.len()));
+        doc.warn("AZW3_SECONDARY_FLOWS_SKIPPED", format!("Validated FDST table covers {} decoded bytes; only the {}-byte primary flow was projected. {ignored_flows} secondary flows ({} bytes, usually CSS and SVG) were not rendered or exported.", output.len(), primary.len(), output.len() - primary.len()));
     }
     if length >= 76 {
         let start = u32_at(header, 84)?;

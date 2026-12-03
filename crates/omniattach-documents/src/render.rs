@@ -194,14 +194,23 @@ impl Document {
             .join("\n\n")
     }
     pub fn to_markdown(&self) -> String {
-        let mut out = Vec::new();
+        let index: std::collections::HashMap<&str, &crate::Block> =
+            self.blocks.iter().map(|b| (b.id.as_str(), b)).collect();
+        let text = |b: &crate::Block| {
+            if b.math.is_empty() {
+                escape(&b.text)
+            } else {
+                with_math(&b.text, &b.math)
+            }
+        };
+        let mut out = String::new();
+        let mut previous_list = false;
         for b in &self.blocks {
-            out.push(match &b.kind {
-                BlockKind::Heading { level } => format!(
-                    "{} {}",
-                    "#".repeat((*level).clamp(1, 6) as usize),
-                    escape(&b.text)
-                ),
+            let is_list = matches!(b.kind, BlockKind::ListItem { .. });
+            let part = match &b.kind {
+                BlockKind::Heading { level } => {
+                    format!("{} {}", "#".repeat((*level).clamp(1, 6) as usize), text(b))
+                }
                 BlockKind::Code { language } => {
                     let run = b.text.split(|c| c != '`').map(str::len).max().unwrap_or(0);
                     let fence = "`".repeat(3.max(run + 1));
@@ -214,11 +223,26 @@ impl Document {
                         b.text.trim_end_matches('\n')
                     )
                 }
-                BlockKind::ListItem { ordered } => format!(
-                    "{} {}",
-                    if *ordered { "1." } else { "-" },
-                    escape(&b.text).replace('\n', "\n  ")
-                ),
+                BlockKind::ListItem { ordered } => {
+                    // Nested items are indented under the content of every
+                    // enclosing list item (parent_id chain).
+                    let mut indent = 0;
+                    let mut parent = b.parent_id.as_deref();
+                    for _ in 0..32 {
+                        let Some(p) = parent.and_then(|id| index.get(id)) else {
+                            break;
+                        };
+                        let BlockKind::ListItem { ordered } = p.kind else {
+                            break;
+                        };
+                        indent += if ordered { 3 } else { 2 };
+                        parent = p.parent_id.as_deref();
+                    }
+                    let marker = if *ordered { "1." } else { "-" };
+                    let pad = " ".repeat(indent);
+                    let cont = format!("\n{pad}{}", " ".repeat(marker.len() + 1));
+                    format!("{pad}{marker} {}", text(b).replace('\n', &cont))
+                }
                 BlockKind::Quote => b
                     .text
                     .lines()
@@ -234,14 +258,19 @@ impl Document {
                     .find(|t| t.id == *table_id)
                     .map(Table::to_markdown)
                     .unwrap_or_default(),
-                _ if !b.math.is_empty() => with_math(&b.text, &b.math),
-                _ => escape(&b.text),
-            });
+                _ => text(b),
+            };
+            if !out.is_empty() {
+                // Consecutive list items form one tight list.
+                out.push_str(if is_list && previous_list {
+                    "\n"
+                } else {
+                    "\n\n"
+                });
+            }
+            out.push_str(&part);
+            previous_list = is_list;
         }
-        if out.is_empty() {
-            String::new()
-        } else {
-            out.join("\n\n") + "\n"
-        }
+        if out.is_empty() { out } else { out + "\n" }
     }
 }

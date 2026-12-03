@@ -2,6 +2,33 @@
 
 ## Unreleased
 
+### Office, ODF, ebook and spreadsheet conversion
+
+- Content that was lost or corrupted:
+  - AZW3/KF8: the FDST check compared the declared text length (record 0, offset 4) with the first flow. KindleGen and Calibre write the end of the last flow there, so every real Gutenberg AZW3 was rejected. The primary flow is now read when the flows end at the declared length.
+  - KF8 content in a `.mobi` file is read as AZW3 instead of failing. A record offset past the end of the file reports a truncated download.
+  - PPTX shapes inside `mc:AlternateContent` (PowerPoint wraps text boxes with equations this way) are read from their `mc:Choice`, once. They were dropped before.
+  - DOCX horizontally merged cells (`w:gridSpan`) keep their columns: the spanned columns follow as empty cells instead of shifting the rest of the row left. DOCX text boxes no longer repeat their VML fallback copy.
+- Headers:
+  - DOCX, PPTX, ODT and ODP tables use their first row as the header (`has_header: true`) when a body row follows; the old `column_N` names remain only for one-row tables.
+  - XLSX, XLS and ODS sheets do the same when the first row holds distinct, non-empty text cells; otherwise columns keep their letters.
+- Equations as LaTeX (new `math` module shared with the PDF equation tables):
+  - DOCX and PPTX OMML (`m:oMath`, `m:oMathPara`; fractions, scripts, radicals, n-ary operators, delimiters, functions, accents, matrices, equation arrays).
+  - ODT/ODP formula objects (`Formula-N/content.xml` MathML).
+  - EPUB/HTML MathML, taking the TeX annotation when present, which removes the doubled "E=mc2E = mc^2" text. Pandoc/MathJax `span.math` with `\(…\)`, `\[…\]` or `$$…$$` is read too.
+  - Inline math becomes `Block.math` spans (`$…$` in Markdown). A paragraph that is only a display formula becomes an `Equation` block (`$$…$$`).
+- Structure:
+  - MOBI 6 (KindleGen) paragraphs whose text is all in `<font size>` 4 or larger are headings (7 and 6 → level 1, 5 → 2, 4 → 3). Moby-Dick: 0 → 149 headings.
+  - DOCX list markers leave the item text (they stay in `source.path`), so Markdown no longer prints "1. 1. First". Nested items link to their enclosing item through `parent_id`, and Markdown indents them; consecutive items form one tight list.
+  - ODT lists are numbered or bulleted from their `text:list-style`.
+  - ODT notes are no longer folded into their paragraph ("Footnote here.1The footnote text."). The note body is its own paragraph with `source.path` `footnote:<id>`.
+  - A paragraph's `parent_id` is its heading (or none); it no longer inherits a list item's parent.
+- Routes:
+  - `.xls` converts in process through calamine (`documents` route), with no LibreOffice step.
+  - XML converts with the new `xml_table` route option (an `XmlTableSpec` object; `namespaces` and `repeated` are optional, unknown fields are rejected) or CLI `convert`/`plan --xml-mapping FILE`. Example: `crates/omniattach-documents/tests/data/measurements-mapping.json`.
+  - `capabilities` reports the `documents`, `table_ocr` and `equation_worker` build features next to `facade` and `external_adapter`, and the documents route lists `xls`.
+- Breaking: `Block.text` changes for DOCX list items (no marker) and for documents with equations; Office table `columns` are the header cells. `XmlTableSpec`/`XmlColumn` deserialization rejects unknown fields.
+
 ### PDF conversion: inline math, image equations, OCR tables, form tables
 
 - Inline math: PDF paragraphs carry `Block.math` (`InlineMath { start, end, latex }`, byte ranges of `Block.text`, omitted from JSON when empty). Markdown writes `$latex$` there and escapes the rest of such paragraphs, `$` as `\$`; `to_text` and `Block.text` are unchanged. De-hyphenation keeps the ranges on their text. `Options::pdf_inline_math` (on), route option `pdf_inline_math`, CLI `--no-pdf-inline-math`. DDPM: 206 inline items; the 12 table samples: 8.

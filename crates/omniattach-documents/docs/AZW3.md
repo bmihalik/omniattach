@@ -27,7 +27,7 @@ The example's stderr experimental warning follows successful extraction; it is n
 
 Uncompressed, PalmDOC and HUFF/CDIC text are supported with checked record/dictionary references and bounded output, recursion and work. Supported backwards-length trailers and the overlap suffix are removed before decompression. Encryption is rejected. UTF-8/Windows-1252 decoding does not replace invalid characters.
 
-KF8 multiple-flow headers reference FDST using record-zero offsets 0xC0/0xC4. The reader validates signature, count, table bounds and contiguous ordered ranges. The complete flow range must cover the decoded buffer; flow zero must match the declared primary text length. Only flow zero is projected as HTML. AZW3_SECONDARY_FLOWS_SKIPPED records omitted flow counts and bytes. This is metadata-directed selection, not arbitrary truncation. Without an applicable reference, strict decoded-length equality remains in force.
+KF8 multiple-flow headers reference FDST using record-zero offsets 0xC0/0xC4. The reader validates signature, count, table bounds and contiguous ordered ranges. The complete flow range must cover the decoded buffer and end at the declared text length (record 0, offset 4): KindleGen and Calibre write the total of all flows there, not the length of flow zero (Gutenberg `pg11-images-kf8.azw3`: declared 239,888, flow zero 234,555). Only flow zero is projected as HTML. AZW3_SECONDARY_FLOWS_SKIPPED records omitted flow counts and bytes. This is metadata-directed selection, not arbitrary truncation. Without an applicable reference, strict decoded-length equality remains in force.
 
 ## LLM-oriented scope
 

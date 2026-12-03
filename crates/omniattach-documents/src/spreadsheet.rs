@@ -105,10 +105,36 @@ pub(crate) fn extract(doc: &mut Document, bytes: &[u8], options: &Options) -> Re
                 table.rows.push(cells);
             }
         }
+        promote_header(&mut table);
         doc.add_table(table);
     }
-    doc.warn("WORKBOOK_VALUES", "Values are parser-normalized, not lexical XML or formatted display; formulas use cached results, never recalculated. Styles, merges, visibility, comments and assets are omitted");
+    doc.warn("WORKBOOK_VALUES", "Values are parser-normalized, not lexical XML or formatted display; a first row of distinct text cells becomes the header, otherwise columns are named by letter; formulas use cached results, never recalculated. Styles, merges, visibility, comments and assets are omitted");
     Ok(())
+}
+/// A first row of distinct, non-empty text cells with data under it is the
+/// sheet's header; otherwise the columns keep their letters (A, B, ...).
+fn promote_header(table: &mut Table) {
+    let Some(first) = table.rows.first() else {
+        return;
+    };
+    let names: Vec<String> = first
+        .iter()
+        .map(|c| c.display().trim().to_owned())
+        .collect();
+    let text = first
+        .iter()
+        .all(|c| matches!(&c.value, Some(CellValue::Text(t)) if !t.trim().is_empty()));
+    let distinct = names
+        .iter()
+        .collect::<std::collections::BTreeSet<_>>()
+        .len()
+        == names.len();
+    if table.rows.len() < 2 || !text || !distinct {
+        return;
+    }
+    table.rows.remove(0);
+    table.columns = names;
+    table.has_header = true;
 }
 fn column_name(mut col: u32) -> String {
     let mut chars = Vec::new();
@@ -249,12 +275,13 @@ pub(crate) fn ods(doc: &mut Document, bytes: &[u8], options: &Options) -> Result
         for row in &mut table.rows {
             row.resize(table.columns.len(), Cell::default());
         }
+        promote_header(&mut table);
         doc.add_table(table);
         if doc.blocks.len() > options.limits.blocks {
             return Err(Error::LimitExceeded("ODS sheets".into()));
         }
     }
-    doc.warn("ODS_VALUES", "Lexical typed values and cached formula results retained; no formula evaluation. Styles, currency units, formatted display, merges/visibility and assets omitted. Trailing blank ranges trimmed; repetitions expanded within cell budget");
+    doc.warn("ODS_VALUES", "Lexical typed values and cached formula results retained; a first row of distinct text cells becomes the header, otherwise columns are named by letter; no formula evaluation. Styles, currency units, formatted display, merges/visibility and assets omitted. Trailing blank ranges trimmed; repetitions expanded within cell budget");
     Ok(())
 }
 fn repeat(node: roxmltree::Node<'_, '_>, ns: &str, name: &str) -> Result<usize> {

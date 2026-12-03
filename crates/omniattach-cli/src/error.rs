@@ -46,6 +46,13 @@ impl From<serde_json::Error> for CliError {
 #[derive(Debug, Serialize)]
 pub struct BuildSupport {
     pub facade: bool,
+    /// In-process document routes (Office, ODF, ebooks, PDF, HTML, XML).
+    pub documents: bool,
+    /// `pdf-tables --ocr` (pdftoppm and tesseract from PATH).
+    pub table_ocr: bool,
+    /// `pdf-equations --recognize-images` and `--pdf-image-equations`.
+    pub equation_worker: bool,
+    /// External backend routes (`--external-backends`; PDF `ocr` option).
     pub external_adapter: bool,
     pub version: &'static str,
 }
@@ -53,6 +60,9 @@ impl Default for BuildSupport {
     fn default() -> Self {
         Self {
             facade: cfg!(feature = "facade"),
+            documents: cfg!(feature = "documents"),
+            table_ocr: cfg!(feature = "table-ocr"),
+            equation_worker: cfg!(feature = "equation-worker"),
             external_adapter: cfg!(feature = "backends"),
             version: env!("CARGO_PKG_VERSION"),
         }

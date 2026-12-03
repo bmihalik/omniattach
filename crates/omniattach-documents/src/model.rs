@@ -205,18 +205,18 @@ impl Document {
             self.title = Some(text);
         }
     }
+    /// A body block under the nearest heading (no parent before the first
+    /// heading; list nesting is set by the readers afterwards).
     pub(crate) fn paragraph(&mut self, kind: BlockKind, text: String, span: SourceSpan) {
         self.push(kind, text, span);
-        if let Some(heading) = self
+        let parent = self
             .blocks
             .iter()
             .rev()
             .skip(1)
             .find(|b| matches!(b.kind, BlockKind::Heading { .. }))
-        {
-            let parent = heading.id.clone();
-            self.blocks.last_mut().unwrap().parent_id = Some(parent);
-        }
+            .map(|b| b.id.clone());
+        self.blocks.last_mut().unwrap().parent_id = parent;
     }
     pub(crate) fn add_table(&mut self, mut table: Table) {
         table.id = format!("{}:t{}", self.source.sha256, self.tables.len() + 1);

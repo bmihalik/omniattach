@@ -1,0 +1,11 @@
+{
+  "record_path": "/m:measurements/m:sample",
+  "namespaces": { "m": "urn:measurement" },
+  "columns": [
+    { "name": "id", "selector": "@id" },
+    { "name": "material", "selector": "m:material" },
+    { "name": "value", "selector": "m:value" },
+    { "name": "unit", "selector": "m:value/@unit" },
+    { "name": "tags", "selector": "m:tag", "repeated": { "mode": "json" } }
+  ]
+}

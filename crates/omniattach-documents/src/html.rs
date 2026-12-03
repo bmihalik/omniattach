@@ -1,3 +1,4 @@
+use crate::math::MathNode;
 use crate::{BlockKind, Cell, Document, Error, Options, Result, SourceSpan, Table};
 use scraper::{ElementRef, Html, Node, Selector};
 
@@ -15,23 +16,164 @@ fn hidden(element: ElementRef<'_>) -> bool {
         })
 }
 fn content(element: ElementRef<'_>, pre: bool) -> String {
+    rich(element, pre).text
+}
+/// A MathML `math` element as a math tree.
+fn math_node(node: ego_tree::NodeRef<'_, Node>, depth: usize) -> MathNode {
+    match node.value() {
+        Node::Text(text) => MathNode::Text(text.to_string()),
+        Node::Element(e) => MathNode::Element {
+            name: e.name().to_owned(),
+            attrs: e
+                .attrs()
+                .map(|(k, v)| (k.to_owned(), v.to_owned()))
+                .collect(),
+            children: if depth > crate::math::MAX_DEPTH {
+                Vec::new()
+            } else {
+                node.children()
+                    .filter(|c| matches!(c.value(), Node::Text(_) | Node::Element(_)))
+                    .map(|c| math_node(c, depth + 1))
+                    .collect()
+            },
+        },
+        _ => MathNode::Text(String::new()),
+    }
+}
+/// Text of a block with its MathML formulas as LaTeX spans.
+struct Rich {
+    text: String,
+    math: Vec<crate::InlineMath>,
+    /// The only content is one `display="block"` formula.
+    display: bool,
+}
+/// Stands for one formula while whitespace is normalized.
+const MATH_MARK: char = '\u{E000}';
+fn rich(element: ElementRef<'_>, pre: bool) -> Rich {
     let mut out = String::new();
+    let mut formulas = Vec::new();
+    let in_math = |node: ego_tree::NodeRef<'_, Node>| {
+        node.ancestors()
+            .filter_map(ElementRef::wrap)
+            .take_while(|e| e.id() != element.id())
+            .any(|e| e.value().name() == "math" || tex_span(e).is_some())
+    };
     for node in element.descendants() {
+        if let Some((latex, block)) = ElementRef::wrap(node)
+            .filter(|_| !pre && !in_math(node))
+            .and_then(tex_span)
+        {
+            out.push(MATH_MARK);
+            formulas.push((latex.clone(), latex, block));
+            continue;
+        }
         match node.value() {
+            Node::Element(e) if e.name() == "math" && !in_math(node) && !pre => {
+                if node.ancestors().filter_map(ElementRef::wrap).any(hidden) {
+                    continue;
+                }
+                let tree = math_node(node, 0);
+                let latex = crate::math::mathml_latex(&tree);
+                let text = crate::math::mathml_text(&tree);
+                if latex.is_empty() {
+                    out.push_str(&text);
+                } else {
+                    out.push(MATH_MARK);
+                    formulas.push((
+                        text.split_whitespace().collect::<String>(),
+                        latex,
+                        tree.is_block(),
+                    ));
+                }
+            }
+            _ if in_math(node) => {}
             Node::Text(text) => {
                 if !node.ancestors().filter_map(ElementRef::wrap).any(hidden) {
-                    out.push_str(text);
+                    out.push_str(&text.replace(MATH_MARK, ""));
                 }
             }
             Node::Element(e) if e.name() == "br" => out.push('\n'),
             _ => {}
         }
     }
-    if pre {
-        out
-    } else {
-        out.split_whitespace().collect::<Vec<_>>().join(" ")
+    if !pre {
+        out = out.split_whitespace().collect::<Vec<_>>().join(" ");
     }
+    let display = formulas.len() == 1 && formulas[0].2 && out.trim() == MATH_MARK.to_string();
+    let mut text = String::with_capacity(out.len());
+    let mut math = Vec::new();
+    let mut formulas = formulas.into_iter();
+    for c in out.chars() {
+        if c != MATH_MARK {
+            text.push(c);
+        } else if let Some((plain, latex, _)) = formulas.next() {
+            let start = text.len();
+            text.push_str(&plain);
+            math.push(crate::InlineMath {
+                start,
+                end: text.len(),
+                latex,
+            });
+        }
+    }
+    Rich {
+        text,
+        math,
+        display,
+    }
+}
+/// TeX written by Pandoc and MathJax pages: `<span class="math inline">`
+/// holding `\(...\)` and `<span class="math display">` holding `\[...\]`
+/// or `$$...$$`. Returns the LaTeX and whether it is display math.
+fn tex_span(e: ElementRef<'_>) -> Option<(String, bool)> {
+    if e.value().name() != "span" || !e.value().classes().any(|c| c == "math") {
+        return None;
+    }
+    let text = e.text().collect::<String>();
+    let text = text.trim();
+    let block = e.value().classes().any(|c| c == "display");
+    let inner = text
+        .strip_prefix("\\(")
+        .and_then(|t| t.strip_suffix("\\)"))
+        .or_else(|| text.strip_prefix("\\[").and_then(|t| t.strip_suffix("\\]")))
+        .or_else(|| text.strip_prefix("$$").and_then(|t| t.strip_suffix("$$")))?;
+    let latex = inner.split_whitespace().collect::<Vec<_>>().join(" ");
+    (!latex.is_empty()).then_some((latex, block))
+}
+/// A KindleGen (MOBI 6) heading: a paragraph whose text is all inside
+/// `<font size>` 4 or larger, as KindleGen writes `<hN>` (7 and 6 → 1,
+/// 5 → 2, 4 → 3).
+fn font_heading(element: ElementRef<'_>) -> Option<u8> {
+    let mut level: Option<u8> = None;
+    for node in element.descendants() {
+        let Node::Text(text) = node.value() else {
+            continue;
+        };
+        if text.trim().is_empty() {
+            continue;
+        }
+        let size = node
+            .ancestors()
+            .filter_map(ElementRef::wrap)
+            .take_while(|e| e.id() != element.id())
+            .filter(|e| e.value().name() == "font")
+            .find_map(|e| e.value().attr("size"))
+            .and_then(|v| {
+                let v = v.trim();
+                match v.strip_prefix('+') {
+                    Some(rel) => rel.parse::<u8>().ok().map(|r| r.saturating_add(3)),
+                    None => v.parse::<u8>().ok(),
+                }
+            })?;
+        let this = match size {
+            6.. => 1,
+            5 => 2,
+            4 => 3,
+            _ => return None,
+        };
+        level = Some(level.map_or(this, |l| l.min(this)));
+    }
+    level
 }
 fn selected_ancestor(element: ElementRef<'_>) -> bool {
     element.ancestors().filter_map(ElementRef::wrap).any(|e| {
@@ -49,13 +191,22 @@ fn selected_ancestor(element: ElementRef<'_>) -> bool {
                 | "h4"
                 | "h5"
                 | "h6"
+                | "math"
         )
     })
+}
+/// How the HTML was written.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Flavor {
+    Html,
+    /// KindleGen MOBI 6 markup: headings are `<font size>` paragraphs.
+    Mobi,
 }
 pub(crate) fn extract(
     doc: &mut Document,
     text: &str,
     member: Option<&str>,
+    flavor: Flavor,
     options: &Options,
 ) -> Result<()> {
     let html = Html::parse_document(text);
@@ -66,7 +217,9 @@ pub(crate) fn extract(
             .map(|e| e.text().collect::<String>());
     }
     let start = doc.blocks.len();
-    for element in html.select(&selector("h1,h2,h3,h4,h5,h6,p,pre,li,blockquote,table")) {
+    for element in html.select(&selector(
+        "h1,h2,h3,h4,h5,h6,p,pre,li,blockquote,table,math",
+    )) {
         if hidden(element) || selected_ancestor(element) {
             continue;
         }
@@ -151,11 +304,26 @@ pub(crate) fn extract(
             doc.add_table(table);
             continue;
         }
-        let value = content(element, name == "pre");
+        let Rich {
+            text: value,
+            math,
+            display,
+        } = rich(element, name == "pre");
         if value.trim().is_empty() {
             continue;
         }
-        if let Some(level) = name.strip_prefix('h').and_then(|s| s.parse::<u8>().ok()) {
+        let level = name
+            .strip_prefix('h')
+            .and_then(|s| s.parse::<u8>().ok())
+            .or_else(|| {
+                (flavor == Flavor::Mobi && name == "p")
+                    .then(|| font_heading(element))
+                    .flatten()
+            });
+        if display {
+            let latex = math.into_iter().next().map(|m| m.latex).unwrap_or_default();
+            doc.paragraph(BlockKind::Equation { number: None }, latex, span);
+        } else if let Some(level) = level {
             doc.heading(level, value, span);
         } else {
             let kind = match name {
@@ -170,6 +338,9 @@ pub(crate) fn extract(
                 _ => BlockKind::Paragraph,
             };
             doc.paragraph(kind, value, span);
+            if let Some(block) = doc.blocks.last_mut() {
+                block.math = math;
+            }
         }
     }
     if start == doc.blocks.len()
@@ -187,6 +358,36 @@ pub(crate) fn extract(
             );
         }
     }
-    doc.warn("HTML_TEXT_PROJECTION", "Inline markup/link destinations/images and CSS visibility are not preserved; scripts/styles are omitted, no resources are fetched");
+    doc.warn("HTML_TEXT_PROJECTION", "Inline markup/link destinations/images and CSS visibility are not preserved (MathML formulas are kept as LaTeX, from their TeX annotation when present); scripts/styles are omitted, no resources are fetched");
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn kindlegen_font_paragraphs_are_headings() {
+        let html = r#"<p><font size="7"><b>Moby Dick</b></font></p><p height="1em"><font size="5"><b> CHAPTER 1. Loomings. </b></font></p><p>Call me <font size="5">Ishmael</font>.</p>"#;
+        let empty = || {
+            let mut doc =
+                crate::extract_as("a.html", b"", crate::Format::Html, &Options::default()).unwrap();
+            doc.blocks.clear();
+            doc
+        };
+        let mut doc = empty();
+        extract(&mut doc, html, None, Flavor::Mobi, &Options::default()).unwrap();
+        let kinds: Vec<_> = doc.blocks.iter().map(|b| b.kind.clone()).collect();
+        assert_eq!(
+            kinds,
+            vec![
+                BlockKind::Heading { level: 1 },
+                BlockKind::Heading { level: 2 },
+                BlockKind::Paragraph
+            ]
+        );
+        let mut doc = empty();
+        extract(&mut doc, html, None, Flavor::Html, &Options::default()).unwrap();
+        assert!(doc.blocks.iter().all(|b| b.kind == BlockKind::Paragraph));
+    }
 }

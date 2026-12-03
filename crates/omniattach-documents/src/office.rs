@@ -15,6 +15,7 @@ const TEXT: &str = "urn:oasis:names:tc:opendocument:xmlns:text:1.0";
 const DRAW: &str = "urn:oasis:names:tc:opendocument:xmlns:drawing:1.0";
 const TABLE: &str = "urn:oasis:names:tc:opendocument:xmlns:table:1.0";
 const XLINK: &str = "http://www.w3.org/1999/xlink";
+const STYLE: &str = "urn:oasis:names:tc:opendocument:xmlns:style:1.0";
 /// Upper bound for one <text:s text:c="N"/> run, so a hostile count cannot blow up memory.
 const MAX_SPACE_RUN: usize = 1000;
 /// Maximum basedOn hops when resolving inherited heading styles, so cycles cannot loop forever.
@@ -25,13 +26,70 @@ fn is(node: Node<'_, '_>, uri: &str, name: &str) -> bool {
 fn ancestor(node: Node<'_, '_>, uri: &str, name: &str) -> bool {
     node.ancestors().skip(1).any(|n| is(n, uri, name))
 }
+const MC: &str = "http://schemas.openxmlformats.org/markup-compatibility/2006";
+const MATH: &str = crate::math::OMML;
 fn run_text(node: Node<'_, '_>, uri: &str) -> String {
+    rich_text(node, uri, false).0
+}
+/// True when `n` is inside an `mc:Fallback` below `top` whose
+/// `mc:AlternateContent` also has an `mc:Choice` (the choice is read).
+fn in_fallback(n: Node<'_, '_>, top: Node<'_, '_>) -> bool {
+    n.ancestors().take_while(|a| *a != top).any(|a| {
+        is(a, MC, "Fallback")
+            && a.parent()
+                .is_some_and(|p| p.children().any(|c| is(c, MC, "Choice")))
+    })
+}
+/// The branch of an `mc:AlternateContent` that is read: the first
+/// `mc:Choice`, else the `mc:Fallback`.
+fn alternate<'a, 'input>(node: Node<'a, 'input>) -> Option<Node<'a, 'input>> {
+    node.children()
+        .find(|c| is(*c, MC, "Choice"))
+        .or_else(|| node.children().find(|c| is(*c, MC, "Fallback")))
+}
+/// True when `n` is inside a math zone below `top`.
+fn in_math(n: Node<'_, '_>, top: Node<'_, '_>) -> bool {
+    n.ancestors()
+        .skip(1)
+        .take_while(|a| *a != top)
+        .any(|a| is(a, MATH, "oMath") || is(a, MATH, "oMathPara"))
+}
+/// Text of `top` with its math: OMML zones become their characters in the
+/// text and LaTeX spans (`InlineMath`). With `skip_textboxes`, text of text
+/// boxes inside `top` is left out (they are their own blocks).
+fn rich_text(
+    top: Node<'_, '_>,
+    uri: &str,
+    skip_textboxes: bool,
+) -> (String, Vec<crate::InlineMath>) {
     let mut out = String::new();
-    for n in node
-        .descendants()
-        .filter(|n| n.is_element() && !in_move_from(*n, node))
-    {
-        if is(n, uri, "t") {
+    let mut math = Vec::new();
+    for n in top.descendants().filter(|n| {
+        n.is_element()
+            && !in_move_from(*n, top)
+            && !in_fallback(*n, top)
+            && !(skip_textboxes && in_textbox_below(*n, top))
+    }) {
+        if is(n, MATH, "oMathPara") || (is(n, MATH, "oMath") && !in_math(n, top)) {
+            if in_math(n, top) {
+                continue;
+            }
+            let latex = crate::math::omml_latex(n);
+            let text = crate::math::omml_text(n);
+            if latex.is_empty() || text.trim().is_empty() {
+                out.push_str(&text);
+                continue;
+            }
+            let start = out.len();
+            out.push_str(&text);
+            math.push(crate::InlineMath {
+                start,
+                end: out.len(),
+                latex,
+            });
+        } else if in_math(n, top) {
+            continue;
+        } else if is(n, uri, "t") {
             out.push_str(&xml::text(n));
         } else if is(n, uri, "tab") {
             out.push('\t');
@@ -39,7 +97,25 @@ fn run_text(node: Node<'_, '_>, uri: &str) -> String {
             out.push('\n');
         }
     }
-    out
+    (out, math)
+}
+/// Add a paragraph with its math: a paragraph that is one display math
+/// zone (`m:oMathPara`, or only math) becomes an equation block.
+fn push_rich(
+    doc: &mut Document,
+    kind: BlockKind,
+    (text, math): (String, Vec<crate::InlineMath>),
+    span: SourceSpan,
+) {
+    if math.len() == 1 && text.trim() == text[math[0].start..math[0].end].trim() {
+        let latex = math.into_iter().next().map(|m| m.latex).unwrap_or_default();
+        doc.paragraph(BlockKind::Equation { number: None }, latex, span);
+        return;
+    }
+    doc.paragraph(kind, text, span);
+    if let Some(block) = doc.blocks.last_mut() {
+        block.math = math;
+    }
 }
 /// True when `n` sits inside a text box that is itself inside `top`.
 fn in_textbox_below(n: Node<'_, '_>, top: Node<'_, '_>) -> bool {
@@ -53,34 +129,83 @@ fn in_move_from(n: Node<'_, '_>, top: Node<'_, '_>) -> bool {
         .take_while(|a| *a != top)
         .any(|a| is(a, W, "moveFrom"))
 }
-/// Like run_text, but skips text that belongs to text boxes inside `top`.
-fn run_text_outside_textboxes(top: Node<'_, '_>, uri: &str) -> String {
-    let mut out = String::new();
-    for n in top
-        .descendants()
-        .filter(|n| n.is_element() && !in_textbox_below(*n, top) && !in_move_from(*n, top))
-    {
-        if is(n, uri, "t") {
-            out.push_str(&xml::text(n));
-        } else if is(n, uri, "tab") {
-            out.push('\t');
-        } else if is(n, uri, "br") || is(n, uri, "cr") {
-            out.push('\n');
-        }
-    }
-    out
-}
-/// Paragraphs inside text boxes that belong to `anchor` (nested text boxes included).
+/// Paragraphs inside text boxes that belong to `anchor` (nested text boxes
+/// included; a text box's VML fallback copy is skipped).
 fn textbox_paragraphs<'a, 'input>(anchor: Node<'a, 'input>) -> Vec<Node<'a, 'input>> {
     anchor
         .descendants()
-        .filter(|n| is(*n, W, "p") && in_textbox_below(*n, anchor))
+        .filter(|n| is(*n, W, "p") && in_textbox_below(*n, anchor) && !in_fallback(*n, anchor))
         .collect()
 }
+/// Formula objects of an ODF document, by `draw:object` node: (text, LaTeX).
+type Formulas = std::collections::HashMap<roxmltree::NodeId, (String, String)>;
 fn odf_text(node: Node<'_, '_>) -> String {
+    odf_rich(node, &Formulas::new()).0
+}
+/// Reads the MathML of every formula object (`draw:object` pointing at a
+/// `<dir>/content.xml` member, or holding the `math` element inline).
+fn odf_formulas(
+    pkg: &mut Package<'_>,
+    tree: &roxmltree::Document<'_>,
+    options: &Options,
+) -> Result<Formulas> {
+    let mut out = Formulas::new();
+    for object in tree.descendants().filter(|n| is(*n, DRAW, "object")) {
+        let math = |root: Node<'_, '_>| {
+            root.descendants()
+                .find(|n| n.is_element() && n.tag_name().name() == "math")
+                .map(|m| {
+                    let node = crate::math::MathNode::from_xml(m);
+                    (
+                        crate::math::mathml_text(&node),
+                        crate::math::mathml_latex(&node),
+                    )
+                })
+        };
+        let found = if let Some(found) = math(object) {
+            Some(found)
+        } else if let Some(href) = object.attribute((XLINK, "href")) {
+            let dir = href.trim_start_matches("./").trim_end_matches('/');
+            let member = resolve("content.xml", dir).map(|m| format!("{m}/content.xml"));
+            match member {
+                Ok(member) if !dir.is_empty() && pkg.contains(&member) => {
+                    let input = pkg.text(&member)?;
+                    let formula = xml::parse(&input, options)?;
+                    math(formula.root())
+                }
+                _ => None,
+            }
+        } else {
+            None
+        };
+        if let Some(found) = found.filter(|(_, latex)| !latex.is_empty()) {
+            out.insert(object.id(), found);
+        }
+    }
+    Ok(out)
+}
+/// Text of an ODF paragraph with formula objects as math spans; notes
+/// (citation and body) are left out, their paragraphs are blocks of their own.
+fn odf_rich(node: Node<'_, '_>, formulas: &Formulas) -> (String, Vec<crate::InlineMath>) {
     let mut out = String::new();
-    for n in node.descendants() {
-        if n.is_text() {
+    let mut math = Vec::new();
+    let skipped = |n: Node<'_, '_>| {
+        n.ancestors()
+            .skip(1)
+            .take_while(|a| *a != node)
+            .any(|a| is(a, TEXT, "note") || is(a, DRAW, "object"))
+            || (n != node && is(n, TEXT, "note"))
+    };
+    for n in node.descendants().filter(|n| !skipped(*n)) {
+        if let Some((text, latex)) = formulas.get(&n.id()) {
+            let start = out.len();
+            out.push_str(text);
+            math.push(crate::InlineMath {
+                start,
+                end: out.len(),
+                latex: latex.clone(),
+            });
+        } else if n.is_text() {
             out.push_str(n.text().unwrap_or(""));
         } else if is(n, TEXT, "tab") {
             out.push('\t');
@@ -95,7 +220,51 @@ fn odf_text(node: Node<'_, '_>) -> String {
             out.extend(std::iter::repeat_n(' ', count));
         }
     }
+    (out, math)
+}
+/// Ordered flag per list style and level, from `text:list-style`
+/// definitions in content.xml and styles.xml.
+type ListStyles = BTreeMap<String, BTreeMap<usize, bool>>;
+fn odf_list_styles(trees: &[&roxmltree::Document<'_>]) -> ListStyles {
+    let mut out = ListStyles::new();
+    for tree in trees {
+        for style in tree.descendants().filter(|n| is(*n, TEXT, "list-style")) {
+            let Some(name) = style.attribute((STYLE, "name")) else {
+                continue;
+            };
+            let levels = out.entry(name.to_owned()).or_default();
+            for level in style.children().filter(|n| n.is_element()) {
+                let Some(number) = level
+                    .attribute((TEXT, "level"))
+                    .and_then(|v| v.parse::<usize>().ok())
+                else {
+                    continue;
+                };
+                levels.insert(
+                    number,
+                    is(level, TEXT, "list-level-style-number")
+                        && level.attribute((STYLE, "num-format")) != Some(""),
+                );
+            }
+        }
+    }
     out
+}
+/// Whether the list item paragraph `node` at `depth` is numbered: the
+/// nearest enclosing `text:list` with a style decides.
+fn odf_ordered(node: Node<'_, '_>, depth: usize, styles: &ListStyles) -> bool {
+    node.ancestors()
+        .filter(|n| is(*n, TEXT, "list"))
+        .find_map(|n| n.attribute((TEXT, "style-name")))
+        .and_then(|name| styles.get(name))
+        .and_then(|levels| {
+            levels
+                .range(..=depth)
+                .next_back()
+                .or_else(|| levels.iter().next())
+                .map(|(_, ordered)| *ordered)
+        })
+        .unwrap_or(false)
 }
 fn new_table(
     name: Option<String>,
@@ -117,6 +286,17 @@ fn new_table(
     };
     for row in &mut table.rows {
         row.resize(width, Cell::default());
+    }
+    // Office tables carry no reliable header flag (Word's tblHeader and
+    // PowerPoint's firstRow are optional styling), so the first row is the
+    // header whenever there is a body row under it.
+    if table.rows.len() >= 2 {
+        let header = table.rows.remove(0);
+        table.columns = header
+            .iter()
+            .map(|c| c.display().replace('\n', " ").trim().to_owned())
+            .collect();
+        table.has_header = true;
     }
     Ok(table)
 }
@@ -505,6 +685,8 @@ pub(crate) fn docx(doc: &mut Document, bytes: &[u8], options: &Options) -> Resul
     let mut cells = 0usize;
     // Current counter per (numId, level), advanced in document order.
     let mut counters: BTreeMap<(String, u8), u32> = BTreeMap::new();
+    // Open list items as (level, block id), outermost first.
+    let mut list_stack: Vec<(u8, String)> = Vec::new();
     for node in tree.descendants().filter(|n| n.is_element()) {
         if is(node, W, "tbl") && !ancestor(node, W, "tbl") && !ancestor(node, W, "moveFrom") {
             let mut rows = Vec::new();
@@ -525,10 +707,25 @@ pub(crate) fn docx(doc: &mut Document, bytes: &[u8], options: &Options) -> Resul
                     value.source = xml::span(cell, Some("word/document.xml"));
                     value.source.row = Some(ri as u32 + 1);
                     value.source.column = Some(ci as u32 + 1);
+                    // A horizontally merged cell keeps its columns: the
+                    // spanned columns follow as empty cells.
+                    let span = cell
+                        .children()
+                        .find(|n| is(*n, W, "tcPr"))
+                        .and_then(|p| p.children().find(|n| is(*n, W, "gridSpan")))
+                        .and_then(|n| n.attribute((W, "val")))
+                        .and_then(|v| v.parse::<usize>().ok())
+                        .unwrap_or(1)
+                        .clamp(1, 64);
+                    if values.len().saturating_add(span) > options.limits.cells {
+                        return Err(Error::LimitExceeded("DOCX merged cells".into()));
+                    }
                     values.push(value);
+                    values.extend(std::iter::repeat_n(Cell::default(), span - 1));
                 }
                 rows.push(values);
             }
+            list_stack.clear();
             doc.add_table(new_table(
                 None,
                 xml::span(node, Some("word/document.xml")),
@@ -543,9 +740,9 @@ pub(crate) fn docx(doc: &mut Document, bytes: &[u8], options: &Options) -> Resul
         {
             continue;
         }
-        let value = run_text_outside_textboxes(node, W);
+        let rich = rich_text(node, W, true);
         let textboxes = textbox_paragraphs(node);
-        if !value.trim().is_empty() {
+        if !rich.0.trim().is_empty() {
             let style = node
                 .descendants()
                 .find(|n| is(*n, W, "pStyle"))
@@ -560,7 +757,8 @@ pub(crate) fn docx(doc: &mut Document, bytes: &[u8], options: &Options) -> Resul
             let level = direct_outline.or_else(|| style_heading_level(&styles, style));
             let span = xml::span(node, Some("word/document.xml"));
             if let Some(level) = level {
-                doc.heading(level.clamp(1, 6), value, span);
+                list_stack.clear();
+                doc.heading(level.clamp(1, 6), rich.0, span);
             } else if let Some(num_pr) = node.descendants().find(|n| is(*n, W, "numPr")) {
                 let ilvl_text = num_pr
                     .children()
@@ -595,27 +793,35 @@ pub(crate) fn docx(doc: &mut Document, bytes: &[u8], options: &Options) -> Resul
                 } else {
                     format!("list-level:{ilvl};marker:{marker}")
                 });
-                let text = if marker.is_empty() {
-                    value
-                } else {
-                    format!("{marker} {value}")
-                };
-                doc.paragraph(BlockKind::ListItem { ordered }, text, span);
+                // The marker stays in the source path; renderers number
+                // the items themselves. Nesting goes through parent_id.
+                while list_stack.last().is_some_and(|(l, _)| *l >= ilvl) {
+                    list_stack.pop();
+                }
+                let parent = list_stack.last().map(|(_, id)| id.clone());
+                push_rich(doc, BlockKind::ListItem { ordered }, rich, span);
+                if let Some(block) = doc.blocks.last_mut() {
+                    if parent.is_some() {
+                        block.parent_id = parent;
+                    }
+                    list_stack.push((ilvl, block.id.clone()));
+                }
             } else {
-                doc.paragraph(BlockKind::Paragraph, value, span);
+                list_stack.clear();
+                push_rich(doc, BlockKind::Paragraph, rich, span);
             }
             if doc.blocks.len() > options.limits.blocks {
                 return Err(Error::LimitExceeded("DOCX blocks".into()));
             }
         }
         for tb in textboxes {
-            let text = run_text_outside_textboxes(tb, W);
-            if text.trim().is_empty() {
+            let rich = rich_text(tb, W, true);
+            if rich.0.trim().is_empty() {
                 continue;
             }
             let mut span = xml::span(tb, Some("word/document.xml"));
             span.path = Some("textbox".into());
-            doc.paragraph(BlockKind::Paragraph, text, span);
+            push_rich(doc, BlockKind::Paragraph, rich, span);
             if doc.blocks.len() > options.limits.blocks {
                 return Err(Error::LimitExceeded("DOCX blocks".into()));
             }
@@ -627,7 +833,7 @@ pub(crate) fn docx(doc: &mut Document, bytes: &[u8], options: &Options) -> Resul
     for name in media_members(&pkg, "word/media/") {
         attach(doc, &mut pkg, &name, None, options)?;
     }
-    doc.warn("DOCX_BASIC", "Body text, tables, headings from styles and outline levels, list items (ordered or bullet from numbering.xml; list level in source path), text boxes as separate blocks (source.path textbox), footnotes, headers, footers and embedded raster images only; revisions and page layout are not reconstructed");
+    doc.warn("DOCX_BASIC", "Body text, tables, headings from styles and outline levels, list items (ordered or bullet from numbering.xml; nested items link to their enclosing item through parent_id; level and marker in source path), equations as LaTeX (inline spans, display equations as equation blocks), the first table row as header, text boxes as separate blocks (source.path textbox), footnotes, headers, footers and embedded raster images only; revisions and page layout are not reconstructed");
     Ok(())
 }
 
@@ -664,8 +870,20 @@ pub(crate) fn pptx(doc: &mut Document, bytes: &[u8], options: &Options) -> Resul
         }
         // Document order of spTree children is the slide's reading order (selection pane order).
         let shapes: Vec<Node<'_, '_>> = match xml.descendants().find(|n| is(*n, P, "spTree")) {
+            // Shapes PowerPoint wraps in mc:AlternateContent (for example
+            // text boxes holding equations) are read from their mc:Choice.
             Some(tree) => tree
                 .children()
+                .flat_map(|n| {
+                    if is(n, MC, "AlternateContent") {
+                        alternate(n)
+                            .into_iter()
+                            .flat_map(|b| b.children())
+                            .collect()
+                    } else {
+                        vec![n]
+                    }
+                })
                 .filter(|n| is(*n, P, "sp") || is(*n, P, "graphicFrame") || is(*n, P, "grpSp"))
                 .collect(),
             None => vec![xml.root_element()],
@@ -701,15 +919,15 @@ pub(crate) fn pptx(doc: &mut Document, bytes: &[u8], options: &Options) -> Resul
             }
             for node in shape
                 .descendants()
-                .filter(|n| is(*n, A, "p") && !ancestor(*n, A, "tbl"))
+                .filter(|n| is(*n, A, "p") && !ancestor(*n, A, "tbl") && !in_fallback(*n, shape))
             {
-                let value = run_text(node, A);
-                if value.trim().is_empty() {
+                let rich = rich_text(node, A, false);
+                if rich.0.trim().is_empty() {
                     continue;
                 }
                 let mut span = xml::span(node, Some(&member));
                 span.slide = Some(slide);
-                doc.paragraph(BlockKind::Paragraph, value, span);
+                push_rich(doc, BlockKind::Paragraph, rich, span);
                 if doc.blocks.len() > options.limits.blocks {
                     return Err(Error::LimitExceeded("PPTX blocks".into()));
                 }
@@ -743,13 +961,27 @@ pub(crate) fn pptx(doc: &mut Document, bytes: &[u8], options: &Options) -> Resul
         let owner = owners.get(&name).copied();
         attach(doc, &mut pkg, &name, owner, options)?;
     }
-    doc.warn("PPTX_TEXT_ONLY", "Slides read in p:spTree order, with grouped shapes read in their own XML order (the order PowerPoint uses for its selection pane and accessibility reading order); shape text, tables, speaker notes and embedded raster images only; charts, SmartArt and previews are not extracted");
+    doc.warn("PPTX_TEXT_ONLY", "Slides read in p:spTree order, with grouped shapes read in their own XML order (the order PowerPoint uses for its selection pane and accessibility reading order); shape text (mc:AlternateContent read from its choice), equations as LaTeX, tables with the first row as header, speaker notes and embedded raster images only; charts, SmartArt and previews are not extracted");
     Ok(())
 }
 pub(crate) fn odf(doc: &mut Document, bytes: &[u8], slides: bool, options: &Options) -> Result<()> {
     let mut pkg = Package::open(bytes, options)?;
     let input = pkg.text("content.xml")?;
     let tree = xml::parse(&input, options)?;
+    let formulas = odf_formulas(&mut pkg, &tree, options)?;
+    let styles_input = if pkg.contains("styles.xml") {
+        pkg.text("styles.xml")?
+    } else {
+        String::new()
+    };
+    let styles_tree = if styles_input.is_empty() {
+        None
+    } else {
+        Some(xml::parse(&styles_input, options)?)
+    };
+    let mut trees = vec![&tree];
+    trees.extend(styles_tree.as_ref());
+    let list_styles = odf_list_styles(&trees);
     let pages: Vec<_> = tree
         .descendants()
         .filter(|n| is(*n, DRAW, "page"))
@@ -833,17 +1065,24 @@ pub(crate) fn odf(doc: &mut Document, bytes: &[u8], slides: bool, options: &Opti
                 options,
             )?);
         } else if (is(node, TEXT, "p") || is(node, TEXT, "h")) && !ancestor(node, TABLE, "table") {
-            let value = odf_text(node);
-            if value.trim().is_empty() {
+            let rich = odf_rich(node, &formulas);
+            if rich.0.trim().is_empty() {
                 continue;
             }
-            if is(node, TEXT, "h") {
+            let note = node
+                .ancestors()
+                .find(|n| is(*n, TEXT, "note"))
+                .map(|n| n.attribute((TEXT, "id")).unwrap_or(""));
+            if let Some(id) = note {
+                span.path = Some(format!("footnote:{id}"));
+                push_rich(doc, BlockKind::Paragraph, rich, span);
+            } else if is(node, TEXT, "h") {
                 list_stack.clear();
                 let level = node
                     .attribute((TEXT, "outline-level"))
                     .and_then(|v| v.parse::<u8>().ok())
                     .unwrap_or(1);
-                doc.heading(level.clamp(1, 6), value, span);
+                doc.heading(level.clamp(1, 6), rich.0, span);
             } else if ancestor(node, TEXT, "list-item") {
                 let depth = node.ancestors().filter(|n| is(*n, TEXT, "list")).count();
                 let item = node
@@ -863,7 +1102,8 @@ pub(crate) fn odf(doc: &mut Document, bytes: &[u8], slides: bool, options: &Opti
                     }
                 }
                 let parent: Option<String> = list_stack.last().map(|(_, _, id)| id.clone());
-                doc.paragraph(BlockKind::ListItem { ordered: false }, value, span);
+                let ordered = odf_ordered(node, depth, &list_styles);
+                push_rich(doc, BlockKind::ListItem { ordered }, rich, span);
                 if !continuation {
                     let heading = doc
                         .blocks
@@ -880,7 +1120,7 @@ pub(crate) fn odf(doc: &mut Document, bytes: &[u8], slides: bool, options: &Opti
                 }
             } else {
                 list_stack.clear();
-                doc.paragraph(BlockKind::Paragraph, value, span);
+                push_rich(doc, BlockKind::Paragraph, rich, span);
                 let heading = doc
                     .blocks
                     .iter()
@@ -901,7 +1141,7 @@ pub(crate) fn odf(doc: &mut Document, bytes: &[u8], slides: bool, options: &Opti
         let owner = owners.get(&name).copied().flatten();
         attach(doc, &mut pkg, &name, owner, options)?;
     }
-    doc.warn("ODF_BASIC", "Text/tables and embedded raster images only: nested list items link to their enclosing item through parent_id and carry their list depth in the source path; merges, styles, notes and page layout are not reconstructed");
+    doc.warn("ODF_BASIC", "Text, tables (first row as header) and embedded raster images; formula objects as LaTeX; list items numbered or bulleted from their list style, nested items linked to their enclosing item through parent_id with the depth in the source path; note bodies as their own paragraphs (source.path footnote:<id>); styles and page layout are not reconstructed");
     Ok(())
 }
 pub(crate) fn epub(doc: &mut Document, bytes: &[u8], options: &Options) -> Result<()> {
@@ -938,7 +1178,13 @@ pub(crate) fn epub(doc: &mut Document, bytes: &[u8], options: &Options) -> Resul
                 .ok_or_else(|| Error::Parse("EPUB href missing".into()))?,
         )?;
         let html = pkg.text(&member)?;
-        crate::html::extract(doc, &html, Some(&member), options)?;
+        crate::html::extract(
+            doc,
+            &html,
+            Some(&member),
+            crate::html::Flavor::Html,
+            options,
+        )?;
     }
     for item in tree.descendants().filter(|n| is(*n, OPF, "item")) {
         if !item
