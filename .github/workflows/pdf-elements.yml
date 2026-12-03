@@ -8,9 +8,9 @@ name: PDF elements
 on:
   workflow_dispatch:
   push:
-    paths: ['crates/omniattach/src/documents/**', 'crates/omniattach/tests/**', 'scripts/**', 'tools/**', '.github/workflows/pdf-elements.yml']
+    paths: ['src/documents/**', 'tests/**', 'scripts/**', 'tools/**', '.github/workflows/pdf-elements.yml']
   pull_request:
-    paths: ['crates/omniattach/src/documents/**', 'crates/omniattach/tests/**', 'scripts/**', 'tools/**', '.github/workflows/pdf-elements.yml']
+    paths: ['src/documents/**', 'tests/**', 'scripts/**', 'tools/**', '.github/workflows/pdf-elements.yml']
 
 permissions:
   contents: read

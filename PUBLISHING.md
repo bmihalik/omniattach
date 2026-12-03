@@ -4,7 +4,7 @@ The root is a virtual workspace, not a package. Two packages are published, with
 
 | Package | Path | Version |
 |---|---|---|
-| omniattach | crates/omniattach | 0.5.0 |
+| omniattach | `.` (repository root) | 0.5.0 |
 | omniattach-cli | apps/omniattach-cli | 0.5.0 |
 
 See CHANGELOG.md for breaking changes. Keep the CLI's `omniattach` dependency `version` aligned with the library release. Schema identifiers are versioned separately and are not automatically bumped. The former `omniattach-documents` and `omniattach-backends` packages were never published and are now modules of `omniattach`.

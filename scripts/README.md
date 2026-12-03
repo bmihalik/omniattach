@@ -8,7 +8,7 @@ for d in tables equations images; do python3 -m unittest discover -s scripts/$d 
 ```
 
 Rust behavior is tested with `cargo test`; see
-[PDF-ELEMENTS.md](../crates/omniattach/docs/PDF-ELEMENTS.md).
+[PDF-ELEMENTS.md](../docs/PDF-ELEMENTS.md).
 
 ## tables/
 

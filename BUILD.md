@@ -1,6 +1,6 @@
 # Build and test guide
 
-Run commands from the repository root. Packages: `omniattach` (library, `crates/omniattach`) and `omniattach-cli` (application, `apps/omniattach-cli`), both 0.5.0; see CHANGELOG.md and PUBLISHING.md.
+Run commands from the repository root. Packages: `omniattach` (library, repository root: `src/`, `tests/`, `examples/`, `docs/`) and `omniattach-cli` (application, `apps/omniattach-cli`), both 0.5.0; see CHANGELOG.md and PUBLISHING.md.
 
 ## Toolchain
 

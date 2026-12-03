@@ -1,6 +1,4 @@
 target/
-crates/*/target/
-crates/*/verification/target/
 __pycache__/
 *.pyc
 .results/

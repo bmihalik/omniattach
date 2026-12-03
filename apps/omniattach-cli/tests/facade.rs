@@ -189,10 +189,7 @@ fn external_route_permission_is_distinct_from_registration() {
 #[test]
 fn xml_mapping_file_converts_records_to_a_table() {
     let d = tempfile::tempdir().unwrap();
-    let data = concat!(
-        env!("CARGO_MANIFEST_DIR"),
-        "/../../crates/omniattach/tests/data"
-    );
+    let data = concat!(env!("CARGO_MANIFEST_DIR"), "/../../tests/data");
     let output = d.path().join("out");
     let o = run(&[
         "convert",
@@ -231,10 +228,7 @@ fn xml_mapping_file_converts_records_to_a_table() {
 #[test]
 fn legacy_xls_converts_in_process_with_header_row() {
     let d = tempfile::tempdir().unwrap();
-    let input = concat!(
-        env!("CARGO_MANIFEST_DIR"),
-        "/../../crates/omniattach/tests/data/names.xls"
-    );
+    let input = concat!(env!("CARGO_MANIFEST_DIR"), "/../../tests/data/names.xls");
     let output = d.path().join("out");
     let o = run(&[
         "convert",

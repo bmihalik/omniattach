@@ -138,7 +138,7 @@ omniattach --external-backends convert input.pdf --goal custom:pdf-equations \
 # or pick image blocks yourself: --options-json '{"block_ids":["<doc-hash>:b2"]}'
 ```
 
-Developer examples (`crates/omniattach/examples`):
+Developer examples (`examples`):
 
 ```sh
 cargo run -p omniattach --features documents --example pdf-inspect -- [--names] input.pdf
@@ -434,9 +434,9 @@ The reference worker is `tools/lfe-formula-bobine` (TexTeller 3 ONNX via
 Bobine), built separately with `cargo build --release --manifest-path
 tools/lfe-formula-bobine/Cargo.toml` (about 15 minutes, ~1.4 GB target dir). The
 model files (encoder 343 MB, decoder 909 MB, tokenizer; SHA-256s in
-`crates/omniattach/model-specs/texteller3-onnx.json`) can be fetched with the
+`model-specs/texteller3-onnx.json`) can be fetched with the
 facade's `provision-equation-model` example (see
-`crates/omniattach/MODEL_PROVISIONING.md`). `ORT_DYLIB_PATH` must point at an
+`docs/MODEL_PROVISIONING.md`). `ORT_DYLIB_PATH` must point at an
 ONNX Runtime shared library (for example the one in the `onnxruntime` Python
 wheel). The protocol is `omniattach/formula-worker/0.1`: a JSON request
 `{images:[{id,path}]}` in, one `{id,status,latex}` result per image out.
