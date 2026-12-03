@@ -23,12 +23,10 @@ description = "Local document and media conversion with structured tables, equat
 license = "Apache-2.0"
 readme = "README.md"
 repository.workspace = true
-# The repository root is this package; the CLI application and tooling are separate.
+# The repository root is this package; the CLI application and tooling are not published with it.
 exclude = ["apps/", "tools/", ".github/", "target/"]
 keywords = ["document", "markdown", "conversion", "rag", "pdf"]
 categories = ["text-processing", "parser-implementations"]
-# Examples live in apps/examples (outside the published package).
-autoexamples = false
 
 [features]
 default = []
@@ -68,77 +66,57 @@ tokio = { version = "1", optional = true, features = ["rt", "time", "macros"] }
 [target.'cfg(unix)'.dependencies]
 libc = { version = "0.2", optional = true }
 
-[[example]]
-name = "convert"
-path = "apps/examples/convert.rs"
-
-[[example]]
-name = "custom"
-path = "apps/examples/custom.rs"
-
+# Examples in examples/ are discovered automatically; these need features.
 [[example]]
 name = "documents-convert"
-path = "apps/examples/documents-convert.rs"
 required-features = ["documents"]
 
 [[example]]
 name = "azw3-extract"
-path = "apps/examples/azw3-extract.rs"
 required-features = ["documents"]
 
 [[example]]
 name = "pdf-equations"
-path = "apps/examples/pdf-equations.rs"
 required-features = ["documents"]
 
 [[example]]
 name = "pdf-images"
-path = "apps/examples/pdf-images.rs"
 required-features = ["documents"]
 
 [[example]]
 name = "pdf-inspect"
-path = "apps/examples/pdf-inspect.rs"
 required-features = ["documents"]
 
 [[example]]
 name = "pdf-table"
-path = "apps/examples/pdf-table.rs"
 required-features = ["documents"]
 
 [[example]]
 name = "xml_table"
-path = "apps/examples/xml_table.rs"
 required-features = ["documents"]
 
 [[example]]
 name = "backends-convert"
-path = "apps/examples/backends-convert.rs"
 required-features = ["backends"]
 
 [[example]]
 name = "transcribe"
-path = "apps/examples/transcribe.rs"
 required-features = ["backends"]
 
 [[example]]
 name = "custom_markdown"
-path = "apps/examples/custom_markdown.rs"
 required-features = ["backends"]
 
 [[example]]
 name = "external"
-path = "apps/examples/external.rs"
 required-features = ["backends"]
 
 [[example]]
 name = "layout_pdf"
-path = "apps/examples/layout_pdf.rs"
 required-features = ["backends"]
 
 [[example]]
 name = "provision-equation-model"
-path = "apps/examples/provision-equation-model.rs"
 required-features = ["models"]
 
 [lints]

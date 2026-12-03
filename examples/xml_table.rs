@@ -26,7 +26,7 @@ fn main() -> omniattach::documents::Result<()> {
     };
     let document = extract_bytes(
         "measurements.xml",
-        include_bytes!("../../tests/data/measurements.xml"),
+        include_bytes!("../tests/data/measurements.xml"),
         &options,
     )?;
     print!(

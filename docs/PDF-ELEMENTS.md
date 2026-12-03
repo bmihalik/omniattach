@@ -138,7 +138,7 @@ omniattach --external-backends convert input.pdf --goal custom:pdf-equations \
 # or pick image blocks yourself: --options-json '{"block_ids":["<doc-hash>:b2"]}'
 ```
 
-Developer examples (`apps/examples`):
+Developer examples (`examples`):
 
 ```sh
 cargo run -p omniattach --features documents --example pdf-inspect -- [--names] input.pdf

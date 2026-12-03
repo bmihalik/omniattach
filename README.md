@@ -9,7 +9,7 @@ The repository holds one library crate and one application that uses it:
 | `omniattach` | `/` (`src/`, `tests/`, `docs/`, `model-specs/`) | The library: parsers (`documents`), tool adapters (`backends`), model store (`models`), routes and export |
 | `omniattach-cli` | `apps/omniattach-cli` | Machine-friendly command line; the executable is `omniattach` |
 
-Both are at version 0.5.0. `apps/examples` holds the library's Cargo examples (`cargo run -p omniattach --example NAME`). `tools/` holds development tools: Python corpus and evaluation scripts (`tables/`, `equations/`, `images/`), smoke tests (`smoke/`) and the standalone formula worker `lfe-formula-bobine/`; see [tools/README.md](tools/README.md).
+Both are at version 0.5.0. `examples/` holds the library's Cargo examples, published with the crate (`cargo run -p omniattach --example NAME`). `tools/` holds development tools: Python corpus and evaluation scripts (`tables/`, `equations/`, `images/`), smoke tests (`smoke/`) and the standalone formula worker `lfe-formula-bobine/`; see [tools/README.md](tools/README.md).
 
 ## Quick start (CLI)
 

@@ -7,7 +7,7 @@
 | `Cargo.toml` | Workspace and the `omniattach` package |
 | `src/`, `tests/`, `model-specs/` | The library, its integration tests and model specs |
 | `apps/omniattach-cli/` | The CLI application (`omniattach-cli`, binary `omniattach`) |
-| `apps/examples/` | Library examples (`cargo run -p omniattach --example NAME`) |
+| `examples/` | Library examples, published with the crate (`cargo run -p omniattach --example NAME`) |
 | `docs/` | This documentation and the [changelog](CHANGELOG.md) |
 | `tools/` | Python corpus/evaluation tools, smoke tests and the formula worker ([tools/README.md](../tools/README.md)) |
 
