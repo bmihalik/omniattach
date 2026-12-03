@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Bela Istvan MIHALIK
+// SPDX-License-Identifier: Apache-2.0
+
 //! Strict, internal Predictor-15 eligibility and PNG row reconstruction.
 use lopdf::{Object, Stream};
 

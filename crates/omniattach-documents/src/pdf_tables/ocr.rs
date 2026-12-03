@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Bela Istvan MIHALIK
+// SPDX-License-Identifier: Apache-2.0
+
 //! Tables on scanned pages: OCR words plus rulings found in the page raster,
 //! run through the same layout detector as native pages.
 //!
@@ -19,18 +22,26 @@ use sha2::{Digest, Sha256};
 /// 8-bit grayscale page image, row-major, 0 = black.
 #[derive(Clone, Debug, PartialEq)]
 pub struct GrayRaster {
+    /// Width in pixels.
     pub width: usize,
+    /// Height in pixels.
     pub height: usize,
+    /// Gray values, row by row, one byte per pixel.
     pub pixels: Vec<u8>,
 }
 
 /// One recognized word; box in raster pixels from the top-left corner.
 #[derive(Clone, Debug, PartialEq)]
 pub struct OcrWord {
+    /// The word.
     pub text: String,
+    /// Left edge in pixels.
     pub left: u32,
+    /// Top edge in pixels.
     pub top: u32,
+    /// Width in pixels.
     pub width: u32,
+    /// Height in pixels.
     pub height: u32,
     /// Native OCR score (Tesseract: 0..100), if known.
     pub confidence: Option<f64>,
@@ -43,7 +54,9 @@ pub struct PdfTableOcrPage {
     pub page: u32,
     /// Raster resolution in pixels per inch.
     pub dpi: f64,
+    /// The rendered page.
     pub raster: GrayRaster,
+    /// The words OCR found.
     pub words: Vec<OcrWord>,
 }
 
@@ -433,7 +446,9 @@ pub fn convert_ocr_table(
 /// A scanned page laid out for PDF conversion: text lines without the
 /// words of its tables, and each table with the line it comes before.
 pub(crate) struct OcrPageLayout {
+    /// Text lines that are not part of a table.
     pub lines: Vec<String>,
+    /// Each table, with the index of the line it comes before.
     pub tables: Vec<(usize, PdfTableConversion)>,
 }
 

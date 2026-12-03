@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Bela Istvan MIHALIK
+// SPDX-License-Identifier: Apache-2.0
+
 //! Rebuild a math layout tree from positioned glyphs and horizontal rules.
 //!
 //! Order of work: upright letters become words; rules become roots
@@ -9,11 +12,15 @@ use super::latex::{self, Style};
 /// One positioned character.
 #[derive(Clone, Debug)]
 pub(super) struct Glyph {
+    /// The character.
     pub text: String,
+    /// Its font style.
     pub style: Style,
     /// `[left, bottom, right, top]`.
     pub bounds: [f64; 4],
+    /// Baseline position.
     pub base: f64,
+    /// Font size.
     pub size: f64,
     /// The box is a guess (TeX extension glyphs hang from their origin), so
     /// it does not vote on the row baseline.
@@ -23,49 +30,79 @@ pub(super) struct Glyph {
 /// Horizontal rule at `y` from `from` to `to`.
 #[derive(Clone, Copy, Debug)]
 pub(super) struct Bar {
+    /// Vertical position.
     pub y: f64,
+    /// Left end.
     pub from: f64,
+    /// Right end.
     pub to: f64,
 }
 
+/// One piece of a rebuilt formula.
 #[derive(Clone, Debug, PartialEq)]
 pub(super) enum Node {
+    /// One symbol in a style.
     Sym(String, Style),
     /// Several upright letters: a function name or `\mathrm` text.
     Word(String, Style),
+    /// A fraction: numerator and denominator.
     Frac(Vec<Node>, Vec<Node>),
+    /// A square root.
     Sqrt(Vec<Node>),
+    /// A bar over the content.
     Over(Vec<Node>),
+    /// An accent command and the content it is on.
     Accent(&'static str, Vec<Node>),
+    /// A base with subscript and superscript.
     Scripts {
+        /// The base.
         base: Box<Node>,
+        /// The subscript, empty if none.
         sub: Vec<Node>,
+        /// The superscript, empty if none.
         sup: Vec<Node>,
     },
+    /// A large operator with limits below and above, as in a sum.
     Limits {
+        /// The operator.
         op: Box<Node>,
+        /// The lower limit, empty if none.
         lower: Vec<Node>,
+        /// The upper limit, empty if none.
         upper: Vec<Node>,
     },
+    /// Several rows, as in an aligned display.
     Rows(Vec<Vec<Node>>),
     /// `cases` rows: value and condition.
     Cases(Vec<(Vec<Node>, Vec<Node>)>),
+    /// Content with a brace and a label below.
     Underbrace(Vec<Node>, Vec<Node>),
+    /// Content with a brace and a label above.
     Overbrace(Vec<Node>, Vec<Node>),
     /// Wide horizontal gap.
     Space,
+    /// Nothing.
     Empty,
 }
 
+/// A node with its box, while a formula is rebuilt.
 #[derive(Clone, Debug)]
 struct Item {
+    /// The node.
     node: Node,
+    /// Left edge.
     l: f64,
+    /// Bottom edge.
     b: f64,
+    /// Right edge.
     r: f64,
+    /// Top edge.
     t: f64,
+    /// Baseline position.
     base: f64,
+    /// Font size.
     size: f64,
+    /// The box is a guess and does not vote on the baseline.
     neutral: bool,
 }
 
@@ -111,7 +148,9 @@ pub(super) fn build(glyphs: Vec<Glyph>, bars: &[Bar]) -> Vec<Node> {
     row(items)
 }
 
+/// A drawn rule that belongs to a formula.
 enum Shape {
+    /// A single rule, such as a fraction bar.
     Bar(Bar),
     /// Collinear rules with small gaps: TeX's brace fill (the brace tips
     /// are glyph pieces without text).

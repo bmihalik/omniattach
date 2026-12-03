@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Bela Istvan MIHALIK
+// SPDX-License-Identifier: Apache-2.0
+
 //! Minimal page-content path interpreter shared by the table detectors.
 //!
 //! Tracks `q`/`Q`/`cm`, builds transformed path segments from `m`/`l`/`h`/`re`,
@@ -8,12 +11,15 @@ use super::{invalid, limit};
 use crate::{Options, Result};
 use lopdf::{Object, content::Content};
 
+/// A point in PDF user space.
 pub(super) type Point = [f64; 2];
+/// A straight line from one point to another.
 pub(super) type Segment = (Point, Point);
 
 /// Axis-aligned rectangle `[x0, y0, x1, y1]`.
 pub(super) type Rect = [f64; 4];
 
+/// A PDF transformation matrix `[a b c d e f]`.
 type Matrix = [f64; 6];
 
 const IDENTITY: Matrix = [1., 0., 0., 1., 0., 0.];
@@ -23,6 +29,7 @@ const MAX_STACK: usize = 128;
 pub(super) struct Paint<'a> {
     /// Painting operator (`S`, `s`, `f`, `F`, `f*`, `B`, `b`, `n`, ...).
     pub operator: &'a str,
+    /// Straight segments of the path.
     pub segments: &'a [Segment],
     /// Rectangles from `re`, when each one is axis-aligned and non-degenerate.
     pub rects: &'a [Rect],
@@ -33,6 +40,7 @@ pub(super) struct Paint<'a> {
     pub clip: Option<Rect>,
     /// Current stroke / fill colour is white (invisible on paper).
     pub white_stroke: bool,
+    /// The fill color is white.
     pub white_fill: bool,
 }
 

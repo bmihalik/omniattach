@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Bela Istvan MIHALIK
+// SPDX-License-Identifier: Apache-2.0
+
 //! Tests for the DOCX reader: headings from styles, lists, notes, text boxes, equations and
 //! tables.
 #![cfg(feature = "office")]

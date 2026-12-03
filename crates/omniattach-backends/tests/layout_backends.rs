@@ -1,12 +1,19 @@
+// SPDX-FileCopyrightText: 2026 Bela Istvan MIHALIK
+// SPDX-License-Identifier: Apache-2.0
+
 //! Tests for the MinerU and Marker layout backends with a fake runner: command contracts,
 //! output validation, budgets and cancellation.
 
 use omniattach_backends::*;
 use std::{fs, sync::Mutex, time::Duration};
 
+/// A runner that writes the given files instead of running a layout tool.
 struct Fake<'a> {
+    /// Files to write, as relative path and content.
     files: &'a [(&'a str, &'a [u8])],
+    /// The commands it was asked to run.
     commands: Mutex<Vec<CommandSpec>>,
+    /// Also create a symbolic link in the output, to test that links are rejected.
     #[cfg(unix)]
     link: bool,
 }
@@ -249,6 +256,7 @@ fn rejects_symlinked_output_directories() {
     );
 }
 
+/// A runner whose processes always fail.
 struct Failed;
 
 impl Runner for Failed {

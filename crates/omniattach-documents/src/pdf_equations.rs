@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Bela Istvan MIHALIK
+// SPDX-License-Identifier: Apache-2.0
+
 //! PDF equations: native-text display equations rebuilt as LaTeX
 //! ([`find_pdf_equations`]) and opt-in recognition of selected image
 //! occurrences through an [`EquationRecognizer`].
@@ -35,10 +38,14 @@ where
     }
 }
 
+/// Size limits for recognizing equation images.
 #[derive(Debug, Clone)]
 pub struct EquationLimits {
+    /// Most images sent for recognition.
     pub max_equations: usize,
+    /// Largest image sent.
     pub max_image_bytes: usize,
+    /// Longest LaTeX answer accepted.
     pub max_latex_bytes: usize,
 }
 
@@ -53,18 +60,26 @@ impl Default for EquationLimits {
     }
 }
 
+/// What happened to one equation image.
 #[derive(Debug, Clone, Serialize)]
 #[serde(tag = "status", rename_all = "snake_case")]
 pub enum EquationOutcome {
+    /// It was recognized as this LaTeX.
     Recognized { latex: String },
+    /// It stays an image, for this reason.
     Fallback { reason: String },
 }
 
+/// The result for one equation image.
 #[derive(Debug, Clone, Serialize)]
 pub struct EquationResult {
+    /// The image block in the document.
     pub block_id: String,
+    /// The image file.
     pub asset_id: String,
+    /// Where the image is in the PDF.
     pub source: SourceSpan,
+    /// What happened to it.
     #[serde(flatten)]
     pub outcome: EquationOutcome,
 }
@@ -72,8 +87,11 @@ pub struct EquationResult {
 /// The canonical document is preserved; only this wrapper's Markdown substitutes math.
 #[derive(Debug, Clone, Serialize)]
 pub struct EquationDocument {
+    /// Version of the result format.
     schema_version: String,
+    /// The document, with recognized images replaced by LaTeX.
     document: Document,
+    /// The result for each selected image.
     equations: Vec<EquationResult>,
 }
 

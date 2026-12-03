@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Bela Istvan MIHALIK
+// SPDX-License-Identifier: Apache-2.0
+
 //! Unicode math characters to LaTeX (shared by PDF and Office math).
 
 /// Font-level style of a glyph.
@@ -7,24 +10,36 @@ pub(crate) enum Style {
     Italic,
     /// Upright roman (function names, digits, text inside math).
     Upright,
+    /// Bold.
     Bold,
+    /// Bold italic.
     BoldItalic,
     /// Font-level alphabets (msbm, eufm, rsfs).
     DoubleStruck,
+    /// Fraktur alphabet.
     Fraktur,
+    /// Script alphabet.
     Script,
 }
 
 /// Mathematical alphanumeric variant of a character.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Variant {
+    /// No variant.
     Plain,
+    /// Bold.
     Bold,
+    /// Bold italic.
     BoldItalic,
+    /// Script.
     Script,
+    /// Fraktur.
     Fraktur,
+    /// Double-struck, as in ℝ.
     DoubleStruck,
+    /// Sans-serif.
     Sans,
+    /// Monospace.
     Mono,
 }
 

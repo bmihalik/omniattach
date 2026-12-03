@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Bela Istvan MIHALIK
+// SPDX-License-Identifier: Apache-2.0
+
 //! Explicit image-bearing projection; independent of canonical PDF extraction.
 use crate::{
     BlockKind, Diagnostic, Document, Error, ExtractedAsset, Options, PdfElementKind, Result,

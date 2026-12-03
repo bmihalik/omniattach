@@ -1,14 +1,22 @@
+// SPDX-FileCopyrightText: 2026 Bela Istvan MIHALIK
+// SPDX-License-Identifier: Apache-2.0
+
 //! CLI errors with stable codes and exit codes, printed as JSON, and the build facts reported
 //! by `capabilities`.
 
 use serde::Serialize;
+/// Result type of the CLI.
 pub type Result<T> = std::result::Result<T, CliError>;
 
+/// A CLI error with a code and an exit status.
 #[derive(Debug, thiserror::Error)]
 #[error("{message}")]
 pub struct CliError {
+    /// Short machine-readable code.
     pub code: &'static str,
+    /// Human-readable description.
     pub message: String,
+    /// Process exit status.
     pub exit: u8,
 }
 
@@ -63,8 +71,10 @@ impl From<serde_json::Error> for CliError {
     }
 }
 
+/// Which optional features this binary was built with.
 #[derive(Debug, Serialize)]
 pub struct BuildSupport {
+    /// The conversion facade.
     pub facade: bool,
     /// In-process document routes (Office, ODF, ebooks, PDF, HTML, XML).
     pub documents: bool,
@@ -74,6 +84,7 @@ pub struct BuildSupport {
     pub equation_worker: bool,
     /// External backend routes (`--external-backends`; PDF `ocr` option).
     pub external_adapter: bool,
+    /// Program version.
     pub version: &'static str,
 }
 

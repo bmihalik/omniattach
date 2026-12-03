@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Bela Istvan MIHALIK
+// SPDX-License-Identifier: Apache-2.0
+
 //! Cancellation state of a CLI run, set by Ctrl-C and checked by long operations.
 
 use crate::{CliError, Result};
@@ -6,9 +9,12 @@ use std::sync::{
     atomic::{AtomicBool, Ordering},
 };
 
+/// Cancellation state of the CLI, set when the user presses Ctrl-C.
 #[derive(Clone, Default)]
 pub struct Runtime {
+    /// True once cancellation was requested.
     cancelled: Arc<AtomicBool>,
+    /// Called on cancellation, to stop the engine.
     callback: Option<Arc<dyn Fn() + Send + Sync>>,
 }
 

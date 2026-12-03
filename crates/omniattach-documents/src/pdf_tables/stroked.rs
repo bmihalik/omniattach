@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Bela Istvan MIHALIK
+// SPDX-License-Identifier: Apache-2.0
+
 //! Closed grids drawn as one stroked path (`S`/`s`) of full-span rulings.
 use super::paths::{self, Segment};
 use super::{MAX_BOUNDARIES, MAX_CANDIDATES, MIN_BOUNDARY_GAP, PdfTableGrid, limit};

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Bela Istvan MIHALIK
+// SPDX-License-Identifier: Apache-2.0
+
 //! Private scratch workspaces for backend runs: a temporary directory holding a copy of the
 //! input, size limits, and checks that tool output stays inside it.
 
@@ -10,11 +13,14 @@ use std::{
 };
 use tempfile::TempDir;
 
+/// Size limits for input and output files.
 #[derive(Debug, Clone)]
 pub struct Limits {
+    /// Largest accepted input file.
     pub input_bytes: u64,
     /// Post-process accepted output total, NOT a live disk quota.
     pub artifact_bytes: u64,
+    /// Most output files accepted.
     pub artifact_count: usize,
 }
 
@@ -29,9 +35,13 @@ impl Default for Limits {
     }
 }
 
+/// A temporary directory holding a copy of the input for one backend run.
 pub struct Workspace {
+    /// The temporary directory, deleted when the workspace is dropped.
     directory: TempDir,
+    /// Path of the input copy.
     pub input: PathBuf,
+    /// Facts about the input file.
     pub source: Source,
 }
 
@@ -203,7 +213,9 @@ pub(crate) fn checked_file(root: &Path, relative: &str) -> Result<PathBuf> {
 /// Owns scratch files. Asset paths stay valid until this bundle is dropped.
 #[derive(Debug)]
 pub struct ArtifactBundle {
+    /// Description of the output.
     pub manifest: Manifest,
+    /// The temporary directory holding the output files.
     directory: TempDir,
 }
 

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Bela Istvan MIHALIK
+// SPDX-License-Identifier: Apache-2.0
+
 //! Formula worker for omniattach built on Bobine (TexTeller ONNX): reads a batch request of
 //! equation image crops and prints their LaTeX. Model files are given as paths; nothing is
 //! downloaded.

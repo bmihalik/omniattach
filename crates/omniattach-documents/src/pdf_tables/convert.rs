@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Bela Istvan MIHALIK
+// SPDX-License-Identifier: Apache-2.0
+
 //! Assign inspected text runs to grid cells and render Markdown.
 //!
 //! One algorithm serves plain grids and grids with merged cells: a plain grid
@@ -12,17 +15,25 @@ use std::collections::BTreeSet;
 /// Positioned text inside one cell (assignment bounds, not original bounds).
 #[derive(Clone, Debug)]
 pub(super) struct Run {
+    /// Area of the run: left, bottom, right, top.
     pub bounds: [f64; 4],
+    /// The run text.
     pub text: String,
+    /// A word gap comes before the run.
     pub gap: bool,
+    /// The inspection element the run comes from.
     pub sequence: usize,
 }
 
 /// Merged-cell layout: `owner[row * columns + column]` is the span index.
 struct Partition {
+    /// The cells, merged ones as one span.
     spans: Vec<PdfTableSpan>,
+    /// For each grid slot, the index of the span that covers it.
     owner: Vec<usize>,
+    /// Number of grid columns.
     columns: usize,
+    /// Number of grid rows.
     rows: usize,
 }
 
@@ -87,9 +98,13 @@ impl Partition {
 
 /// Where a text run goes.
 enum Placement {
+    /// Inside a cell.
     Cell {
+        /// Index of the cell span.
         index: usize,
+        /// Bottom edge of the run.
         bottom: f64,
+        /// Top edge of the run.
         top: f64,
     },
     /// Small vertical incursion from outside the table; ignored.
@@ -239,9 +254,13 @@ pub fn convert_inspection(
 
 /// One positioned text run (page coordinates) for [`convert_runs`].
 pub(super) struct TextRun {
+    /// Area of the run.
     pub bounds: PdfBounds,
+    /// The run text, if it could be decoded.
     pub text: Option<String>,
+    /// A word gap comes before the run.
     pub gap: bool,
+    /// The inspection element the run comes from.
     pub sequence: usize,
 }
 

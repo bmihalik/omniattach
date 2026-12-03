@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Bela Istvan MIHALIK
+// SPDX-License-Identifier: Apache-2.0
+
 //! Actual sibling facade tests. NOT compiled or run by the isolated inspection harness.
 #![cfg(feature = "facade")]
 use serde_json::Value;

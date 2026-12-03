@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Bela Istvan MIHALIK
+// SPDX-License-Identifier: Apache-2.0
+
 //! Explicit MinerU/Marker command contracts and relocatable output packages.
 use crate::{
     ArtifactBundle, AssetKind, Backend, BackendContext, Capability, Error, Location, Manifest,
@@ -16,9 +19,11 @@ use std::{
 /// Paths are relative to the converter's out/ directory. None requires exactly one Markdown file.
 #[derive(Debug, Clone, Default)]
 pub struct LayoutOutputConfig {
+    /// Path of the Markdown file inside the tool's output, when it is not the usual one.
     pub markdown_path: Option<String>,
 }
 
+/// How MinerU is invoked.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum MinerUProfile {
     /// Python with the documented mineru.parser parse/save API installed.
@@ -27,10 +32,14 @@ pub enum MinerUProfile {
     LegacyPipeline,
 }
 
+/// The MinerU layout converter for PDF files.
 #[derive(Debug, Clone)]
 pub struct MinerU {
+    /// The MinerU program and its environment.
     pub tool: Tool,
+    /// How MinerU is invoked.
     pub profile: MinerUProfile,
+    /// Where to find the Markdown in its output.
     pub output: LayoutOutputConfig,
 }
 
@@ -100,17 +109,25 @@ impl Backend for MinerU {
     }
 }
 
+/// Speed and quality setting for Marker.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum MarkerMode {
+    /// Faster, less exact conversion.
     Fast,
+    /// Slower, more exact conversion.
     Balanced,
 }
 
+/// The Marker layout converter for PDF files.
 #[derive(Debug, Clone)]
 pub struct Marker {
+    /// The Marker program and its environment.
     pub tool: Tool,
+    /// Speed and quality setting, if any.
     pub mode: Option<MarkerMode>,
+    /// Run OCR on every page, even pages with text.
     pub force_ocr: bool,
+    /// Where to find the Markdown in its output.
     pub output: LayoutOutputConfig,
 }
 
@@ -224,11 +241,16 @@ fn media_type(path: &str) -> Option<&'static str> {
     }
 }
 
+/// What was found while scanning a layout tool's output directory.
 #[derive(Default)]
 struct Scan {
+    /// Accepted output files and their sizes, by relative path.
     files: BTreeMap<String, u64>,
+    /// Directory entries seen, checked against a limit.
     entries: usize,
+    /// Total size of the accepted files.
     bytes: u64,
+    /// Entries skipped because they are not wanted output files.
     ignored: usize,
 }
 

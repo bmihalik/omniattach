@@ -1,12 +1,20 @@
+// SPDX-FileCopyrightText: 2026 Bela Istvan MIHALIK
+// SPDX-License-Identifier: Apache-2.0
+
 //! Rendering the document model as Markdown, plain text, JSON and CSV.
 
 use crate::{BlockKind, Document, Result, Table};
 
+/// Settings for writing tables as CSV.
 #[derive(Debug, Clone)]
 pub struct CsvOptions {
+    /// Field separator.
     pub delimiter: u8,
+    /// Write the column names as the first row.
     pub include_headers: bool,
+    /// Text written for an empty cell.
     pub null: String,
+    /// Prefix cells that a spreadsheet would read as a formula, for safety.
     pub escape_formulas: bool,
 }
 

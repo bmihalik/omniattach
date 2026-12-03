@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Bela Istvan MIHALIK
+// SPDX-License-Identifier: Apache-2.0
+
 //! Tests for the process runner: argument passing, exit codes, timeouts, cancellation, output
 //! limits and environment handling.
 #![cfg(unix)]

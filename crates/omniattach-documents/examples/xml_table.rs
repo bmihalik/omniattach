@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Bela Istvan MIHALIK
+// SPDX-License-Identifier: Apache-2.0
+
 //! Example: reads the bundled measurements XML with a column mapping and prints it as CSV.
 
 use omniattach_documents::{

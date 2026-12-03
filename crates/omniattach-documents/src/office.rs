@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Bela Istvan MIHALIK
+// SPDX-License-Identifier: Apache-2.0
+
 //! Office and ODF readers: DOCX (styles, numbering, notes, text boxes), PPTX (slides in reading
 //! order, tables, notes), ODT/ODP (lists, notes, formula objects) and EPUB packages, plus their
 //! embedded images.
@@ -420,8 +423,11 @@ fn rel_targets(
 
 /// Paragraph style facts needed to resolve inherited headings.
 struct StyleInfo {
+    /// Style name.
     name: String,
+    /// Id of the parent style.
     based_on: Option<String>,
+    /// Outline level, which makes the style a heading.
     outline: Option<u8>,
 }
 
@@ -492,8 +498,11 @@ fn style_heading_level(styles: &BTreeMap<String, StyleInfo>, id: &str) -> Option
 /// One list level from word/numbering.xml.
 #[derive(Clone)]
 struct NumLevel {
+    /// Number format, such as `decimal` or `bullet`.
     format: String,
+    /// First number.
     start: u32,
+    /// Label pattern, such as `%1.`.
     text: String,
 }
 

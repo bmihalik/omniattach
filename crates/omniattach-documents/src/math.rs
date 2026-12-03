@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Bela Istvan MIHALIK
+// SPDX-License-Identifier: Apache-2.0
+
 //! Office and web math to LaTeX: OMML (Word, PowerPoint) and MathML (ODF
 //! formula objects, EPUB/HTML). Both are trees of layout elements, so the
 //! converters map element to LaTeX construct and character to command; the

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Bela Istvan MIHALIK
+// SPDX-License-Identifier: Apache-2.0
+
 //! Explicit Hub provisioning. Omit CACHE to use ModelStore::from_env().
 use omniattach::{model_progress::*, model_store::*};
 use std::{

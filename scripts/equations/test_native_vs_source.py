@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 Bela Istvan MIHALIK
+# SPDX-License-Identifier: Apache-2.0
+
 import pathlib, sys, tempfile, unittest
 
 sys.path.insert(0, str(pathlib.Path(__file__).parent))

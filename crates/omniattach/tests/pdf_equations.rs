@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Bela Istvan MIHALIK
+// SPDX-License-Identifier: Apache-2.0
+
 //! Tests for the `pdf-equations` route with a fake formula worker.
 #![cfg(all(feature = "documents", feature = "backends"))]
 use omniattach::{
@@ -44,8 +47,11 @@ fn fixture(wide: bool) -> Vec<u8> {
     bytes
 }
 
+/// A fake equation worker.
 struct Fake {
+    /// Number of runs.
     calls: AtomicUsize,
+    /// 0 answers every image, 1 leaves one out, 2 times out.
     mode: u8,
 }
 

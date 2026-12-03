@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Bela Istvan MIHALIK
+// SPDX-License-Identifier: Apache-2.0
+
 //! Example: converts a file and prints it as Markdown, text, JSON or CSV. Usage: `convert INPUT
 //! [markdown|text|json|csv] [XML_MAPPING.json]`.
 

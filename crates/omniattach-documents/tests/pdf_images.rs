@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Bela Istvan MIHALIK
+// SPDX-License-Identifier: Apache-2.0
+
 //! Tests for the PDF image projection: JPEG assets, text joining around images, forms, reuse,
 //! diagnostics and limits.
 #![cfg(feature = "pdf")]

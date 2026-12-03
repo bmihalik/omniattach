@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Bela Istvan MIHALIK
+// SPDX-License-Identifier: Apache-2.0
+
 //! Tables and display equations inside ordinary PDF extraction.
 //!
 //! The document is inspected once; [`crate::pdf_tables`] and
@@ -12,13 +15,17 @@ use crate::{Cell, Document, Options, PdfElementKind, SourceSpan, Table};
 use std::collections::BTreeMap;
 use std::ops::Range;
 
+/// A table or equation placed into the page text.
 pub(super) enum Element {
+    /// A table.
     Table(PdfTable),
+    /// An equation.
     Equation(PdfEquation),
 }
 
 /// Tables and equations of a PDF with the runs they cover.
 pub(super) struct Elements {
+    /// The tables and equations.
     pub items: Vec<Element>,
     /// Per page: inspection sequence of each text run, in content order.
     page_runs: BTreeMap<u32, Vec<usize>>,

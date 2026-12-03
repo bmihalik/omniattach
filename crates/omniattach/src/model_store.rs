@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Bela Istvan MIHALIK
+// SPDX-License-Identifier: Apache-2.0
+
 //! Hugging Face Hub is the only provisioning source. Inference paths stay local.
 use crate::{Error, Result, backends::CancellationToken, model_progress::*};
 use hf_hub::{Cache, Repo, RepoType, api::tokio::ApiBuilder};
@@ -13,30 +16,45 @@ use std::{
     time::{Duration, Instant},
 };
 
+/// One file of a Hub model.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct HubFile {
+    /// Path inside the repository.
     pub path: String,
+    /// Expected SHA-256 hash, if known.
     #[serde(default)]
     pub sha256: Option<String>,
 }
 
+/// A model on the Hugging Face Hub: repository, revision and files.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct HubModelSpec {
+    /// Repository id.
     pub repo_id: String,
+    /// Branch, tag or commit.
     pub revision: String,
+    /// The files to download.
     pub files: Vec<HubFile>,
 }
 
+/// Settings for downloading a model.
 #[derive(Clone)]
 pub struct ProvisionOptions {
+    /// Allow downloads; otherwise only the cache is used.
     pub allow_network: bool,
+    /// Download again even if the model is cached.
     pub refresh: bool,
+    /// Hub access token, if needed.
     pub token: Option<String>,
+    /// Time limit for the download.
     pub timeout: Duration,
+    /// Largest accepted file.
     pub max_file_bytes: u64,
+    /// Largest accepted total size.
     pub max_total_bytes: u64,
+    /// Stops the download when set.
     pub cancellation: CancellationToken,
 }
 
@@ -67,18 +85,27 @@ impl Default for ProvisionOptions {
     }
 }
 
+/// A model file in the local store.
 #[derive(Debug, Clone, Serialize)]
 pub struct InstalledFile {
+    /// Path inside the repository.
     pub path: String,
+    /// SHA-256 hash of the file.
     pub sha256: String,
+    /// File size in bytes.
     pub bytes: u64,
 }
 
+/// A model installed in the local store.
 #[derive(Debug, Clone, Serialize)]
 pub struct InstalledModel {
+    /// The model that was requested.
     spec: HubModelSpec,
+    /// The exact commit installed.
     resolved_revision: String,
+    /// Directory holding the files.
     directory: PathBuf,
+    /// The installed files.
     files: Vec<InstalledFile>,
 }
 
@@ -148,16 +175,22 @@ impl InstalledModel {
     }
 }
 
+/// Whether a model is in the local store.
 #[derive(Debug, Clone, Serialize)]
 #[serde(tag = "status", rename_all = "snake_case")]
 pub enum ModelStatus {
+    /// Not installed.
     Missing,
+    /// Installed and valid.
     Ready { model: InstalledModel },
+    /// Installed but broken, with the reason.
     Invalid { reason: String },
 }
 
+/// The local directory where models are stored.
 #[derive(Debug, Clone)]
 pub struct ModelStore {
+    /// Root directory of the store.
     root: PathBuf,
 }
 
@@ -255,10 +288,15 @@ fn hash_file(
     Ok((format!("{:x}", h.finalize()), bytes))
 }
 
+/// Sends provisioning events for one model to an observer.
 struct Events<'a> {
+    /// The model being provisioned.
     spec: &'a HubModelSpec,
+    /// Receives the events.
     observer: &'a dyn ModelProgressObserver,
+    /// When provisioning started.
     start: Instant,
+    /// Bytes of finished files plus the current file, for the total progress.
     aggregate: Cell<u64>,
 }
 

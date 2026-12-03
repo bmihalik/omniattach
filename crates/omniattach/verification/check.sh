@@ -1,4 +1,7 @@
 #!/bin/sh
+# SPDX-FileCopyrightText: 2026 Bela Istvan MIHALIK
+# SPDX-License-Identifier: Apache-2.0
+
 set -eu
 cd "$(dirname "$0")/.."
 cargo fmt --manifest-path verification/Cargo.toml -- --check

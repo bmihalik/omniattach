@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 Bela Istvan MIHALIK
+# SPDX-License-Identifier: Apache-2.0
+
 """Formatting policy regressions; no recognition models."""
 import copy
 import unittest

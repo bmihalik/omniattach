@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Bela Istvan MIHALIK
+// SPDX-License-Identifier: Apache-2.0
+
 //! Tests for the `custom:pdf-images` route from the command line: image export, budgets and
 //! skipped image filters.
 #![cfg(feature = "documents")]

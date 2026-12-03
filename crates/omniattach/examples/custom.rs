@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Bela Istvan MIHALIK
+// SPDX-License-Identifier: Apache-2.0
+
 //! Example: registers your own in-process converter as a facade route. Usage: `custom
 //! INPUT.txt`.
 

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Bela Istvan MIHALIK
+// SPDX-License-Identifier: Apache-2.0
+
 //! `--max-*` limit flags: request options for routes, library limits for
 //! the PDF element commands.
 use clap::Parser;

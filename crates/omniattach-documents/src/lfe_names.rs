@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Bela Istvan MIHALIK
+// SPDX-License-Identifier: Apache-2.0
+
 //! Pure naming plans; no filesystem access, text rewriting or model inference.
 use crate::{Error, PdfElementKind, PdfInspection, Result, Source};
 use serde::Serialize;
@@ -64,11 +67,16 @@ fn prefix(source: &Source, hash_len: usize) -> Result<String> {
     ))
 }
 
+/// The file name chosen for one non-text PDF element.
 #[derive(Debug, Clone, Serialize, PartialEq, Eq)]
 pub struct LfeElementName {
+    /// Running number among the non-text elements, from 1.
     index: usize,
+    /// The element's sequence in the inspection report.
     element_sequence: usize,
+    /// What kind of element it is.
     kind: PdfElementKind,
+    /// File name without extension.
     stem: String,
 }
 
@@ -122,14 +130,22 @@ impl LfeElementName {
     }
 }
 
+/// File names for all non-text elements of one PDF.
 #[derive(Debug, Clone, Serialize, PartialEq)]
 pub struct LfeNamingPlan {
+    /// Version of the plan format.
     schema_version: String,
+    /// Name and version of the program that made the plan.
     generator: String,
+    /// Schema of the inspection report it is based on.
     inspection_schema: String,
+    /// The PDF file.
     source: Source,
+    /// Start of every name: the safe file stem and a hash prefix.
     document_prefix: String,
+    /// Number of hash characters in the prefix.
     hash_prefix_chars: usize,
+    /// The names, in element order.
     elements: Vec<LfeElementName>,
 }
 

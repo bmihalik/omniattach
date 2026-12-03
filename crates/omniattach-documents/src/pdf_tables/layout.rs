@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Bela Istvan MIHALIK
+// SPDX-License-Identifier: Apache-2.0
+
 //! Layout detector: tables bounded by horizontal rules, with columns from
 //! vertical rules or text alignment and rows from rules and text lines.
 //!
@@ -15,7 +18,9 @@ pub(super) type Box4 = [f64; 4];
 /// A detected grid in the frame; boundaries ascending.
 #[derive(Clone, Debug, PartialEq)]
 pub(super) struct Table {
+    /// Column boundaries, left to right.
     pub xs: Vec<f64>,
+    /// Row boundaries.
     pub ys: Vec<f64>,
 }
 
@@ -42,8 +47,11 @@ pub(super) const OCR: Params = Params { row_gap: 1.2 };
 /// Rules of one table share their extent at least this much.
 const SAME_EXTENT: f64 = 0.9;
 
+/// One text line, with its phrases.
 struct Line {
+    /// Bottom edge of the line.
     bottom: f64,
+    /// Top edge of the line.
     top: f64,
     /// Phrases `[left, right]`, sorted.
     phrases: Vec<[f64; 2]>,
@@ -51,10 +59,15 @@ struct Line {
     pieces: Vec<[f64; 2]>,
 }
 
+/// A group of lines between rules, or between gaps in the text.
 struct Band {
+    /// Top edge of the band.
     top: f64,
+    /// Bottom edge of the band.
     bottom: f64,
+    /// The lines in the band.
     lines: Vec<Line>,
+    /// True when the band looks like table rows rather than prose.
     tabular: bool,
 }
 

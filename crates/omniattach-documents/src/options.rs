@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Bela Istvan MIHALIK
+// SPDX-License-Identifier: Apache-2.0
+
 //! Extraction options: work limits, encoding and CSV settings, de-hyphenation, the PDF element
 //! switches, table joining, OCR and formula callbacks and the XML mapping.
 
@@ -9,6 +12,7 @@ use std::sync::Arc;
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct Limits {
+    /// Largest accepted input file.
     pub input_bytes: usize,
     /// Decompressed/archive bytes, PDF image bytes, table text bytes.
     pub archive_bytes: u64,
@@ -16,7 +20,9 @@ pub struct Limits {
     pub archive_entries: usize,
     /// XML nodes; also PDF content operations per page.
     pub xml_nodes: u32,
+    /// Most document blocks.
     pub blocks: usize,
+    /// Most table cells.
     pub cells: usize,
     /// Form XObject calls per PDF (plots are often thousands of Forms).
     pub pdf_form_invocations: usize,
@@ -133,6 +139,7 @@ pub enum SplitRows {
 /// Recognizes one image-only PDF page, receiving its one-based number.
 pub type PdfOcrFn = dyn Fn(u32) -> crate::Result<String> + Send + Sync;
 
+/// A callback that recognizes the text of one image-only PDF page.
 #[derive(Clone)]
 pub struct PdfOcr(pub Arc<PdfOcrFn>);
 
@@ -149,6 +156,7 @@ impl std::fmt::Debug for PdfOcr {
 pub type PdfOcrPageFn =
     dyn Fn(u32) -> crate::Result<crate::pdf_tables::ocr::PdfTableOcrPage> + Send + Sync;
 
+/// A callback that renders and recognizes one PDF page with word positions, for scanned tables.
 #[cfg(feature = "pdf")]
 #[derive(Clone)]
 pub struct PdfOcrPage(pub Arc<PdfOcrPageFn>);
@@ -166,7 +174,9 @@ impl std::fmt::Debug for PdfOcrPage {
 pub struct PdfFormulaImage {
     /// One-based page.
     pub page: u32,
+    /// Media type of the image.
     pub media_type: String,
+    /// The image file.
     pub bytes: Vec<u8>,
 }
 
@@ -176,6 +186,7 @@ pub type PdfFormulaFn = dyn Fn(&[PdfFormulaImage]) -> crate::Result<Vec<std::res
     + Send
     + Sync;
 
+/// A callback that turns an equation image into LaTeX.
 #[derive(Clone)]
 pub struct PdfFormula(pub Arc<PdfFormulaFn>);
 
@@ -186,13 +197,18 @@ impl std::fmt::Debug for PdfFormula {
     }
 }
 
+/// Settings for reading documents.
 #[derive(Debug, Clone)]
 pub struct Options {
+    /// Size and count limits.
     pub limits: Limits,
     /// Explicit fallback encoding label; default is strict UTF-8/BOM.
     pub encoding: Option<String>,
+    /// The first CSV row holds column names.
     pub csv_has_headers: bool,
+    /// CSV field separator; detected when not set.
     pub csv_delimiter: Option<u8>,
+    /// Table mapping for XML input.
     pub xml_table: Option<XmlTableSpec>,
     /// OCR for otherwise empty PDF pages.
     pub pdf_ocr: Option<PdfOcr>,
@@ -206,6 +222,7 @@ pub struct Options {
     /// PDF conversion: tables (two or more columns and rows) replace their
     /// text, joined over page breaks as `pdf_table_join` allows. Default on.
     pub pdf_tables: bool,
+    /// Rules for joining PDF tables across pages.
     pub pdf_table_join: PdfTableJoin,
     /// PDF conversion: display equations typeset as text become LaTeX
     /// equation blocks. Default on.

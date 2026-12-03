@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Bela Istvan MIHALIK
+// SPDX-License-Identifier: Apache-2.0
+
 //! Tests that legacy Office requests check for LibreOffice up front.
 #![cfg(all(feature = "backends", feature = "documents"))]
 use std::process::Command;

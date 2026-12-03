@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Bela Istvan MIHALIK
+// SPDX-License-Identifier: Apache-2.0
+
 //! Command dispatch of the CLI: the engine interface, request building from arguments and the
 //! commands that need no engine.
 
@@ -28,31 +31,50 @@ pub trait Engine {
     ) -> Result<ConversionOutcome>;
 }
 
+/// A conversion request as the CLI passes it to the engine.
 #[derive(Debug, Clone)]
 pub struct EngineRequest {
+    /// The input file.
     pub input: PathBuf,
+    /// Goal name.
     pub goal: String,
+    /// Input format name, if given.
     pub format: Option<String>,
+    /// Route id, if given.
     pub route: Option<String>,
+    /// Route options.
     pub options: Value,
+    /// Allow external programs.
     pub allow_external: bool,
+    /// Largest accepted input file.
     pub max_input_bytes: u64,
+    /// Largest total size of output files.
     pub max_export_bytes: u64,
+    /// Most output files.
     pub max_export_files: usize,
+    /// Time limit in milliseconds, if any.
     pub timeout_ms: Option<u64>,
+    /// Directory for temporary files, if given.
     pub scratch_parent: Option<PathBuf>,
 }
 
+/// The result of a conversion as the CLI prints it.
 #[derive(Debug)]
 pub struct ConversionOutcome {
+    /// The manifest as JSON.
     pub manifest: Value,
+    /// The extracted text.
     pub text: String,
 }
 
+/// Settings for building the CLI engine.
 #[derive(Debug, Clone)]
 pub struct EngineConfig {
+    /// Register the external backend routes.
     pub external_backends: bool,
+    /// Whisper model for transcription, if any.
     pub whisper_model: Option<PathBuf>,
+    /// Spoken language for transcription.
     pub language: String,
 }
 
@@ -419,6 +441,7 @@ pub fn dispatch(
     }
 }
 
+/// An engine without conversion routes, used when the facade is not built in.
 pub struct InspectionOnlyEngine;
 
 impl Engine for InspectionOnlyEngine {

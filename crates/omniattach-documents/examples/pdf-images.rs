@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Bela Istvan MIHALIK
+// SPDX-License-Identifier: Apache-2.0
+
 //! Explicit image projection API plus a new-directory example writer.
 /// Explains that the example needs the `pdf` feature.
 #[cfg(not(feature = "pdf"))]

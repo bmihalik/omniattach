@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Bela Istvan MIHALIK
+// SPDX-License-Identifier: Apache-2.0
+
 //! Experimental AZW3 projection using the shared library extraction path.
 use omniattach_documents::{Format, Options, extract_as};
 use std::{fs::File, io::Read};

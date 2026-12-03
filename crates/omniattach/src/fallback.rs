@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Bela Istvan MIHALIK
+// SPDX-License-Identifier: Apache-2.0
+
 //! Explicit fallback orchestration. Ordinary convert/plan selection is unchanged.
 use crate::*;
 use serde::{Deserialize, Serialize};
@@ -11,10 +14,13 @@ use std::{
     time::{Duration, Instant},
 };
 
+/// One route to try in a fallback chain.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct FallbackCandidate {
+    /// Route id.
     pub route: String,
+    /// Options for this route, replacing the request options.
     pub options: Option<serde_json::Value>,
 }
 
@@ -34,31 +40,45 @@ impl FallbackCandidate {
     }
 }
 
+/// Errors after which the next candidate is tried.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum FallbackRetry {
+    /// The external tool is missing.
     ToolUnavailable,
+    /// The external process failed.
     ProcessFailure,
+    /// The attempt ran out of time.
     AttemptTimeout,
 }
 
+/// When a result is good enough to stop trying.
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum FallbackAcceptance {
+    /// Any successful result.
     #[default]
     AnySuccess,
+    /// A result with some text.
     NonEmptyText,
+    /// A result with at least `min` text characters.
     MinTextChars {
+        /// Smallest accepted number of characters.
         min: usize,
     },
 }
 
+/// How to try several routes in order until one gives an acceptable result.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct FallbackPolicy {
+    /// Routes to try, in order.
     pub candidates: Vec<FallbackCandidate>,
+    /// Errors after which the next candidate is tried.
     pub retry_on: Vec<FallbackRetry>,
+    /// When a result is good enough.
     pub acceptance: FallbackAcceptance,
+    /// Time limit for each attempt, in milliseconds.
     pub per_attempt_timeout_ms: Option<u64>,
 }
 
@@ -97,32 +117,51 @@ impl FallbackPolicy {
     }
 }
 
+/// How one attempt ended.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
 pub enum FallbackOutcome {
+    /// The result was accepted.
     Accepted,
+    /// The result did not meet the acceptance rule.
     Rejected,
+    /// An error after which the next candidate is tried.
     RetryableError,
+    /// An error that stops the chain.
     TerminalError,
 }
 
+/// A record of one attempt.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct FallbackAttempt {
+    /// Route id.
     pub route: String,
+    /// How it ended.
     pub outcome: FallbackOutcome,
+    /// How long it took, in milliseconds.
     pub elapsed_ms: u64,
+    /// The kind of retryable error, if any.
     pub retry_class: Option<FallbackRetry>,
+    /// Error message or rejection reason.
     pub detail: Option<String>,
 }
 
+/// A record of a whole fallback chain.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct FallbackReport {
+    /// Version of the report format.
     pub schema_version: String,
+    /// The requested goal.
     pub goal: Goal,
+    /// Route ids in the order they were to be tried.
     pub candidates: Vec<String>,
+    /// Facts about the input file, once staged.
     pub source: Option<SourceIdentity>,
+    /// The attempts made.
     pub attempts: Vec<FallbackAttempt>,
+    /// The route whose result was accepted, if any.
     pub selected_route: Option<String>,
+    /// Total time, in milliseconds.
     pub elapsed_ms: u64,
 }
 

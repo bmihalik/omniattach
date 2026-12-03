@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Bela Istvan MIHALIK
+// SPDX-License-Identifier: Apache-2.0
+
 //! Tests for the `pdf-tables`, `pdf-table` and `pdf-tables-all` commands: argument parsing,
 //! output formats, size caps and errors.
 
@@ -171,8 +174,11 @@ mod binary {
         bytes
     }
 
+    /// A temporary PDF file.
     struct Fixture {
+        /// The temporary directory.
         dir: tempfile::TempDir,
+        /// Path of the PDF.
         path: std::path::PathBuf,
     }
 

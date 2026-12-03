@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Bela Istvan MIHALIK
+// SPDX-License-Identifier: Apache-2.0
+
 //! Narrow native raster conversion; never guesses filters, bit depth or color space.
 use crate::{Error, Result};
 use lopdf::{Object, Stream};
@@ -5,14 +8,21 @@ use std::io::{self, Write};
 
 mod predictor;
 
+/// An image encoded as a file.
 pub(crate) struct EncodedImage {
+    /// The file content.
     pub bytes: Vec<u8>,
+    /// File name extension.
     pub extension: &'static str,
+    /// Media type.
     pub media_type: &'static str,
 }
 
+/// The result of exporting an image.
 pub(crate) enum ImageData {
+    /// The image file.
     Encoded(EncodedImage),
+    /// The image was skipped, with the reason.
     Skipped(String),
 }
 
@@ -213,9 +223,13 @@ pub(crate) fn extract(
     }))
 }
 
+/// A byte buffer that stops growing at a limit.
 struct CappedOutput {
+    /// The bytes written.
     bytes: Vec<u8>,
+    /// Most bytes kept.
     limit: usize,
+    /// True once more was written than the limit allows.
     exceeded: bool,
 }
 

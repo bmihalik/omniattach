@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Bela Istvan MIHALIK
+// SPDX-License-Identifier: Apache-2.0
+
 //! Tests for PDF text extraction: lines, paragraphs, furniture, forms, fonts, OCR, limits and
 //! de-hyphenation.
 #![cfg(feature = "pdf")]

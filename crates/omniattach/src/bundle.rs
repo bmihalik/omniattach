@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Bela Istvan MIHALIK
+// SPDX-License-Identifier: Apache-2.0
+
 //! The result of a facade conversion: source identity, manifest, payloads, warnings and the
 //! artifact files, with safe export to a new directory.
 
@@ -11,50 +14,79 @@ use std::{
 };
 use tempfile::TempDir;
 
+/// Facts about an input file.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SourceIdentity {
+    /// File name.
     pub name: String,
+    /// File size in bytes.
     pub bytes: u64,
+    /// SHA-256 hash of the content.
     pub sha256: String,
 }
 
+/// Structured data returned by a converter, with its schema name.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct Payload {
+    /// Schema name.
     pub schema: String,
+    /// The data.
     pub value: serde_json::Value,
 }
 
+/// A warning raised during conversion.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 pub struct Warning {
+    /// Short machine-readable code.
     pub code: String,
+    /// Human-readable description.
     pub message: String,
 }
 
+/// A piece of extracted text with its location.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct TextFragment {
+    /// The text.
     pub text: String,
+    /// Where it comes from, in a converter-specific form.
     pub location: serde_json::Value,
 }
 
+/// An output file in the bundle.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct Artifact {
+    /// Path relative to the bundle directory.
     pub path: String,
+    /// Media type of the file.
     pub media_type: String,
+    /// File size in bytes.
     pub bytes: u64,
+    /// Where its content comes from, in a converter-specific form.
     pub location: serde_json::Value,
 }
 
+/// The description of a finished conversion.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct FacadeManifest {
+    /// Version of the manifest format.
     pub schema_version: String,
+    /// The route that ran.
     pub route: Route,
+    /// Facts about the input file.
     pub source: SourceIdentity,
+    /// The input format.
     pub format: Format,
+    /// The requested goal.
     pub goal: Goal,
+    /// How long it took, in milliseconds.
     pub elapsed_ms: u64,
+    /// Extracted text.
     pub text: Vec<TextFragment>,
+    /// Structured data.
     pub payloads: Vec<Payload>,
+    /// Output files.
     pub artifacts: Vec<Artifact>,
+    /// Warnings raised.
     pub warnings: Vec<Warning>,
 }
 
@@ -65,10 +97,14 @@ impl FacadeManifest {
     }
 }
 
+/// An output file a converter wrote, before it is checked and added to the bundle.
 #[derive(Debug, Clone)]
 pub struct PendingArtifact {
+    /// Path relative to the output directory.
     pub path: String,
+    /// Media type of the file.
     pub media_type: String,
+    /// Where its content comes from.
     pub location: serde_json::Value,
 }
 
@@ -89,11 +125,16 @@ impl PendingArtifact {
     }
 }
 
+/// What a converter returns.
 #[derive(Debug, Clone, Default)]
 pub struct ConversionData {
+    /// Extracted text.
     pub text: Vec<TextFragment>,
+    /// Structured data.
     pub payloads: Vec<Payload>,
+    /// Output files written.
     pub artifacts: Vec<PendingArtifact>,
+    /// Warnings raised.
     pub warnings: Vec<Warning>,
 }
 
@@ -188,7 +229,9 @@ pub(crate) fn validate_artifacts(
 /// Owns scratch data; declared artifacts survive until drop or export.
 #[derive(Debug)]
 pub struct FacadeBundle {
+    /// The description of the conversion.
     manifest: FacadeManifest,
+    /// Temporary directory holding the output files.
     directory: TempDir,
 }
 

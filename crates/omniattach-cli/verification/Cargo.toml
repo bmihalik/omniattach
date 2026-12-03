@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 Bela Istvan MIHALIK
+# SPDX-License-Identifier: Apache-2.0
+
 # Isolated transport/probe harness; no fake facade or sibling crate dependencies.
 [package]
 name = "omniattach-cli"

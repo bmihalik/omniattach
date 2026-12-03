@@ -1,8 +1,12 @@
+// SPDX-FileCopyrightText: 2026 Bela Istvan MIHALIK
+// SPDX-License-Identifier: Apache-2.0
+
 //! Requires the actual sibling omniattach-backends crate. Not run by the portable harness.
 #![cfg(feature = "backends")]
 use omniattach::*;
 use std::{sync::Arc, time::Duration};
 
+/// A runner that fakes `pdftotext` output.
 struct PdfRunner;
 
 impl backends::Runner for PdfRunner {
@@ -178,6 +182,7 @@ mod legacy_office {
         ])
     }
 
+    /// A runner that fakes LibreOffice conversion.
     struct FakeLibreOfficeRunner;
 
     impl backends::Runner for FakeLibreOfficeRunner {

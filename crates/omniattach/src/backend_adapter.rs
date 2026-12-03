@@ -1,11 +1,17 @@
+// SPDX-FileCopyrightText: 2026 Bela Istvan MIHALIK
+// SPDX-License-Identifier: Apache-2.0
+
 //! Integration targets the omniattach-backends 0.1 API from the preceding delivery.
 //! Sibling sources are required to compile/test this optional module.
 use crate::*;
 use omniattach_backends::{Backend, BackendContext, Runner};
 use std::{path::PathBuf, sync::Arc};
 
+/// Runs an external backend as a facade converter.
 pub struct ExternalAdapter<B> {
+    /// The backend.
     backend: B,
+    /// Runs its processes.
     runner: Arc<dyn Runner>,
 }
 

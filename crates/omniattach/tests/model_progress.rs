@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Bela Istvan MIHALIK
+// SPDX-License-Identifier: Apache-2.0
+
 //! Tests for model download progress events.
 #![cfg(feature = "backends")]
 use omniattach::{model_progress::*, model_store::*};

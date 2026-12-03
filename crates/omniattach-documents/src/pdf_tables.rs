@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Bela Istvan MIHALIK
+// SPDX-License-Identifier: Apache-2.0
+
 //! Opt-in native-text table extraction, separate from ordinary extraction.
 //!
 //! Two steps, both model-free:
@@ -74,7 +77,9 @@ const MIN_BOUNDARY_GAP: f64 = 0.5;
 pub struct PdfTableGrid {
     /// One-based page number.
     pub page: u32,
+    /// Column boundaries, left to right.
     pub x_boundaries: Vec<f64>,
+    /// Row boundaries.
     pub y_boundaries: Vec<f64>,
     /// Merged cells. Empty means every cell is 1x1.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -84,6 +89,7 @@ pub struct PdfTableGrid {
     /// 90 maps `(x, y)` to `(y, -x)`, 270 maps it to `(-y, x)`.
     #[serde(default, skip_serializing_if = "is_zero")]
     pub rotation: u16,
+    /// How text that crosses cell edges is assigned.
     #[serde(default, skip_serializing_if = "PdfTextAssignment::is_contained")]
     pub text_assignment: PdfTextAssignment,
 }
@@ -116,23 +122,34 @@ fn is_zero(n: &u16) -> bool {
 /// A merged cell: zero-based, top-down anchor plus its extent in grid slots.
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
 pub struct PdfTableSpan {
+    /// First row, from the top, from zero.
     pub row: usize,
+    /// First column, from zero.
     pub column: usize,
+    /// Number of rows covered.
     pub row_span: usize,
+    /// Number of columns covered.
     pub column_span: usize,
 }
 
 /// Result of converting one grid.
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 pub struct PdfTableConversion {
+    /// Version of the result format.
     pub schema_version: String,
+    /// Name of the PDF file.
     pub source_name: String,
+    /// SHA-256 hash of the PDF.
     pub source_sha256: String,
+    /// The grid the table was read with.
     pub grid: PdfTableGrid,
     /// Inspection sequences of the text runs placed in the table.
     pub source_sequences: Vec<usize>,
+    /// True when the first row is a header.
     pub first_row_is_header: bool,
+    /// The table as Markdown.
     pub markdown: String,
+    /// Notes about the table.
     pub warnings: Vec<String>,
     /// Rendered cells, top-down (what `markdown` shows), for joining.
     #[serde(skip)]

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Bela Istvan MIHALIK
+// SPDX-License-Identifier: Apache-2.0
+
 //! Example with a real model: lists the equation images of a PDF, or recognizes chosen ones
 //! with TexTeller. Kept outside the workspace so its model dependency stays isolated.
 use bobine::TexTeller;

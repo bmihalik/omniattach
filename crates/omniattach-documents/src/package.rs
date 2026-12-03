@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Bela Istvan MIHALIK
+// SPDX-License-Identifier: Apache-2.0
+
 //! ZIP packages (DOCX, PPTX, XLSX, ODF, EPUB): opening within the entry and size limits,
 //! reading members, and resolving relative member paths.
 
@@ -7,8 +10,11 @@ use std::{
     io::{Cursor, Read},
 };
 
+/// An opened ZIP package, read within size limits.
 pub(crate) struct Package<'a> {
+    /// The archive.
     zip: zip::ZipArchive<Cursor<&'a [u8]>>,
+    /// Largest total unpacked size.
     limit: u64,
 }
 

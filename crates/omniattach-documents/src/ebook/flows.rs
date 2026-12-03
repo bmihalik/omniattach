@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Bela Istvan MIHALIK
+// SPDX-License-Identifier: Apache-2.0
+
 //! Validate a referenced KF8 FDST table and select its primary flow, without copying.
 use super::{invalid, u32_at};
 use crate::{Error, Result};

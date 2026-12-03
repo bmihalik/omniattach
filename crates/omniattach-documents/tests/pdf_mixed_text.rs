@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Bela Istvan MIHALIK
+// SPDX-License-Identifier: Apache-2.0
+
 //! Tests for text assembly in the PDF image projection: TJ gaps, kerning, lines, paragraphs and
 //! image boundaries.
 #![cfg(feature = "pdf")]

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Bela Istvan MIHALIK
+// SPDX-License-Identifier: Apache-2.0
+
 //! Test that the equation worker route is registered from the environment without running the
 //! worker.
 #![cfg(all(feature = "facade", feature = "documents", feature = "backends"))]

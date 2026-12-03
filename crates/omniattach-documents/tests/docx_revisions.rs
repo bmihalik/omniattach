@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Bela Istvan MIHALIK
+// SPDX-License-Identifier: Apache-2.0
+
 //! Test that DOCX tracked changes read as accepted.
 #![cfg(feature = "office")]
 use omniattach_documents::*;

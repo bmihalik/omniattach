@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Bela Istvan MIHALIK
+// SPDX-License-Identifier: Apache-2.0
+
 //! Conservative cell-local line clustering; scripts become plain inline text.
 use super::convert::Run;
 use super::invalid;
@@ -36,9 +39,13 @@ pub(super) fn ordered<'a>(runs: &[&'a Run]) -> Result<Vec<Vec<&'a Run>>> {
             .then(a.bounds[0].total_cmp(&b.bounds[0]))
             .then(a.sequence.cmp(&b.sequence))
     });
+    /// Text runs on one line inside a cell.
     struct Line<'a> {
+        /// The runs, left to right.
         runs: Vec<&'a Run>,
+        /// Left edge of the line.
         left: f64,
+        /// Right edge of the line.
         right: f64,
     }
     let mut lines: Vec<Line<'a>> = Vec::new();

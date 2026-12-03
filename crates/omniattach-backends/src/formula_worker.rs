@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Bela Istvan MIHALIK
+// SPDX-License-Identifier: Apache-2.0
+
 //! Local formula-recognition worker (`omniattach/formula-worker/0.1`).
 //!
 //! One process call recognizes a batch of equation images. The worker is
@@ -28,6 +31,7 @@ pub struct FormulaWorkerConfig {
     /// The only environment the worker gets.
     #[serde(default)]
     pub env: BTreeMap<String, String>,
+    /// Time limit for one worker run, in milliseconds.
     #[serde(default = "default_timeout")]
     pub timeout_ms: u64,
     /// Files checked by SHA-256 before every call; must include `argv[0]`.
@@ -38,7 +42,9 @@ pub struct FormulaWorkerConfig {
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct FormulaWorkerArtifact {
+    /// Path of the file, relative to the worker's directory.
     pub path: String,
+    /// Expected SHA-256 hash of the file.
     pub sha256: String,
 }
 
@@ -50,14 +56,18 @@ fn default_timeout() -> u64 {
 /// One image to recognize.
 #[derive(Debug, Clone)]
 pub struct FormulaImage {
+    /// Id used to match the prediction to the image.
     pub id: String,
+    /// Path of the image file.
     pub path: PathBuf,
 }
 
 /// Worker output: LaTeX or an error message per image ID, plus the raw response.
 #[derive(Debug, Clone)]
 pub struct FormulaWorkerOutput {
+    /// The LaTeX or the error message for each image id.
     pub predictions: BTreeMap<String, std::result::Result<String, String>>,
+    /// The worker's full JSON answer.
     pub response: Value,
 }
 

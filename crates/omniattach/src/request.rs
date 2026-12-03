@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Bela Istvan MIHALIK
+// SPDX-License-Identifier: Apache-2.0
+
 //! Conversion requests and routes: what to convert (path, goal, optional format and route) and
 //! which formats and goals a route serves.
 
@@ -5,34 +8,54 @@ use crate::Format;
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 
+/// What the caller wants from a file.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Goal {
+    /// Text and structure.
     Extract,
+    /// A Markdown document.
     Markdown,
+    /// Tables.
     Tables,
+    /// PDF layout conversion.
     PdfLayout,
+    /// PDF with equations.
     PdfScientific,
+    /// Text recognized in images.
     Ocr,
+    /// A transcript of speech.
     Transcribe,
+    /// Frames from a video.
     VideoFrames,
+    /// Details of a media file.
     MediaProbe,
+    /// The file converted to a standard format.
     Normalize,
+    /// A goal defined by a custom route.
     Custom(String),
 }
 
+/// Where a route runs.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum ExecutionKind {
+    /// In this process.
     InProcess,
+    /// In an external program.
     External,
 }
 
+/// A request to convert one file.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ConversionRequest {
+    /// Path of the input file.
     pub path: PathBuf,
+    /// What the caller wants.
     pub goal: Goal,
+    /// Input format, when detection should be skipped.
     pub format: Option<Format>,
+    /// Route to use, when automatic selection should be skipped.
     pub route: Option<String>,
     /// Converter-defined options, forwarded unchanged. Not interpreted as executable configuration.
     pub options: serde_json::Value,
@@ -75,12 +98,18 @@ impl ConversionRequest {
     }
 }
 
+/// A registered way to convert some formats for some goals.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 pub struct Route {
+    /// Unique route id.
     pub id: String,
+    /// Input formats it accepts.
     pub formats: Vec<Format>,
+    /// Goals it serves.
     pub goals: Vec<Goal>,
+    /// Where it runs.
     pub execution: ExecutionKind,
+    /// Human-readable description.
     pub description: String,
 }
 

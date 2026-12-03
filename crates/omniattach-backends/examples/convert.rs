@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Bela Istvan MIHALIK
+// SPDX-License-Identifier: Apache-2.0
+
 //! Example: runs one of the built-in tool backends on a file. Usage: `convert BACKEND INPUT
 //! [EXPORT_DIR]`, with BACKEND one of poppler, ocr, office-pdf, audio, frames or probe.
 

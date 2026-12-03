@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Bela Istvan MIHALIK
+// SPDX-License-Identifier: Apache-2.0
+
 //! Tests for the text, Markdown, CSV, HTML, XML and JSON readers, rendering, limits and feature
 //! switches.
 

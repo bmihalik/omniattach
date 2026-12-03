@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Bela Istvan MIHALIK
+// SPDX-License-Identifier: Apache-2.0
+
 //! Command-line tests: argument parsing, JSON output and errors, probe, xml-probe, request
 //! building, export safety and cancellation.
 
@@ -52,8 +55,10 @@ fn probe_xml(xml: &str) -> Result<omniattach_cli::xml::XmlReport> {
     omniattach_cli::xml::xml_probe(&args, &Runtime::default())
 }
 
+/// An engine that records the requests it gets.
 #[derive(Default)]
 struct RecordingEngine {
+    /// The requests received.
     requests: Mutex<Vec<EngineRequest>>,
 }
 
@@ -638,6 +643,7 @@ fn whisper_configuration_is_explicitly_validated() {
 /// A broken stdout is an error, not a panic.
 #[test]
 fn broken_output_writer_is_reported_not_panicked() {
+    /// An engine whose calls always fail.
     struct Broken;
 
     impl Write for Broken {
@@ -726,6 +732,7 @@ fn oversized_options_are_rejected_before_engine() {
 /// An engine failure prints no success JSON.
 #[test]
 fn engine_failure_does_not_print_a_success_record() {
+    /// An engine whose conversion always fails.
     struct Failure;
 
     impl Engine for Failure {

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Bela Istvan MIHALIK
+// SPDX-License-Identifier: Apache-2.0
+
 //! Example: transcribes an audio or video file with whisper.cpp. Usage: `transcribe INPUT MODEL
 //! [LANGUAGE] [EXPORT_DIR]`.
 

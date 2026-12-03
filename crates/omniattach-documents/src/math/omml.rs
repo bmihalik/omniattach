@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Bela Istvan MIHALIK
+// SPDX-License-Identifier: Apache-2.0
+
 //! Office Math Markup (OMML, `m:oMath`) to LaTeX.
 use super::{MAX_DEPTH, Out, accent, fence, group, token};
 use roxmltree::Node;

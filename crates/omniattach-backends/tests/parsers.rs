@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Bela Istvan MIHALIK
+// SPDX-License-Identifier: Apache-2.0
+
 //! Tests for the tool output parsers (pdftotext pages, Whisper transcripts, Tesseract TSV,
 //! frame times).
 

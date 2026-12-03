@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Bela Istvan MIHALIK
+// SPDX-License-Identifier: Apache-2.0
+
 //! Print native display equations: `pdf-equations FILE.pdf [PAGE]`.
 /// Prints the equations found in a PDF (all pages or one) as JSON.
 fn main() -> Result<(), Box<dyn std::error::Error>> {

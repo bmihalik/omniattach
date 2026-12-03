@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Bela Istvan MIHALIK
+// SPDX-License-Identifier: Apache-2.0
+
 //! Speech-to-text with whisper.cpp: audio is first extracted with ffmpeg, then transcribed with
 //! a local model file.
 
@@ -7,12 +10,18 @@ use crate::{
 };
 use std::path::{Path, PathBuf};
 
+/// Audio transcription with whisper.cpp.
 #[derive(Debug, Clone)]
 pub struct WhisperCpp {
+    /// The whisper.cpp program and its environment.
     pub tool: Tool,
+    /// Converts the input to the audio format whisper.cpp reads.
     pub audio: FfmpegAudio,
+    /// Path of the Whisper model file.
     pub model: PathBuf,
+    /// Spoken language code, or `auto`.
     pub language: String,
+    /// Keep the converted audio file as an asset.
     pub keep_audio: bool,
 }
 

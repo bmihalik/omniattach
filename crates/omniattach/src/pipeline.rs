@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Bela Istvan MIHALIK
+// SPDX-License-Identifier: Apache-2.0
+
 //! Two converters in a row: the first one's selected artifact becomes the input of the second.
 
 use crate::*;
@@ -5,11 +8,17 @@ use crate::*;
 /// Runs first -> explicitly selected artifact -> second. Both converters are caller-configured.
 /// Register the enclosing Route as External if EITHER component may execute external tools.
 pub struct ArtifactPipeline<A, B> {
+    /// The converter run first.
     pub first: A,
+    /// The converter run on the first one's output file.
     pub second: B,
+    /// Goal given to the first converter.
     pub first_goal: Goal,
+    /// Which output file of the first converter is passed on.
     pub artifact_index: usize,
+    /// Format of that file.
     pub intermediate_format: Format,
+    /// Options for the first converter.
     pub first_options: serde_json::Value,
 }
 

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Bela Istvan MIHALIK
+// SPDX-License-Identifier: Apache-2.0
+
 //! Opt-in real-tool smoke tests. No downloads or speech model needed.
 #![cfg(unix)]
 use omniattach_backends::*;

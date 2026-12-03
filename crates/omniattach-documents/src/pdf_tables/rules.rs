@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Bela Istvan MIHALIK
+// SPDX-License-Identifier: Apache-2.0
+
 //! Axis-aligned rulings from any painting style, for the layout detector.
 //!
 //! Unlike the strict detectors this accepts stroked lines, thin filled
@@ -10,9 +13,13 @@ use lopdf::content::Content;
 /// A horizontal (`at` = y, span in x) or vertical (`at` = x, span in y) rule.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct Rule {
+    /// True for a horizontal rule.
     pub horizontal: bool,
+    /// Position across the rule: y for horizontal rules, x for vertical ones.
     pub at: f64,
+    /// Start along the rule.
     pub from: f64,
+    /// End along the rule.
     pub to: f64,
 }
 

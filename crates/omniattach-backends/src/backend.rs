@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Bela Istvan MIHALIK
+// SPDX-License-Identifier: Apache-2.0
+
 //! The backend trait, the context passed to backend runs, the backend registry and the `Tool`
 //! description of an external program.
 
@@ -10,11 +13,17 @@ use std::{
     path::{Path, PathBuf},
 };
 
+/// What a backend needs for one run: the process runner, limits and scratch location.
 pub struct BackendContext<'a> {
+    /// Runs external processes.
     pub runner: &'a dyn Runner,
+    /// Time and output limits for processes.
     pub run_options: RunOptions,
+    /// Size limits for input and output files.
     pub limits: Limits,
+    /// Directory for temporary workspaces, or the system default.
     pub scratch_parent: Option<PathBuf>,
+    /// How many bytes of standard error to keep in diagnostics.
     pub diagnostic_tail_bytes: usize,
 }
 
@@ -45,17 +54,27 @@ impl<'a> BackendContext<'a> {
     }
 }
 
+/// What a backend can do.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Capability {
+    /// Extract text from PDF files.
     PdfText,
+    /// Recognize text in images.
     Ocr,
+    /// Convert office files.
     OfficeConversion,
+    /// Extract audio.
     Audio,
+    /// Transcribe speech.
     Transcription,
+    /// Extract video frames.
     VideoFrames,
+    /// Read media file details.
     MediaProbe,
+    /// Convert files to Markdown.
     MarkdownConversion,
+    /// Convert files to another format.
     FileConversion,
 }
 
@@ -71,8 +90,10 @@ pub trait Backend: Send + Sync {
     fn convert(&self, source: &Path, context: &BackendContext<'_>) -> Result<ArtifactBundle>;
 }
 
+/// The registered backends, by name.
 #[derive(Default)]
 pub struct Registry {
+    /// Backends by name.
     backends: BTreeMap<String, Box<dyn Backend>>,
 }
 
@@ -116,9 +137,12 @@ impl Registry {
     }
 }
 
+/// An external program and the environment it runs with.
 #[derive(Debug, Clone)]
 pub struct Tool {
+    /// Path of the program.
     pub program: PathBuf,
+    /// Extra environment variables.
     pub env: BTreeMap<std::ffi::OsString, std::ffi::OsString>,
 }
 

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Bela Istvan MIHALIK
+// SPDX-License-Identifier: Apache-2.0
+
 //! Example: wraps any command-line tool that prints Markdown as a custom backend and shows its
 //! output. Usage: `custom_markdown WRAPPER_PROGRAM INPUT`.
 

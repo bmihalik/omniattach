@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Bela Istvan MIHALIK
+// SPDX-License-Identifier: Apache-2.0
+
 //! Opt-in synchronous table and equation commands through the facade's
 //! documents re-export.
 #[cfg(feature = "documents")]

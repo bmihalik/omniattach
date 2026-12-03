@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Bela Istvan MIHALIK
+// SPDX-License-Identifier: Apache-2.0
+
 //! Joining tables continued over page breaks, on generated PDFs.
 //!
 //! Real-document checks are `#[ignore]`d and read the layout samples from

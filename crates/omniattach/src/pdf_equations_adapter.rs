@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Bela Istvan MIHALIK
+// SPDX-License-Identifier: Apache-2.0
+
 //! External-worker equation route for image equations; default extraction
 //! is unchanged. Without `block_ids` the images that `pdf-equations`
 //! detects as display equations are recognized.
@@ -38,6 +41,7 @@ impl OmniAttachBuilder {
     }
 }
 
+/// The options of the equation route: which images to recognize and the limits.
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Selection {
@@ -49,8 +53,11 @@ struct Selection {
     limits: Option<Value>,
 }
 
+/// Recognizes PDF equation images with an external worker.
 struct EquationConverter {
+    /// The worker settings.
     config: EquationWorkerConfig,
+    /// Runs the worker process.
     runner: Arc<dyn Runner>,
 }
 

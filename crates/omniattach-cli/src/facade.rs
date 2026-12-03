@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Bela Istvan MIHALIK
+// SPDX-License-Identifier: Apache-2.0
+
 //! Targets the omniattach facade public API.
 //! This module is compiled by the real workspace, not by the no-sibling verification harness.
 use crate::{CliError, Result, Runtime, args::ProgressMode, service::*};
@@ -8,9 +11,14 @@ use std::{path::Path, time::Duration};
 /// Route IDs that require a working LibreOffice install.
 const LEGACY_ROUTES: [&str; 2] = ["legacy-doc-rtf", "legacy-ppt"];
 
+/// The CLI engine built on the conversion facade.
 pub struct FacadeEngine {
+    /// The conversion engine with its routes.
     engine: OmniAttach,
+    /// Policy and progress settings shared by all requests.
     base_context: FacadeContext,
+    /// True when the legacy Office routes are registered, so LibreOffice is checked before
+    /// staging.
     legacy_routes: bool,
 }
 

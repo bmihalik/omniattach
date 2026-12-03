@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Bela Istvan MIHALIK
+// SPDX-License-Identifier: Apache-2.0
+
 //! Restricted selectors: absolute record paths, relative element paths, `@attr`, `.`.
 //! No XPath predicates, wildcards, descendant axis, or automatic row explosion.
 use crate::{Cell, Document, Error, Options, Result, SourceSpan, Table};
@@ -5,12 +8,16 @@ use roxmltree::{Document as Xml, Node};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
+/// How to read an XML file as a table: which elements are rows and which values are columns.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct XmlTableSpec {
+    /// Path of the elements that become rows.
     pub record_path: String,
+    /// Namespace prefixes used in the paths, mapped to their URIs.
     #[serde(default)]
     pub namespaces: BTreeMap<String, String>,
+    /// The columns of each row.
     pub columns: Vec<XmlColumn>,
 }
 
@@ -31,10 +38,13 @@ impl XmlTableSpec {
     }
 }
 
+/// One column read from each record.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct XmlColumn {
+    /// Column name.
     pub name: String,
+    /// Path of the value, relative to the record.
     pub selector: String,
     /// Several matches for one record: rejected unless set.
     #[serde(default)]
@@ -58,12 +68,16 @@ impl XmlColumn {
     }
 }
 
+/// What to do when a column selector matches several values.
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(tag = "mode", content = "separator", rename_all = "snake_case")]
 pub enum Repeated {
+    /// Fail with an error.
     #[default]
     Reject,
+    /// Join the values with this separator.
     Join(String),
+    /// Store the values as a JSON array.
     Json,
 }
 

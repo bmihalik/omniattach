@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Bela Istvan MIHALIK
+// SPDX-License-Identifier: Apache-2.0
+
 //! Shared line-aware PDF interpreter with optional LFE candidate collection.
 use crate::{Error, Options, Result};
 use lopdf::{Dictionary, Document, Encoding, Object, ObjectId, content::Content};
@@ -10,6 +13,7 @@ mod tex_encoding;
 use candidates::{Collector, PathTrace, TextRun, bounds};
 pub use candidates::{PdfBounds, PdfElement, PdfElementAnchor, PdfElementKind};
 
+/// A PDF transformation matrix `[a b c d e f]`.
 #[derive(Clone, Copy)]
 struct Matrix([f64; 6]);
 
@@ -117,6 +121,7 @@ fn resource<'a>(
     dict(pdf, r?.get(category).ok()?)?.get(name).ok()
 }
 
+/// What the text reader needs to know about one font.
 struct Font<'a> {
     /// BaseFont without a subset prefix (`ABCDEF+CMMI10` -> `CMMI10`).
     name: Option<String>,
@@ -124,10 +129,15 @@ struct Font<'a> {
     tex: Option<&'static [&'static str; 128]>,
     /// TeX table for codes a ToUnicode map leaves as U+FFFD (CMEX pieces).
     tex_fallback: Option<&'static [&'static str; 128]>,
+    /// How character codes map to text.
     encoding: Option<Encoding<'a>>,
+    /// True for a two-byte CID font.
     cid: bool,
+    /// Glyph widths by character code.
     widths: BTreeMap<u32, f64>,
+    /// CID width ranges: first code mapped to the last code and the width.
     ranges: BTreeMap<u32, (u32, f64)>,
+    /// Width of glyphs not listed.
     default_width: f64,
 }
 
@@ -288,15 +298,24 @@ impl<'a> Font<'a> {
     }
 }
 
+/// The graphics and text state while a content stream is read.
 #[derive(Clone)]
 struct State<'a> {
+    /// The current transformation matrix.
     ctm: Matrix,
+    /// The current font.
     font: Option<Rc<Font<'a>>>,
+    /// Font size.
     size: f64,
+    /// Extra space after each character.
     char_spacing: f64,
+    /// Extra space after each space character.
     word_spacing: f64,
+    /// Horizontal scaling, as a fraction.
     scale: f64,
+    /// Line spacing.
     leading: f64,
+    /// Text rise above the baseline.
     rise: f64,
 }
 
@@ -316,16 +335,25 @@ impl Default for State<'_> {
     }
 }
 
+/// One piece of text shown on a page.
 struct Run {
+    /// Start position.
     x: f64,
+    /// End position.
     end: f64,
+    /// Baseline position.
     y: f64,
+    /// Text height.
     height: f64,
+    /// The text.
     text: String,
+    /// A word gap comes before it.
     space: bool,
 }
 
+/// The text read from one PDF page.
 pub(super) struct Page {
+    /// The text lines.
     pub lines: Vec<String>,
     /// Per line, the page's text runs (in content order) it holds.
     pub line_runs: Vec<Vec<usize>>,
@@ -336,24 +364,41 @@ pub(super) struct Page {
     /// Text runs on the page; equals the inspection's non-empty text
     /// elements of the page, in the same order.
     pub run_count: usize,
+    /// Text runs that could not be decoded.
     pub undecoded: usize,
+    /// Real-valued TJ adjustments read as word gaps.
     pub real_gaps: usize,
+    /// Elements collected for inspection.
     pub elements: Vec<PdfElement>,
+    /// Inline images that were skipped.
     pub unsupported_inline_images: usize,
 }
 
+/// Reads one page's content streams and collects text runs, within limits.
 struct Reader {
+    /// Text runs so far.
     runs: Vec<Run>,
+    /// Text runs that could not be decoded.
     undecoded: usize,
+    /// Real-valued TJ adjustments read as word gaps.
     real_gaps: usize,
+    /// A word gap comes before the next run.
     pending_space: bool,
+    /// Content stream bytes still allowed.
     content_left: usize,
+    /// Operations still allowed.
     ops_left: usize,
+    /// Form uses still allowed.
     forms_left: usize,
+    /// Output text bytes still allowed.
     output_left: usize,
+    /// Collects inspection elements, when requested.
     collector: Option<Collector>,
+    /// Number of operations read so far.
     operation: usize,
+    /// Most path segments kept per path.
     max_segments: usize,
+    /// Inline images that were skipped.
     unsupported_inline_images: usize,
 }
 
@@ -870,11 +915,17 @@ pub(super) fn analyze_page(
 /// Positioned text used by the line builder. Shared by ordinary extraction and
 /// the image projection so both apply identical spacing and paragraph rules.
 pub(crate) struct LineRun<'a> {
+    /// Start position.
     pub x: f64,
+    /// End position.
     pub end: f64,
+    /// Baseline position.
     pub y: f64,
+    /// Text height.
     pub height: f64,
+    /// The text.
     pub text: &'a str,
+    /// A word gap comes before it.
     pub space: bool,
 }
 
@@ -888,8 +939,11 @@ pub(crate) fn build_lines(runs: &[LineRun<'_>]) -> Vec<String> {
 /// Lines with, per line, the indices of the runs in it and their byte
 /// ranges in the line text.
 pub(crate) struct IndexedLines {
+    /// The text lines.
     pub lines: Vec<String>,
+    /// The runs on each line.
     pub runs: Vec<Vec<usize>>,
+    /// Where each run's text sits in its line.
     pub ranges: Vec<Vec<Range<usize>>>,
 }
 

@@ -1,9 +1,15 @@
+// SPDX-FileCopyrightText: 2026 Bela Istvan MIHALIK
+// SPDX-License-Identifier: Apache-2.0
+
 //! Line-end de-hyphenation, adapted from the supplied Thinkerizer reference.
 use crate::{BlockKind, Document};
 
+/// Counts from joining hyphenated words.
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
 pub struct Stats {
+    /// Words joined.
     pub joined: usize,
+    /// Words left split because they were too long.
     pub skipped_long: usize,
 }
 

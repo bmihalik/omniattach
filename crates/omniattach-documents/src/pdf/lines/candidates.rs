@@ -1,42 +1,68 @@
+// SPDX-FileCopyrightText: 2026 Bela Istvan MIHALIK
+// SPDX-License-Identifier: Apache-2.0
+
 //! Lightweight inspection candidates, not recognized semantic content.
 use crate::{Error, Result};
 use serde::{Deserialize, Serialize};
 
+/// A rectangle in PDF user space.
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq)]
 pub struct PdfBounds {
+    /// Left edge.
     pub left: f64,
+    /// Bottom edge.
     pub bottom: f64,
+    /// Right edge.
     pub right: f64,
+    /// Top edge.
     pub top: f64,
+    /// True when the rectangle is estimated, as for text from font metrics.
     pub estimated: bool,
 }
 
+/// The kinds of elements found on a PDF page.
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
 pub enum PdfElementKind {
+    /// A text run.
     Text,
+    /// An image.
     Image,
+    /// Something that may be an equation.
     EquationCandidate,
+    /// Something that may be a table.
     TableCandidate,
 }
 
+/// Where an element is in the PDF structure.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 pub struct PdfElementAnchor {
+    /// Page number.
     pub page: u32,
     /// One-based operation visit within the page's expanded content traversal.
     pub operation_visit: usize,
+    /// The form XObjects the element is drawn inside, outermost first.
     pub form_path: Vec<(u32, u16)>,
+    /// The PDF object of the element, such as an image, if any.
     pub object_id: Option<(u32, u16)>,
+    /// The resource name used to draw it, if any.
     pub resource_name: Option<String>,
 }
 
+/// One element found on a PDF page.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct PdfElement {
+    /// Index of the element in page order, used to refer to it.
     pub sequence: usize,
+    /// What kind of element it is.
     pub kind: PdfElementKind,
+    /// Where it is in the PDF structure.
     pub anchor: PdfElementAnchor,
+    /// Its area on the page, if known.
     pub bounds: Option<PdfBounds>,
+    /// Its text, if any.
     pub text: Option<String>,
+    /// A word gap comes before this text run.
     pub word_gap_before: bool,
     /// Baseline angle in degrees counter-clockwise, only for visibly rotated
     /// text (at least 0.5 degrees). Bounds then enclose the rotated run.
@@ -45,18 +71,25 @@ pub struct PdfElement {
     /// Font of a text run (BaseFont without subset prefix), when named.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub font: Option<String>,
+    /// Width and height in pixels, for images.
     pub pixel_size: Option<[u32; 2]>,
+    /// The elements this one was worked out from.
     pub derived_from: Vec<usize>,
+    /// Why the element was reported, in words.
     pub evidence: Vec<String>,
 }
 
 /// One decoded text-show run for [`Collector::text`].
 pub(super) struct TextRun<'a> {
+    /// The decoded text, if any.
     pub text: Option<&'a str>,
+    /// The area of the run.
     pub area: Option<PdfBounds>,
     /// A word gap precedes the run.
     pub gap: bool,
+    /// Baseline angle in degrees, for rotated text.
     pub rotation: Option<f64>,
+    /// Font name, if known.
     pub font: Option<&'a str>,
 }
 
@@ -88,9 +121,13 @@ pub(super) fn bounds<I: IntoIterator<Item = [f64; 2]>>(
     Ok(result)
 }
 
+/// Collects the elements of one page, up to a limit.
 pub(super) struct Collector {
+    /// Page number.
     page: u32,
+    /// Most elements kept.
     max: usize,
+    /// The elements so far.
     elements: Vec<PdfElement>,
 }
 
@@ -249,10 +286,15 @@ fn math_hint(text: &str) -> bool {
                 && text.split_whitespace().count() <= 12))
 }
 
+/// The straight segments of the current path, up to a limit.
 pub(super) struct PathTrace {
+    /// Segments so far.
     segments: Vec<([f64; 2], [f64; 2])>,
+    /// The current point.
     current: Option<[f64; 2]>,
+    /// Start of the current subpath, for closing it.
     start: Option<[f64; 2]>,
+    /// Most segments kept.
     max: usize,
 }
 

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Bela Istvan MIHALIK
+// SPDX-License-Identifier: Apache-2.0
+
 //! Tests for the OCR callback on PDF pages without text.
 #![cfg(feature = "pdf")]
 use omniattach_documents::*;

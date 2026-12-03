@@ -1,8 +1,13 @@
+// SPDX-FileCopyrightText: 2026 Bela Istvan MIHALIK
+// SPDX-License-Identifier: Apache-2.0
+
 //! Document routes backed by omniattach-documents.
 use crate::*;
 use omniattach_documents::{Format as DocFormat, Limits, Options, PdfTableJoin};
 
+/// The built-in document converter for all document routes.
 pub(crate) struct DocumentConverter {
+    /// Runs the OCR and equation worker processes.
     #[cfg(feature = "backends")]
     runner: std::sync::Arc<dyn omniattach_backends::Runner>,
     /// Formula worker for the `pdf_image_equations` option.
@@ -58,16 +63,27 @@ fn document_format(format: Format) -> Option<DocFormat> {
     })
 }
 
+/// The document options of one request, after checking.
 struct DocumentConfig {
+    /// `ocr`: run OCR on pages without text.
     enabled: bool,
+    /// `ocr_language`: Tesseract language code.
     language: String,
+    /// `ocr_dpi`: resolution of the pages rendered for OCR.
     dpi: u32,
+    /// `dehyphenate_max_tokens`: how far to look when joining hyphenated words.
     dehyphenate_max_tokens: usize,
+    /// `limits`: size and count limits.
     limits: Limits,
+    /// `pdf_tables`: extract PDF tables.
     pdf_tables: bool,
+    /// `pdf_equations`: extract PDF equations.
     pdf_equations: bool,
+    /// `pdf_inline_math`: include inline math.
     pdf_inline_math: bool,
+    /// `pdf_image_equations`: recognize equation images with the worker.
     pdf_image_equations: bool,
+    /// `pdf_table_join`: rules for joining tables across pages.
     pdf_table_join: PdfTableJoin,
     /// A `pdf_*` option was given (they apply only to PDF documents).
     pdf_set: bool,

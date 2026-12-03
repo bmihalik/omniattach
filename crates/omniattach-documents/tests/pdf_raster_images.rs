@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Bela Istvan MIHALIK
+// SPDX-License-Identifier: Apache-2.0
+
 //! Tests for exporting raw and Flate PDF images as PNG.
 #![cfg(feature = "pdf")]
 use lopdf::{Object, Stream, dictionary};

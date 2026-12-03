@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Bela Istvan MIHALIK
+// SPDX-License-Identifier: Apache-2.0
+
 //! The facade engine: route registration, route selection, planning, and conversion of a staged
 //! copy of the input.
 
@@ -14,12 +17,17 @@ use std::{
 /// Input paths are job-local. original_name is metadata, not a path to use for reading.
 #[derive(Debug, Clone)]
 pub struct StagedInput {
+    /// Path of the staged input copy.
     pub path: PathBuf,
+    /// Directory for output files.
     pub output_dir: PathBuf,
+    /// Facts about the input file.
     pub source: SourceIdentity,
+    /// The input format.
     pub format: Format,
 }
 
+/// Turns a staged input into conversion output.
 pub trait Converter: Send + Sync {
     /// Converts the staged input for the request and returns the produced data.
     fn convert(
@@ -45,25 +53,36 @@ where
     }
 }
 
+/// A registered route and its converter.
 struct Entry {
+    /// The route.
     route: Route,
+    /// The converter that runs it.
     converter: Arc<dyn Converter>,
 }
 
+/// Which route would run for a request, and why.
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 pub struct Plan {
+    /// The chosen route.
     pub route: Route,
+    /// The detected input format.
     pub detection: Detection,
+    /// The requested goal.
     pub goal: Goal,
+    /// Notes about the choice.
     pub warnings: Vec<String>,
 }
 
 /// Immutable registry after build. Concurrent calls share converters, not job workspaces.
 pub struct OmniAttach {
+    /// Registered routes, by id.
     entries: BTreeMap<String, Entry>,
 }
 
+/// Builds an engine by registering routes.
 pub struct OmniAttachBuilder {
+    /// Routes registered so far, by id.
     entries: BTreeMap<String, Entry>,
 }
 

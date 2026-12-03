@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Bela Istvan MIHALIK
+// SPDX-License-Identifier: Apache-2.0
+
 //! Tables whose rulings are thin filled rectangles (`re f`).
 //!
 //! Rulings are merged across paints, then consecutive rows with identical
@@ -21,9 +24,13 @@ const MAX_RULINGS: usize = 4096;
 /// A horizontal or vertical ruling: `axis` is its centre line, `lo..hi` its extent.
 #[derive(Clone, Copy, Debug)]
 pub(super) struct Line {
+    /// True for a horizontal line.
     pub horizontal: bool,
+    /// Position across the line: y for horizontal lines, x for vertical ones.
     pub axis: f64,
+    /// Start along the line.
     pub lo: f64,
+    /// End along the line.
     pub hi: f64,
 }
 

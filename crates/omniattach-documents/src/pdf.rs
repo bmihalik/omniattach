@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Bela Istvan MIHALIK
+// SPDX-License-Identifier: Apache-2.0
+
 //! PDF reader: text lines per page with page furniture removed, paragraphs, outline headings,
 //! images, and in place of their text the tables and equations found by the element detectors;
 //! also the raw content inspection report.
@@ -16,11 +19,17 @@ const MAX_OUTLINE_DEPTH: u32 = 32;
 /// Raw content-order inventory, separate from canonical text/Markdown extraction.
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize, PartialEq)]
 pub struct PdfInspection {
+    /// Version of the report format.
     pub schema_version: String,
+    /// Facts about the PDF file.
     pub source: Source,
+    /// Number of pages.
     pub page_count: usize,
+    /// The coordinate system of the bounds.
     pub coordinate_space: String,
+    /// The elements found, in page order.
     pub elements: Vec<PdfElement>,
+    /// Warnings found while reading.
     pub diagnostics: Vec<Diagnostic>,
 }
 
@@ -425,7 +434,9 @@ fn emit_once(
 /// Paragraph text being assembled, with its inline math.
 #[derive(Default)]
 struct Paragraph {
+    /// The paragraph text.
     text: String,
+    /// Inline math in the text.
     math: Vec<crate::InlineMath>,
 }
 

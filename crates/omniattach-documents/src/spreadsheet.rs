@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Bela Istvan MIHALIK
+// SPDX-License-Identifier: Apache-2.0
+
 //! Spreadsheets: XLSX, XLSM, XLSB and XLS through calamine, and ODS from its content.xml, one
 //! table per sheet.
 

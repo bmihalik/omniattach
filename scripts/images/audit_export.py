@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# SPDX-FileCopyrightText: 2026 Bela Istvan MIHALIK
+# SPDX-License-Identifier: Apache-2.0
+
 """Audit a native pdf-images CLI export using only Python 3.10+ stdlib.
 
 No extracted prose is printed. Exact comparisons are not semantic fidelity scores.

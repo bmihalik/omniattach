@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# SPDX-FileCopyrightText: 2026 Bela Istvan MIHALIK
+# SPDX-License-Identifier: Apache-2.0
+
 """Opt-in equation recognition comparison. Backends receive paths, never labels."""
 import argparse
 import hashlib

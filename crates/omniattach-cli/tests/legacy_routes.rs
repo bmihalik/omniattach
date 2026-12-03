@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Bela Istvan MIHALIK
+// SPDX-License-Identifier: Apache-2.0
+
 //! Tests that the legacy Office routes (DOC, RTF, PPT through LibreOffice) appear only with
 //! `--external-backends`.
 #![cfg(all(feature = "backends", feature = "documents"))]

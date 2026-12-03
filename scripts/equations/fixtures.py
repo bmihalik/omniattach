@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# SPDX-FileCopyrightText: 2026 Bela Istvan MIHALIK
+# SPDX-License-Identifier: Apache-2.0
+
 """Generate local synthetic equation fixtures; never run an OCR model."""
 import argparse
 import hashlib

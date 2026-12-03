@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Bela Istvan MIHALIK
+// SPDX-License-Identifier: Apache-2.0
+
 //! Fallback for filled-rule tables without outer vertical borders.
 //!
 //! Needs at least three horizontal rules of equal extent and two interior

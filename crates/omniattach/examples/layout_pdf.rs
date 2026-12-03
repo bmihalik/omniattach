@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Bela Istvan MIHALIK
+// SPDX-License-Identifier: Apache-2.0
+
 //! Example: converts a PDF with an external layout backend (MinerU or Marker) through the
 //! facade. Needs the `backends` feature.
 

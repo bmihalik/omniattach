@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 Bela Istvan MIHALIK
+# SPDX-License-Identifier: Apache-2.0
+
 """Score `omniattach pdf-equations` against a paper's LaTeX source.
 
 Usage: native_vs_source.py PAPER.pdf SOURCE_DIR [--binary target/debug/omniattach] [-v]

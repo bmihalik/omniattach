@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Bela Istvan MIHALIK
+// SPDX-License-Identifier: Apache-2.0
+
 //! Display equations typeset as native PDF text (TeX, Word, browsers).
 //!
 //! Lines that are not prose and carry math evidence (math fonts, math
@@ -19,19 +22,26 @@ pub const NATIVE_EQUATION_SCHEMA: &str = "omniattach/pdf-native-equations/0.2";
 /// math in prose lines (`display: false`), in page and reading order.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct PdfEquationScan {
+    /// Version of the result format.
     pub schema_version: String,
+    /// Name of the PDF file.
     pub source: String,
+    /// SHA-256 hash of the PDF.
     pub source_sha256: String,
+    /// The equations found.
     pub equations: Vec<PdfEquation>,
+    /// Notes about the scan.
     pub warnings: Vec<String>,
 }
 
 /// One equation rebuilt from positioned text.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct PdfEquation {
+    /// Page where the equation starts.
     pub page: u32,
     /// Equation number without parentheses, e.g. `3` or `2.1a`.
     pub number: Option<String>,
+    /// Its area on the page.
     pub bounds: PdfBounds,
     /// Best-effort LaTeX reconstruction.
     pub latex: String,
@@ -53,6 +63,7 @@ pub struct PdfEquation {
     /// `page` and `bounds` describe the part on the first page.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub end_page: Option<u32>,
+    /// Notes about this equation.
     pub warnings: Vec<String>,
 }
 
@@ -181,19 +192,28 @@ pub(crate) fn equations_from_report(
 /// top and bottom of the page body (running headers and page numbers
 /// left out).
 struct PageScan {
+    /// Page number.
     page: u32,
+    /// The equations found.
     found: Vec<Found>,
+    /// Top of the page body.
     top: f64,
+    /// Bottom of the page body.
     bottom: f64,
+    /// Typical font size on the page.
     h: f64,
 }
 
 /// An equation with, for displays, its layout rows and the x of the first
 /// relation in its first and last row.
 struct Found {
+    /// The equation.
     equation: PdfEquation,
+    /// Layout rows of a display.
     rows: Vec<Vec<layout::Node>>,
+    /// x of the first relation in the first row.
     first_x: Option<f64>,
+    /// x of the first relation in the last row.
     last_x: Option<f64>,
 }
 
@@ -311,18 +331,30 @@ fn body_extent(mut boxes: Vec<(f64, f64)>, h: f64) -> (f64, f64) {
     (top, boxes[k].0)
 }
 
+/// One text run, as the equation reader sees it.
 #[derive(Clone, Debug)]
 struct Run {
+    /// The inspection element it comes from.
     sequence: usize,
+    /// The text.
     text: String,
+    /// Font name.
     font: String,
+    /// Left edge.
     l: f64,
+    /// Bottom edge.
     b: f64,
+    /// Right edge.
     r: f64,
+    /// Top edge.
     t: f64,
+    /// Baseline position.
     base: f64,
+    /// Font size.
     size: f64,
+    /// True for a math font.
     math_font: bool,
+    /// The box is a guess and does not vote on the baseline.
     neutral: bool,
 }
 
@@ -439,14 +471,22 @@ fn equation_number(text: &str) -> Option<String> {
     ok.then(|| inner.to_string())
 }
 
+/// A group of runs on one line that may form an equation.
 #[derive(Clone, Debug, Default)]
 struct Segment {
+    /// Indexes of the runs.
     runs: Vec<usize>,
+    /// Left edge.
     l: f64,
+    /// Bottom edge.
     b: f64,
+    /// Right edge.
     r: f64,
+    /// Top edge.
     t: f64,
+    /// Largest font size.
     max_size: f64,
+    /// The equation number and the run it comes from, if any.
     number: Option<(String, usize)>,
     /// Has math fonts or symbols (blocks need at least one such segment).
     evidence: bool,

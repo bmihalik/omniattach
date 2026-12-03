@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Bela Istvan MIHALIK
+// SPDX-License-Identifier: Apache-2.0
+
 //! Page-local table discovery and candidate conversion.
 //!
 //! Strict detectors, selected by the page's painting style, run first:
@@ -24,8 +27,11 @@ use std::{io::Read, path::Path};
 #[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
 pub enum PdfTableDetector {
+    /// A grid drawn with stroked lines.
     StrokedGrid,
+    /// A grid drawn with thin filled rectangles.
     FilledGrid,
+    /// Horizontal rules without vertical ones.
     OpenRows,
     /// Rules plus text alignment; boundaries are inferred.
     Layout,
@@ -67,11 +73,17 @@ impl PdfTableDetector {
 /// valid for the same input bytes.
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 pub struct PdfTableCandidate {
+    /// Index of the candidate on the page.
     pub candidate: usize,
+    /// The detector that found it.
     pub detector: PdfTableDetector,
+    /// Page number.
     pub page: u32,
+    /// Column boundaries, left to right.
     pub x_boundaries: Vec<f64>,
+    /// Row boundaries.
     pub y_boundaries: Vec<f64>,
+    /// Merged cells, if any.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub cell_spans: Vec<PdfTableSpan>,
     /// Reading frame of the boundaries; see [`PdfTableGrid::rotation`].
@@ -93,13 +105,20 @@ impl PdfTableCandidate {
     }
 }
 
+/// The table candidates found on one PDF page.
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 pub struct PdfTableDiscovery {
+    /// Version of the result format.
     pub schema_version: String,
+    /// Name of the PDF file.
     pub source: String,
+    /// SHA-256 hash of the PDF.
     pub source_sha256: String,
+    /// Page number.
     pub page: u32,
+    /// The candidates found.
     pub candidates: Vec<PdfTableCandidate>,
+    /// Notes, such as why the strict detectors declined.
     pub warnings: Vec<String>,
 }
 
@@ -363,9 +382,11 @@ pub(super) fn read(path: &Path, options: &Options) -> Result<Vec<u8>> {
 
 /// Decoded content of one page.
 struct PageContent {
+    /// The page's decoded content stream.
     content: Content,
     /// Rotate and UserUnit are defaults.
     default_page: bool,
+    /// The page's media box, if valid.
     media_box: Option<[f64; 4]>,
 }
 

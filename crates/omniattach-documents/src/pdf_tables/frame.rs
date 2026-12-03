@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Bela Istvan MIHALIK
+// SPDX-License-Identifier: Apache-2.0
+
 //! Reading frames: tables whose text runs up (90) or down (270) the page are
 //! detected and converted in the page rotated so that their text is upright.
 use crate::{PdfElement, PdfElementKind};

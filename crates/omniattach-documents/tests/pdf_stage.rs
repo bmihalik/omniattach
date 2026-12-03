@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Bela Istvan MIHALIK
+// SPDX-License-Identifier: Apache-2.0
+
 //! Test that PDF bookmarks become headings.
 #![cfg(feature = "pdf")]
 use omniattach_documents::*;

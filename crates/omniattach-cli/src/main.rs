@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Bela Istvan MIHALIK
+// SPDX-License-Identifier: Apache-2.0
+
 //! The `omniattach` command-line program: parses the arguments, builds the engine and prints
 //! results or a JSON error.
 

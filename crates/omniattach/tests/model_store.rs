@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Bela Istvan MIHALIK
+// SPDX-License-Identifier: Apache-2.0
+
 //! Tests for the Hugging Face model store: offline use of the cache, validation, corruption and
 //! limits.
 #![cfg(feature = "backends")]

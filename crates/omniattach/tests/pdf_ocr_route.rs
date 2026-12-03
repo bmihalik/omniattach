@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Bela Istvan MIHALIK
+// SPDX-License-Identifier: Apache-2.0
+
 //! Tests for the `ocr` option of the documents route on scanned PDFs, with fake pdftoppm and
 //! tesseract.
 #![cfg(all(feature = "documents", feature = "backends"))]
@@ -36,6 +39,7 @@ const FAKE_TSV: &str = "level\tpage_num\tblock_num\tpar_num\tline_num\tword_num\
 5\t1\t1\t1\t1\t1\t10\t20\t30\t40\t95.5\tScanned\n\
 5\t1\t1\t1\t1\t2\t50\t20\t35\t40\t92.0\twords\n";
 
+/// A runner that fakes the page renderer and Tesseract.
 struct FakeOcrRunner;
 
 impl omniattach::backends::Runner for FakeOcrRunner {

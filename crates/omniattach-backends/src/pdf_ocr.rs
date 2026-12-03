@@ -1,14 +1,22 @@
+// SPDX-FileCopyrightText: 2026 Bela Istvan MIHALIK
+// SPDX-License-Identifier: Apache-2.0
+
 //! Page OCR for scanned PDFs: renders a page with pdftoppm and reads its words with Tesseract
 //! (TSV output with boxes and confidence).
 
 use crate::{BackendContext, Error, Result, TextUnit, Tool, parse_tesseract_tsv};
 use std::path::Path;
 
+/// OCR for PDF pages: each page is rendered to an image and read by Tesseract.
 #[derive(Debug, Clone)]
 pub struct PdfPageOcr {
+    /// The program that renders pages to images.
     pub rasterizer: Tool,
+    /// The Tesseract program.
     pub tesseract: Tool,
+    /// Tesseract language code, such as `eng`.
     pub language: String,
+    /// Resolution of the rendered pages.
     pub dpi: u32,
 }
 
@@ -178,7 +186,9 @@ mod tests {
 5\t1\t1\t1\t1\t1\t10\t20\t30\t40\t95.5\tScanned\n\
 5\t1\t1\t1\t1\t2\t50\t20\t35\t40\t92.0\twords\n";
 
+    /// A runner that records the commands and writes fake output.
     struct FakeRunner {
+        /// The arguments of every command run.
         calls: std::sync::Mutex<Vec<Vec<String>>>,
     }
 

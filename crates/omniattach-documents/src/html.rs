@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Bela Istvan MIHALIK
+// SPDX-License-Identifier: Apache-2.0
+
 //! HTML reader (also used for EPUB chapters and Kindle books): headings, paragraphs, lists,
 //! quotes, code, tables and MathML or TeX math.
 
@@ -53,7 +56,9 @@ fn math_node(node: ego_tree::NodeRef<'_, Node>, depth: usize) -> MathNode {
 
 /// Text of a block with its MathML formulas as LaTeX spans.
 struct Rich {
+    /// The plain text.
     text: String,
+    /// Inline math found in the text.
     math: Vec<crate::InlineMath>,
     /// The only content is one `display="block"` formula.
     display: bool,
@@ -218,6 +223,7 @@ fn selected_ancestor(element: ElementRef<'_>) -> bool {
 /// How the HTML was written.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Flavor {
+    /// Ordinary HTML.
     Html,
     /// KindleGen MOBI 6 markup: headings are `<font size>` paragraphs.
     Mobi,

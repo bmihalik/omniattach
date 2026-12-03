@@ -1,16 +1,28 @@
+// SPDX-FileCopyrightText: 2026 Bela Istvan MIHALIK
+// SPDX-License-Identifier: Apache-2.0
+
 //! Checked HUFF/CDIC decoding. No dictionary expansion cache or unbounded recursion.
 use super::{append, invalid, u16_at, u32_at};
 use crate::{Error, Result};
 
+/// One entry of a CDIC dictionary.
 struct Phrase<'a> {
+    /// The entry data.
     bytes: &'a [u8],
+    /// True when the data is plain text; otherwise it is coded again.
     literal: bool,
 }
 
+/// A HUFF/CDIC decoder for MOBI text records.
 pub(super) struct Decoder<'a> {
+    /// Lookup by the top 8 bits of a code: code length, whether it is final, and the maximum
+    /// code.
     fast: [(usize, bool, u64); 256],
+    /// Smallest code of each length.
     minimum: [u64; 33],
+    /// Largest code of each length.
     maximum: [u64; 33],
+    /// The dictionary entries.
     phrases: Vec<Phrase<'a>>,
 }
 

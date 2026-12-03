@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Bela Istvan MIHALIK
+// SPDX-License-Identifier: Apache-2.0
+
 //! `pdf-equations`: argument parsing and the real binary on a generated PDF.
 use clap::Parser;
 use omniattach_cli::args::{Cli, Command, TableOutputFormat};

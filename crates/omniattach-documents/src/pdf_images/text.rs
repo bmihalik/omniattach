@@ -1,11 +1,17 @@
+// SPDX-FileCopyrightText: 2026 Bela Istvan MIHALIK
+// SPDX-License-Identifier: Apache-2.0
+
 //! Conservative text assembly over inspection bounds, using the same line
 //! builder as ordinary extraction.
 use crate::pdf::lines::{LineRun, build_lines};
 use crate::{BlockKind, Document, Error, Options, PdfElement, Result, SourceSpan};
 
+/// Joins text elements into paragraphs.
 #[derive(Default)]
 pub(super) struct Assembler<'a> {
+    /// Text elements of the current paragraph.
     pending: Vec<&'a PdfElement>,
+    /// Text bytes written so far, checked against a limit.
     output_bytes: u64,
 }
 

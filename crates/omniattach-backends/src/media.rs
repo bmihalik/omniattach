@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Bela Istvan MIHALIK
+// SPDX-License-Identifier: Apache-2.0
+
 //! Audio and video backends built on ffmpeg and ffprobe: audio extraction, media probing and
 //! video frame sampling.
 
@@ -24,8 +27,10 @@ fn input(tool: &Tool, ws: &Workspace, verbose: bool) -> crate::CommandSpec {
         .arg(ws.input.as_os_str())
 }
 
+/// Audio extraction with FFmpeg.
 #[derive(Debug, Clone)]
 pub struct FfmpegAudio {
+    /// The FFmpeg program and its environment.
     pub tool: Tool,
 }
 
@@ -99,8 +104,10 @@ impl Backend for FfmpegAudio {
     }
 }
 
+/// Media file details with ffprobe.
 #[derive(Debug, Clone)]
 pub struct Ffprobe {
+    /// The ffprobe program and its environment.
     pub tool: Tool,
 }
 
@@ -154,6 +161,7 @@ impl Backend for Ffprobe {
     }
 }
 
+/// Which video frames to keep.
 #[derive(Debug, Clone)]
 pub enum FrameSelection {
     /// First frame plus cuts passing FFmpeg's native scene score threshold.
@@ -162,11 +170,16 @@ pub enum FrameSelection {
     Interval { interval_ms: u64 },
 }
 
+/// Video frame extraction with FFmpeg.
 #[derive(Debug, Clone)]
 pub struct FfmpegFrames {
+    /// The FFmpeg program and its environment.
     pub tool: Tool,
+    /// Which frames to keep.
     pub selection: FrameSelection,
+    /// Most frames kept.
     pub max_frames: usize,
+    /// Width of the saved frames in pixels.
     pub width: u32,
 }
 

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Bela Istvan MIHALIK
+// SPDX-License-Identifier: Apache-2.0
+
 //! Tests for the PDF content inspection report: order, forms, hints, budgets and source
 //! identity.
 #![cfg(feature = "pdf")]

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Bela Istvan MIHALIK
+// SPDX-License-Identifier: Apache-2.0
+
 //! The portable text route: exact UTF-8/UTF-16 text and Markdown files, with no external tools.
 
 use crate::*;
@@ -44,6 +47,7 @@ fn read(input: &StagedInput, context: &JobContext) -> Result<String> {
     Ok(text)
 }
 
+/// Converts plain text files without external tools.
 struct TextConverter;
 
 impl Converter for TextConverter {

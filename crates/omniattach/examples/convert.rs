@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Bela Istvan MIHALIK
+// SPDX-License-Identifier: Apache-2.0
+
 //! Example: converts a file with the default facade routes and prints the manifest. Usage:
 //! `convert INPUT [NEW_EXPORT_DIRECTORY]`.
 

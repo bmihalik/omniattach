@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Bela Istvan MIHALIK
+// SPDX-License-Identifier: Apache-2.0
+
 //! Unicode math characters and layout nodes to LaTeX.
 use super::layout::Node;
 pub(super) use crate::math::chars::*;

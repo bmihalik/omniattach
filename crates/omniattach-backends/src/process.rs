@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Bela Istvan MIHALIK
+// SPDX-License-Identifier: Apache-2.0
+
 //! Running external tools safely: command specs, run options (timeout, output caps,
 //! cancellation) and a Unix runner that kills the whole process group on timeout or
 //! cancellation.
@@ -14,6 +17,7 @@ use std::{
     time::Duration,
 };
 
+/// A shared flag that asks running processes to stop.
 #[derive(Debug, Clone, Default)]
 pub struct CancellationToken(Arc<AtomicBool>);
 
@@ -29,11 +33,16 @@ impl CancellationToken {
     }
 }
 
+/// Limits for running an external process.
 #[derive(Debug, Clone)]
 pub struct RunOptions {
+    /// Longest time the process may run.
     pub timeout: Duration,
+    /// Most standard output kept.
     pub max_stdout_bytes: usize,
+    /// Most standard error kept.
     pub max_stderr_bytes: usize,
+    /// Flag that stops the process when set.
     pub cancellation: CancellationToken,
 }
 
@@ -49,14 +58,18 @@ impl Default for RunOptions {
     }
 }
 
+/// An external command to run.
 #[derive(Debug, Clone)]
 pub struct CommandSpec {
+    /// Path of the program.
     pub program: PathBuf,
     /// Each entry is one argument; never evaluated by a shell.
     pub args: Vec<OsString>,
+    /// Working directory.
     pub cwd: PathBuf,
     /// False by default; only a small system environment allowlist is retained.
     pub inherit_env: bool,
+    /// Extra environment variables.
     pub env: BTreeMap<OsString, OsString>,
 }
 
@@ -89,10 +102,14 @@ impl CommandSpec {
     }
 }
 
+/// What a finished process produced.
 #[derive(Debug, Clone)]
 pub struct ProcessOutput {
+    /// Standard output.
     pub stdout: Vec<u8>,
+    /// Standard error.
     pub stderr: Vec<u8>,
+    /// How long the process ran.
     pub elapsed: Duration,
 }
 
@@ -115,6 +132,7 @@ pub trait Runner: Send + Sync {
     fn run(&self, spec: &CommandSpec, options: &RunOptions) -> Result<ProcessOutput>;
 }
 
+/// The real runner, which starts operating system processes.
 #[derive(Debug, Clone, Copy, Default)]
 pub struct ProcessRunner;
 
@@ -140,6 +158,7 @@ mod unix {
         Ok(())
     }
 
+    /// A child process whose whole process group is killed when dropped.
     struct Group(Child);
 
     impl Drop for Group {

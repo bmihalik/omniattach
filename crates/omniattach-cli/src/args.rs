@@ -1,8 +1,12 @@
+// SPDX-FileCopyrightText: 2026 Bela Istvan MIHALIK
+// SPDX-License-Identifier: Apache-2.0
+
 //! Command-line arguments of `omniattach`: global flags, subcommands and their options.
 
 use clap::{Args, Parser, Subcommand, ValueEnum};
 use std::path::PathBuf;
 
+// Command line arguments; the doc text of each field is its `--help` text.
 #[derive(Debug, Parser)]
 #[command(
     name = "omniattach",
@@ -19,12 +23,15 @@ pub struct Cli {
     /// Register whisper-cpp using this model (requires --external-backends).
     #[arg(long, global = true)]
     pub whisper_model: Option<PathBuf>,
+    /// Spoken language for transcription, or `auto`.
     #[arg(long, global = true, default_value = "auto")]
     pub language: String,
+    /// The subcommand to run.
     #[command(subcommand)]
     pub command: Command,
 }
 
+// The subcommands.
 #[derive(Debug, Subcommand)]
 pub enum Command {
     /// Describe compiled support and registered routes, not tool health.
@@ -93,13 +100,18 @@ impl LimitArgs {
     }
 }
 
+// Arguments of `pdf-tables`.
 #[derive(Debug, Args)]
 pub struct PdfTablesArgs {
+    /// The PDF file.
     pub input: PathBuf,
+    /// Page number, from 1.
     #[arg(long, value_parser = clap::value_parser!(u32).range(1..))]
     pub page: u32,
+    /// Largest accepted input file.
     #[arg(long, default_value_t = 536870912)]
     pub max_input_bytes: u64,
+    /// Largest accepted output.
     #[arg(long, default_value_t = 16777216)]
     pub max_output_bytes: u64,
     /// Scanned page: render it and run OCR (executes pdftoppm and tesseract
@@ -112,27 +124,34 @@ pub struct PdfTablesArgs {
     /// Raster resolution for --ocr.
     #[arg(long, default_value_t = 300, value_parser = clap::value_parser!(u32).range(72..=1200))]
     pub ocr_dpi: u32,
+    /// Size and count limits.
     #[command(flatten)]
     pub limits: LimitArgs,
 }
 
+// Arguments of `pdf-table`.
 #[derive(Debug, Args)]
 pub struct PdfTableArgs {
+    /// The file, page and limits.
     #[command(flatten)]
     pub selection: PdfTablesArgs,
     /// One-based candidate number local to the selected page, not an inspection ID.
     #[arg(long)]
     pub candidate: usize,
+    /// Output format.
     #[arg(long, value_enum, default_value = "json")]
     pub output_format: TableOutputFormat,
 }
 
+// Arguments of `pdf-equations`.
 #[derive(Debug, Args)]
 pub struct PdfEquationsArgs {
+    /// The PDF file.
     pub input: PathBuf,
     /// One-based page; all pages when omitted.
     #[arg(long, value_parser = clap::value_parser!(u32).range(1..))]
     pub page: Option<u32>,
+    /// Output format.
     #[arg(long, value_enum, default_value = "json")]
     pub output_format: TableOutputFormat,
     /// Also report inline math found inside prose lines.
@@ -146,28 +165,38 @@ pub struct PdfEquationsArgs {
     /// $OMNIATTACH_PDF_EQUATION_WORKER_CONFIG.
     #[arg(long)]
     pub worker_config: Option<PathBuf>,
+    /// Largest accepted input file.
     #[arg(long, default_value_t = 536870912)]
     pub max_input_bytes: u64,
+    /// Largest accepted output.
     #[arg(long, default_value_t = 16777216)]
     pub max_output_bytes: u64,
+    /// Size and count limits.
     #[command(flatten)]
     pub limits: LimitArgs,
 }
 
+// Arguments of `pdf-tables-all`.
 #[derive(Debug, Args)]
 pub struct PdfTablesAllArgs {
+    /// The PDF file.
     pub input: PathBuf,
     /// One-based page or inclusive range, e.g. `4` or `6-18`; all pages when omitted.
     #[arg(long, value_parser = parse_pages)]
     pub pages: Option<(u32, u32)>,
+    /// Rules for joining tables across pages.
     #[command(flatten)]
     pub join: JoinArgs,
+    /// Output format.
     #[arg(long, value_enum, default_value = "json")]
     pub output_format: TableOutputFormat,
+    /// Largest accepted input file.
     #[arg(long, default_value_t = 536870912)]
     pub max_input_bytes: u64,
+    /// Largest accepted output.
     #[arg(long, default_value_t = 16777216)]
     pub max_output_bytes: u64,
+    /// Size and count limits.
     #[command(flatten)]
     pub limits: LimitArgs,
 }
@@ -203,16 +232,24 @@ pub struct JoinArgs {
     pub split_rows: Option<SplitRowsArg>,
 }
 
+// What may stand between two parts of a table on consecutive pages.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
 pub enum JoinBetweenArg {
+    /// Only running headers, footers, page numbers and continuation markers.
     Furniture,
+    /// Anything; join whenever the columns match.
     Any,
 }
 
+// When to merge a row split across a page break.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
 pub enum SplitRowsArg {
+    /// When the two rows fill different columns or the continuation leaves the identity column
+    /// empty.
     Auto,
+    /// Always merge them.
     Always,
+    /// Keep them as two rows.
     Never,
 }
 
@@ -235,46 +272,65 @@ pub fn parse_pages(text: &str) -> std::result::Result<(u32, u32), String> {
     Ok((first, last))
 }
 
+// Output format of the table and equation commands.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
 pub enum TableOutputFormat {
+    /// JSON.
     Json,
+    /// Markdown.
     Markdown,
 }
 
+// Arguments of `probe`.
 #[derive(Debug, Args)]
 pub struct ProbeArgs {
+    /// The file to probe.
     pub input: PathBuf,
+    /// Largest accepted input file.
     #[arg(long, default_value_t = 536870912)]
     pub max_input_bytes: u64,
 }
 
+// Arguments of `xml-probe`.
 #[derive(Debug, Args)]
 pub struct XmlArgs {
+    /// The XML file.
     pub input: PathBuf,
+    /// Largest accepted input file.
     #[arg(long, default_value_t = 16777216)]
     pub max_input_bytes: u64,
+    /// Deepest nesting read.
     #[arg(long, default_value_t = 128)]
     pub max_depth: usize,
+    /// Most element paths reported.
     #[arg(long, default_value_t = 10000)]
     pub max_paths: usize,
+    /// Most attribute names counted.
     #[arg(long, default_value_t = 100000)]
     pub max_attributes: usize,
+    /// Time limit in milliseconds.
     #[arg(long, default_value_t = 30000)]
     pub timeout_ms: u64,
 }
 
+// Arguments shared by `plan` and `convert`.
 #[derive(Debug, Clone, Args)]
 pub struct RequestArgs {
+    /// The input file.
     pub input: PathBuf,
+    /// What to make, such as `extract` or `markdown`.
     #[arg(long, default_value = "extract")]
     pub goal: String,
     /// Explicit format override.
     #[arg(long)]
     pub format: Option<String>,
+    /// Route to use instead of choosing one automatically.
     #[arg(long)]
     pub route: Option<String>,
+    /// Route options as JSON text.
     #[arg(long, conflicts_with = "options_file")]
     pub options_json: Option<String>,
+    /// Route options from a JSON file.
     #[arg(long, conflicts_with = "options_json")]
     pub options_file: Option<PathBuf>,
     /// Document-route joined-word token estimate, 0..=64; 0 disables (default 6).
@@ -283,15 +339,19 @@ pub struct RequestArgs {
     /// Permit execution of registered external routes.
     #[arg(long)]
     pub allow_external: bool,
+    /// Largest accepted input file.
     #[arg(long, default_value_t = 536870912)]
     pub max_input_bytes: u64,
+    /// Largest total size of output files.
     #[arg(long, default_value_t = 536870912)]
     pub max_export_bytes: u64,
+    /// Most output files.
     #[arg(long, default_value_t = 10000)]
     pub max_export_files: usize,
     /// Cooperative deadline; zero means immediate.
     #[arg(long)]
     pub timeout_ms: Option<u64>,
+    /// Directory for temporary files.
     #[arg(long)]
     pub scratch_parent: Option<PathBuf>,
     /// Document limits, sent as the `limits` route option.
@@ -320,34 +380,47 @@ pub struct RequestArgs {
     pub xml_mapping: Option<PathBuf>,
 }
 
+// Arguments of `plan`.
 #[derive(Debug, Args)]
 pub struct PlanArgs {
+    /// The request.
     #[command(flatten)]
     pub request: RequestArgs,
 }
 
+// Arguments of `convert`.
 #[derive(Debug, Args)]
 pub struct ConvertArgs {
+    /// The request.
     #[command(flatten)]
     pub request: RequestArgs,
     /// NEW output directory; parent must exist.
     #[arg(short, long)]
     pub output: PathBuf,
+    /// What to print on standard output.
     #[arg(long,value_enum,default_value_t=StdoutMode::Manifest)]
     pub stdout: StdoutMode,
+    /// How to report progress.
     #[arg(long,value_enum,default_value_t=ProgressMode::None)]
     pub progress: ProgressMode,
 }
 
+// What `convert` prints on standard output.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
 pub enum StdoutMode {
+    /// The manifest as JSON.
     Manifest,
+    /// The extracted text.
     Text,
+    /// Nothing.
     None,
 }
 
+// How `convert` reports progress.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
 pub enum ProgressMode {
+    /// No progress.
     None,
+    /// One JSON line per event on standard error.
     Ndjson,
 }

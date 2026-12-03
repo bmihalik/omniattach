@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# SPDX-FileCopyrightText: 2026 Bela Istvan MIHALIK
+# SPDX-License-Identifier: Apache-2.0
+
 """Independent PDF parser/renderer checks. This is not an OCR accuracy test."""
 import argparse
 import hashlib

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Bela Istvan MIHALIK
+// SPDX-License-Identifier: Apache-2.0
+
 //! Adapter that turns any document extraction function into a facade converter; its result is
 //! kept unchanged as a payload.
 
@@ -6,7 +9,9 @@ use crate::*;
 /// Signature-neutral adapter: caller supplies the ACTUAL document crate extraction API.
 /// The returned serializable document is retained unchanged as a namespaced payload.
 pub struct DocumentAdapter<F> {
+    /// Schema name of the payload.
     schema: String,
+    /// The function that converts a file to a document.
     extract: F,
 }
 

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Bela Istvan MIHALIK
+// SPDX-License-Identifier: Apache-2.0
+
 //! Native-text display equations rebuilt as LaTeX.
 //!
 //! Real papers are `#[ignore]`d and read from a directory, so the PDFs never

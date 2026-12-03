@@ -1,4 +1,7 @@
 #![cfg(feature = "pdf")]
+// SPDX-FileCopyrightText: 2026 Bela Istvan MIHALIK
+// SPDX-License-Identifier: Apache-2.0
+
 //! Opt-in checks against the equation corpus from `scripts/equations/fixtures.py`.
 //! See scripts/README.md; run with `OMNIATTACH_EQUATION_CORPUS=DIR ... -- --ignored`.
 use omniattach_documents::*;
@@ -6,8 +9,11 @@ use serde_json::Value;
 use sha2::{Digest, Sha256};
 use std::{io::Cursor, path::PathBuf, sync::Arc};
 
+/// The synthetic equation fixtures made by `scripts/equations/fixtures.py`.
 struct Corpus {
+    /// Directory of the fixtures.
     root: PathBuf,
+    /// The fixture manifest.
     manifest: Value,
 }
 

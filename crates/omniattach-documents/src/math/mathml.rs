@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Bela Istvan MIHALIK
+// SPDX-License-Identifier: Apache-2.0
+
 //! Presentation MathML to LaTeX. Works on [`MathNode`], a small owned
 //! tree that both the XML reader (ODF formula objects) and the HTML reader
 //! (EPUB) can build. A TeX annotation, when present, is used as is.
@@ -6,11 +9,16 @@ use super::{MAX_DEPTH, Out, accent, fence, group, token};
 /// MathML element or text, namespace-free (local names).
 #[derive(Debug, Clone)]
 pub(crate) enum MathNode {
+    /// An element with its attributes and children.
     Element {
+        /// Local name, such as `mfrac`.
         name: String,
+        /// Attributes as name and value pairs.
         attrs: Vec<(String, String)>,
+        /// Child nodes.
         children: Vec<MathNode>,
     },
+    /// Text content.
     Text(String),
 }
 

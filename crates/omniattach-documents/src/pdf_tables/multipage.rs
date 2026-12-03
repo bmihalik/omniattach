@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Bela Istvan MIHALIK
+// SPDX-License-Identifier: Apache-2.0
+
 //! Every table of a page range, with tables continued over page breaks
 //! joined into one.
 //!
@@ -24,11 +27,15 @@ pub const TABLE_SET_SCHEMA: &str = "omniattach/pdf-table-set/0.2";
 /// All tables of the scanned pages.
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 pub struct PdfTableSet {
+    /// Version of the result format.
     pub schema_version: String,
+    /// Name of the PDF file.
     pub source: String,
+    /// SHA-256 hash of the PDF.
     pub source_sha256: String,
     /// Scanned pages, one-based.
     pub pages: Vec<u32>,
+    /// The tables found, joined across pages.
     pub tables: Vec<PdfTable>,
     /// The join settings used.
     pub join: PdfTableJoin,
@@ -41,19 +48,27 @@ pub struct PdfTableSet {
 pub struct PdfTable {
     /// First and last page.
     pub page: u32,
+    /// Last page of the table.
     pub end_page: u32,
     /// The per-page grids this table was built from, in order.
     pub parts: Vec<PdfTablePart>,
+    /// Number of columns.
     pub columns: usize,
+    /// Number of rows.
     pub rows: usize,
+    /// True when the first row is a header.
     pub first_row_is_header: bool,
     /// Header rows dropped because a continuation repeated them.
     pub repeated_headers_removed: usize,
     /// Rows broken by a page break and merged back into one.
     pub split_rows_merged: usize,
+    /// The table as Markdown.
     pub markdown: String,
+    /// The inspection elements whose text is in the table.
     pub source_sequences: Vec<usize>,
+    /// Notes about the table.
     pub warnings: Vec<String>,
+    /// Cell texts by row, used while joining.
     #[serde(skip)]
     cells: Vec<Vec<String>>,
 }
@@ -117,9 +132,13 @@ fn unrender(cell: &str) -> String {
 /// One page's piece of a [`PdfTable`]; `candidate` is as in `pdf-tables`.
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 pub struct PdfTablePart {
+    /// Page of this part.
     pub page: u32,
+    /// Candidate index on that page.
     pub candidate: usize,
+    /// The detector that found it.
     pub detector: PdfTableDetector,
+    /// Its row and column grid.
     pub grid: PdfTableGrid,
     /// Rows this part adds (a repeated header and a merged split row do
     /// not count).
@@ -254,9 +273,13 @@ pub(crate) fn tables_from_report(
     Ok(set)
 }
 
+/// A table found on one page, before joining.
 struct Piece {
+    /// Candidate index on the page.
     candidate: usize,
+    /// The detector that found it.
     detector: PdfTableDetector,
+    /// The table read from the page.
     conversion: PdfTableConversion,
 }
 
@@ -393,18 +416,26 @@ fn same_columns(a: &PdfTableGrid, b: &PdfTableGrid, tolerance: f64) -> bool {
             .all(|(p, q)| (p - q).abs() <= tolerance * width)
 }
 
+/// Above or below a table.
 #[derive(Clone, Copy, PartialEq)]
 enum Side {
+    /// Above the table.
     Above,
+    /// Below the table.
     Below,
 }
 
 /// One text line in a table's reading frame.
 struct Line {
+    /// Left edge.
     l: f64,
+    /// Bottom edge.
     b: f64,
+    /// Right edge.
     r: f64,
+    /// Top edge.
     t: f64,
+    /// The line text.
     text: String,
 }
 

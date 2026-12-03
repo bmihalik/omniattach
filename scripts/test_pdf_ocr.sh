@@ -1,4 +1,7 @@
 #!/usr/bin/env bash
+# SPDX-FileCopyrightText: 2026 Bela Istvan MIHALIK
+# SPDX-License-Identifier: Apache-2.0
+
 set -euo pipefail
 
 EXPECTED_TEXT="${OMNIATTACH_EXPECTED_OCR_TEXT:-OmniAttachOcrCheck}"

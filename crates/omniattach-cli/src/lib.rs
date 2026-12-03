@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Bela Istvan MIHALIK
+// SPDX-License-Identifier: Apache-2.0
+
 //! Machine-friendly command-line boundary for the omniattach workspace.
 //!
 //! `probe` and `xml-probe` do not require conversion backends. The default production

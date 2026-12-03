@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Bela Istvan MIHALIK
+// SPDX-License-Identifier: Apache-2.0
+
 //! Document backends that run external tools: Poppler (pdftotext), Tesseract OCR and
 //! LibreOffice format conversion.
 
@@ -7,9 +10,12 @@ use crate::{
 };
 use std::path::Path;
 
+/// PDF text extraction with Poppler's `pdftotext`.
 #[derive(Debug, Clone)]
 pub struct Poppler {
+    /// The `pdftotext` program and its environment.
     pub tool: Tool,
+    /// Keep the page layout in the text.
     pub layout: bool,
 }
 
@@ -73,10 +79,14 @@ impl Backend for Poppler {
     }
 }
 
+/// OCR of image files with Tesseract.
 #[derive(Debug, Clone)]
 pub struct Tesseract {
+    /// The Tesseract program and its environment.
     pub tool: Tool,
+    /// Tesseract language code, such as `eng`.
     pub language: String,
+    /// Tesseract page segmentation mode, if set.
     pub page_segmentation: Option<u8>,
 }
 
@@ -128,14 +138,22 @@ impl Backend for Tesseract {
     }
 }
 
+/// Office formats LibreOffice can convert.
 #[derive(Debug, Clone, Copy)]
 pub enum OfficeFormat {
+    /// Word document.
     Docx,
+    /// PowerPoint presentation.
     Pptx,
+    /// Excel workbook.
     Xlsx,
+    /// OpenDocument text.
     Odt,
+    /// OpenDocument presentation.
     Odp,
+    /// OpenDocument spreadsheet.
     Ods,
+    /// PDF document.
     Pdf,
 }
 
@@ -169,9 +187,12 @@ impl OfficeFormat {
     }
 }
 
+/// Office file conversion with LibreOffice.
 #[derive(Debug, Clone)]
 pub struct LibreOffice {
+    /// The LibreOffice program and its environment.
     pub tool: Tool,
+    /// The format to convert to.
     pub format: OfficeFormat,
 }
 

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Bela Istvan MIHALIK
+// SPDX-License-Identifier: Apache-2.0
+
 //! End-to-end table discovery and conversion on generated PDFs.
 //!
 //! Real-document regressions are `#[ignore]`d and read their PDF from an
@@ -662,14 +665,21 @@ mod samples {
 
     /// One expected layout candidate on a sample page.
     struct Expected {
+        /// Sample file name.
         file: &'static str,
+        /// Page number.
         page: u32,
+        /// Expected number of candidates.
         candidates: usize,
         /// One-based candidate checked below.
         candidate: usize,
+        /// Expected header cells.
         header: &'static [&'static str],
+        /// Expected number of columns.
         columns: usize,
+        /// Expected number of rows.
         rows: usize,
+        /// Expected rotation in degrees.
         rotation: u16,
     }
 

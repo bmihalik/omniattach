@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Bela Istvan MIHALIK
+// SPDX-License-Identifier: Apache-2.0
+
 //! Opt-in layout backends whose relative Markdown asset paths must survive export.
 use crate::*;
 use omniattach_backends::{Backend, BackendContext, Runner, TextKind};
@@ -10,8 +13,11 @@ use std::{
     sync::Arc,
 };
 
+/// Runs a layout backend such as MinerU or Marker as a facade converter.
 struct LayoutConverter<B> {
+    /// The layout backend.
     backend: B,
+    /// Runs the backend's processes.
     runner: Arc<dyn Runner>,
 }
 

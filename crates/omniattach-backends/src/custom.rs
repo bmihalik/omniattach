@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Bela Istvan MIHALIK
+// SPDX-License-Identifier: Apache-2.0
+
 //! User-defined backends: wrap any command-line tool by declaring how it is called and where
 //! its Markdown or transcript output appears.
 
@@ -7,21 +10,33 @@ use crate::{
 };
 use std::{ffi::OsString, path::Path};
 
+/// Where a custom command writes its result and what kind of result it is.
 #[derive(Debug, Clone)]
 pub enum CustomOutput {
+    /// Markdown on standard output.
     MarkdownStdout,
+    /// Markdown in a file.
     MarkdownFile {
+        /// Path of the file, relative to the work directory.
         path: String,
     },
+    /// A transcript on standard output.
     TranscriptStdout {
+        /// Format of the transcript.
         format: TranscriptFormat,
     },
+    /// A transcript in a file.
     TranscriptFile {
+        /// Path of the file, relative to the work directory.
         path: String,
+        /// Format of the transcript.
         format: TranscriptFormat,
     },
+    /// Any file.
     File {
+        /// Path of the file, relative to the work directory.
         path: String,
+        /// Media type of the file.
         media_type: String,
     },
 }
@@ -29,10 +44,13 @@ pub enum CustomOutput {
 /// Explicit wrapper contract; no assumptions about changing third-party CLI layouts.
 #[derive(Debug, Clone)]
 pub struct CustomBackend {
+    /// Backend name.
     pub name: String,
+    /// The program and its environment.
     pub tool: Tool,
     /// Exact-token substitutions only: {input}, {output_dir}, {work_dir}.
     pub args: Vec<String>,
+    /// Where the result is written.
     pub output: CustomOutput,
 }
 

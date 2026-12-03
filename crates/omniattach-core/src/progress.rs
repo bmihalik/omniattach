@@ -11,25 +11,40 @@ use serde::{Deserialize, Serialize};
 
 use crate::bundle::{Diagnostic, SourceSpan};
 
+/// What a progress count measures.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum ProgressUnit {
+    /// Bytes of input.
     Bytes,
+    /// Document pages.
     Pages,
+    /// Presentation slides.
     Slides,
+    /// Spreadsheet sheets.
     Sheets,
+    /// Table rows.
     Rows,
+    /// XML records.
     XmlRecords,
+    /// Milliseconds of media.
     Milliseconds,
+    /// Video frames.
     Frames,
+    /// Video shots.
     Shots,
+    /// Generic processing steps.
     Steps,
 }
 
+/// Work done out of the total, in one unit.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Ratio {
+    /// Amount done so far.
     pub completed: u64,
+    /// Total amount, if known.
     pub total: Option<u64>,
+    /// What the amounts measure.
     pub unit: ProgressUnit,
 }
 
@@ -47,19 +62,30 @@ impl Ratio {
     }
 }
 
+/// The progress of a job at one moment.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ProgressSnapshot {
+    /// Index of the current stage, from zero.
     pub stage_index: u32,
+    /// Number of stages in the job.
     pub stage_count: u32,
+    /// Name of the current stage.
     pub stage_name: String,
+    /// Progress inside the current stage.
     pub stage_ratio: Ratio,
+    /// Progress of the whole job, from 0 to 1, if known.
     pub overall_ratio: Option<f32>,
+    /// Progress of the whole job in percent, if known.
     pub overall_percent: Option<f32>,
+    /// Time since the stage started, in milliseconds.
     pub elapsed_ms: u64,
+    /// Units done per second, if known.
     pub rate_per_sec: Option<f32>,
+    /// Estimated time left, in milliseconds, if known.
     pub eta_ms: Option<u64>,
 }
 
+/// Receives progress snapshots and diagnostics while a job runs.
 pub trait ProgressSink: Send + Sync {
     /// Receives one progress snapshot.
     fn on_progress(&self, snapshot: ProgressSnapshot);
@@ -68,6 +94,7 @@ pub trait ProgressSink: Send + Sync {
     fn on_diagnostic(&self, diagnostic: Diagnostic);
 }
 
+/// A sink that ignores everything.
 pub struct NoopProgressSink;
 
 impl ProgressSink for NoopProgressSink {
@@ -78,6 +105,7 @@ impl ProgressSink for NoopProgressSink {
     fn on_diagnostic(&self, _: Diagnostic) {}
 }
 
+/// A sink that writes each event to stderr as one JSON line.
 pub struct NdjsonStderrSink;
 
 impl ProgressSink for NdjsonStderrSink {
@@ -96,18 +124,31 @@ impl ProgressSink for NdjsonStderrSink {
     }
 }
 
+/// Tracks the progress of one stage and sends throttled snapshots to a sink.
 pub struct StageReporter {
+    /// Where snapshots are sent.
     sink: Arc<dyn ProgressSink>,
+    /// When the stage started.
     started: Instant,
+    /// Index of this stage, from zero.
     stage_index: u32,
+    /// Number of stages in the job.
     stage_count: u32,
+    /// Name of this stage.
     stage_name: &'static str,
+    /// What the counts measure.
     unit: ProgressUnit,
+    /// Share of the whole job finished before this stage, from 0 to 1.
     base_weight: f32,
+    /// Share of the whole job this stage covers, from 0 to 1.
     stage_weight: f32,
+    /// Amount done so far.
     completed: AtomicU64,
+    /// Total amount, or zero when unknown.
     total: AtomicU64,
+    /// Elapsed time of the last snapshot sent, used for throttling.
     last_emit_ms: AtomicU64,
+    /// Progress in thousandths at the last snapshot, used for throttling.
     last_permille: AtomicU64,
 }
 

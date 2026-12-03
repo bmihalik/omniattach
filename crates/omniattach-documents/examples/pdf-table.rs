@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Bela Istvan MIHALIK
+// SPDX-License-Identifier: Apache-2.0
+
 //! Development helper: convert a manually chosen grid, bypassing discovery.
 //!
 //! Useful when adding a detector for a new PDF layout: read candidate

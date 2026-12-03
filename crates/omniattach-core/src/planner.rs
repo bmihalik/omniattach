@@ -8,14 +8,20 @@ use std::sync::Arc;
 use crate::backend::{Availability, Backend, CapabilityProfile};
 use crate::bundle::Diagnostic;
 
+/// One conversion step chosen by the planner.
 pub struct PlannedStep {
+    /// The backend that runs the step.
     pub backend: Arc<dyn Backend>,
+    /// The capability profile the step runs with.
     pub profile: CapabilityProfile,
+    /// True when the requested profile was not available and a simpler one was used.
     pub downgraded: bool,
 }
 
+/// The known backends, sorted by priority.
 #[derive(Default)]
 pub struct BackendRegistry {
+    /// Registered backends, highest priority first.
     backends: Vec<Arc<dyn Backend>>,
 }
 

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Bela Istvan MIHALIK
+// SPDX-License-Identifier: Apache-2.0
+
 //! Input formats and their detection from file content (magic bytes, ZIP members, OLE streams)
 //! with the extension only as a hint.
 
@@ -14,35 +17,63 @@ const CFBF_STREAMS: [(&str, Format); 3] = [
     ("Workbook", Format::Xls),
 ];
 
+/// The file formats the engine knows.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Format {
+    /// Plain text.
     Text,
+    /// Markdown.
     Markdown,
+    /// HTML.
     Html,
+    /// XML.
     Xml,
+    /// Comma-separated values.
     Csv,
+    /// Tab-separated values.
     Tsv,
+    /// JSON.
     Json,
+    /// JSON Lines.
     JsonLines,
+    /// PDF.
     Pdf,
+    /// Word document.
     Docx,
+    /// PowerPoint presentation.
     Pptx,
+    /// Excel workbook.
     Xlsx,
+    /// OpenDocument text.
     Odt,
+    /// OpenDocument presentation.
     Odp,
+    /// OpenDocument spreadsheet.
     Ods,
+    /// EPUB ebook.
     Epub,
+    /// MOBI ebook.
     Mobi,
+    /// Kindle AZW3 ebook.
     Azw3,
+    /// Legacy Word document.
     Doc,
+    /// Legacy PowerPoint presentation.
     Ppt,
+    /// Legacy Excel workbook.
     Xls,
+    /// Rich Text Format.
     Rtf,
+    /// Any audio file.
     Audio,
+    /// Any video file.
     Video,
+    /// Any image file.
     Image,
+    /// ZIP archive.
     Zip,
+    /// Not recognized.
     Unknown,
 }
 
@@ -86,19 +117,28 @@ impl Format {
     }
 }
 
+/// What a format detection was based on.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum DetectionBasis {
+    /// The file content.
     Signature,
+    /// The file name extension.
     Extension,
+    /// Nothing; the format is unknown.
     Unknown,
 }
 
+/// The result of detecting a file's format.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Detection {
+    /// The detected format.
     pub format: Format,
+    /// What the detection was based on.
     pub basis: DetectionBasis,
+    /// The format the file name extension suggests.
     pub extension_hint: Format,
+    /// Notes, such as an extension that does not match the content.
     pub warnings: Vec<String>,
 }
 

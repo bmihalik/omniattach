@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 Bela Istvan MIHALIK
+# SPDX-License-Identifier: Apache-2.0
+
 # Independent portable-facade harness: deliberately has no sibling-crate substitutes.
 [package]
 name = "omniattach"

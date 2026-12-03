@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Bela Istvan MIHALIK
+// SPDX-License-Identifier: Apache-2.0
+
 //! Facade tests for the MinerU and Marker layout routes with a fake runner.
 #![cfg(feature = "backends")]
 use omniattach::*;
@@ -11,8 +14,11 @@ use std::{
 };
 const MD: &str = "# Title\n\n![figure](images/a.png)\n\n| col |\n| --- |\n| 1 |\n\n$$x^2$$\n";
 
+/// A runner that writes fake MinerU or Marker output.
 struct Fixture {
+    /// Write Marker's layout instead of MinerU's.
     marker: bool,
+    /// Number of runs.
     calls: AtomicUsize,
 }
 

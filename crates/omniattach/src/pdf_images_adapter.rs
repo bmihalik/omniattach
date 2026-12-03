@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Bela Istvan MIHALIK
+// SPDX-License-Identifier: Apache-2.0
+
 //! Explicit in-process PDF image projection; never competes with ordinary Markdown.
 use crate::*;
 use sha2::{Digest, Sha256};
@@ -20,6 +23,7 @@ impl OmniAttachBuilder {
     }
 }
 
+/// Converts PDF files to Markdown with the images exported as files.
 pub(crate) struct PdfImageConverter;
 
 impl Converter for PdfImageConverter {

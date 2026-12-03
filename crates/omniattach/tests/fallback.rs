@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Bela Istvan MIHALIK
+// SPDX-License-Identifier: Apache-2.0
+
 //! Tests for fallback conversion: route order, acceptance rules, retry classes, limits,
 //! deadlines and the attempt report.
 
@@ -8,22 +11,36 @@ use std::{
     time::Duration,
 };
 
+/// What a scripted test route does when run.
 #[derive(Clone, Copy)]
 enum Step {
+    /// Returns this text.
     Text(&'static str),
+    /// Writes a binary output file.
     Artifact,
+    /// Fails with a limit error.
     Limit,
+    /// Fails with an invalid-input error.
     Input,
+    /// Returns an output path outside the output directory.
     Unsafe,
+    /// Fails with a converter error.
     Opaque,
+    /// Cancels the job and fails.
     Cancel,
+    /// Fails with a deadline error.
     Timeout,
+    /// Returns a payload that pretends to be a fallback report.
     Spoof,
 }
 
+/// A test route that does one scripted step.
 struct Script {
+    /// Route id.
     id: &'static str,
+    /// What it does.
     step: Step,
+    /// Shared log of the routes run.
     calls: Arc<Mutex<Vec<String>>>,
 }
 
@@ -428,7 +445,9 @@ fn attempt_timeout_requires_explicit_retry_and_progress_has_one_final_event() {
 mod external {
     use super::*;
 
+    /// A process runner that records the programs run.
     struct Runner {
+        /// The programs run.
         calls: Mutex<Vec<String>>,
     }
 

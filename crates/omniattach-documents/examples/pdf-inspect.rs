@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Bela Istvan MIHALIK
+// SPDX-License-Identifier: Apache-2.0
+
 //! Example: prints the raw content inspection report of a PDF, or with `--names` the stable
 //! element names.
 

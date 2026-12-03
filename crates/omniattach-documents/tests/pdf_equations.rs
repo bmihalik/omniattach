@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Bela Istvan MIHALIK
+// SPDX-License-Identifier: Apache-2.0
+
 //! Tests for recognizing PDF equation images through a callback.
 #![cfg(feature = "pdf")]
 use lopdf::{Object, Stream, dictionary};

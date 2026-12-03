@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# SPDX-FileCopyrightText: 2026 Bela Istvan MIHALIK
+# SPDX-License-Identifier: Apache-2.0
+
 """Synthetic export-audit regressions; no PDF, Rust toolchain or codec required."""
 import contextlib
 import hashlib

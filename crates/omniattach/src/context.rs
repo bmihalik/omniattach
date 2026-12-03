@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Bela Istvan MIHALIK
+// SPDX-License-Identifier: Apache-2.0
+
 //! Run context of facade conversions: policy (external tools, size limits, timeout),
 //! cancellation, progress observers and the per-job context passed to converters.
 
@@ -10,6 +13,7 @@ use std::{
 #[cfg(feature = "backends")]
 pub use omniattach_backends::CancellationToken;
 
+/// A shared flag that asks a conversion to stop.
 #[cfg(not(feature = "backends"))]
 #[derive(Debug, Clone, Default)]
 pub struct CancellationToken(Arc<std::sync::atomic::AtomicBool>);
@@ -27,14 +31,20 @@ impl CancellationToken {
     }
 }
 
+/// Rules a conversion must follow: external tools, sizes, time and scratch location.
 #[derive(Debug, Clone)]
 pub struct Policy {
+    /// Allow routes that run external programs.
     pub allow_external: bool,
+    /// Largest accepted input file.
     pub max_input_bytes: u64,
+    /// Largest total size of output files.
     pub max_export_bytes: u64,
+    /// Most output files.
     pub max_export_files: usize,
     /// Cooperative deadline; arbitrary converter code cannot be forcibly interrupted.
     pub timeout: Option<Duration>,
+    /// Directory for temporary files, or the system default.
     pub scratch_parent: Option<std::path::PathBuf>,
 }
 
@@ -52,23 +62,34 @@ impl Default for Policy {
     }
 }
 
+/// The stages of a conversion.
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
 pub enum Stage {
+    /// Copying and checking the input.
     Staging,
+    /// Running the converter.
     Converting,
+    /// Finished.
     Completed,
+    /// Failed.
     Failed,
 }
 
+/// One progress event of a conversion.
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 pub struct ProgressEvent {
+    /// Route id.
     pub route: String,
+    /// The current stage.
     pub stage: Stage,
+    /// Time since the conversion started, in milliseconds.
     pub elapsed_ms: u64,
+    /// Extra detail, if any.
     pub message: Option<String>,
 }
 
+/// Receives conversion progress events.
 pub trait ProgressObserver: Send + Sync {
     /// Receives one progress event.
     fn event(&self, event: &ProgressEvent);
@@ -81,6 +102,7 @@ impl<F: Fn(&ProgressEvent) + Send + Sync> ProgressObserver for F {
     }
 }
 
+/// An observer that ignores all events.
 #[derive(Debug, Default)]
 pub struct SilentProgress;
 
@@ -104,10 +126,14 @@ impl ProgressObserver for NdjsonProgress {
     }
 }
 
+/// Policy, cancellation and progress reporting for conversions.
 #[derive(Clone)]
 pub struct FacadeContext {
+    /// The rules to follow.
     pub policy: Policy,
+    /// Stops the conversion when set.
     pub cancellation: CancellationToken,
+    /// Receives progress events.
     pub progress: Arc<dyn ProgressObserver>,
 }
 
@@ -136,11 +162,16 @@ impl FacadeContext {
     }
 }
 
+/// The context of one running conversion, with its start time and deadline.
 #[derive(Clone)]
 pub struct JobContext {
+    /// The shared context.
     context: FacadeContext,
+    /// When the conversion started.
     start: Instant,
+    /// When it must stop, if there is a time limit.
     deadline: Option<Instant>,
+    /// The route being run.
     route: String,
 }
 

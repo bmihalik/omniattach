@@ -1,9 +1,13 @@
+// SPDX-FileCopyrightText: 2026 Bela Istvan MIHALIK
+// SPDX-License-Identifier: Apache-2.0
+
 //! Contract tests for the backends: workspaces, artifact bundles, limits, command lines of each
 //! tool and the custom backend.
 
 use omniattach_backends::*;
 use std::{path::Path, time::Duration};
 
+/// A runner that answers every command with the given closure.
 struct Fake<F>(F);
 
 impl<F> Runner for Fake<F>

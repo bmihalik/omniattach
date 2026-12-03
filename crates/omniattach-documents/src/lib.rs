@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Bela Istvan MIHALIK
+// SPDX-License-Identifier: Apache-2.0
+
 //! Local extraction into typed blocks, tables and source spans.
 pub mod dehyphenate;
 
@@ -66,25 +69,44 @@ use sha2::{Digest, Sha256};
 use std::{fs::File, io::Read, path::Path};
 pub use xml::{Repeated, XmlColumn, XmlTableSpec};
 
+/// The input formats the document readers understand.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Format {
+    /// Plain text.
     Text,
+    /// Source code, shown as a code block.
     Code,
+    /// Markdown.
     Markdown,
+    /// HTML.
     Html,
+    /// Comma-separated values.
     Csv,
+    /// Tab-separated values.
     Tsv,
+    /// XML, read with a table mapping.
     Xml,
+    /// JSON.
     Json,
+    /// JSON Lines.
     JsonLines,
+    /// Word document.
     Docx,
+    /// PowerPoint presentation.
     Pptx,
+    /// OpenDocument text.
     Odt,
+    /// OpenDocument presentation.
     Odp,
+    /// A spreadsheet workbook (XLSX, XLS or ODS).
     Workbook,
+    /// EPUB ebook.
     Epub,
+    /// MOBI ebook.
     Mobi,
+    /// Kindle AZW3 ebook.
     Azw3,
+    /// PDF.
     Pdf,
 }
 

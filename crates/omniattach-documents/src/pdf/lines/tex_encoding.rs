@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Bela Istvan MIHALIK
+// SPDX-License-Identifier: Apache-2.0
+
 //! Built-in encodings of Knuth's Computer Modern fonts (OT1, OML, OMS, OMX).
 //!
 //! TeX-produced PDFs often embed these Type 1 fonts without a ToUnicode map.

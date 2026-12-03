@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Bela Istvan MIHALIK
+// SPDX-License-Identifier: Apache-2.0
+
 //! Plain text, delimited (CSV/TSV) and Markdown readers, and text decoding with BOM and
 //! encoding checks.
 
@@ -174,10 +177,15 @@ fn level(l: HeadingLevel) -> u8 {
     }
 }
 
+/// A Markdown block being collected.
 struct Pending {
+    /// What kind of block it is.
     kind: BlockKind,
+    /// Its text so far.
     text: String,
+    /// Start byte in the source.
     start: usize,
+    /// End byte in the source.
     end: usize,
 }
 

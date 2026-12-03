@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Bela Istvan MIHALIK
+// SPDX-License-Identifier: Apache-2.0
+
 //! Tests for package-based formats: DOCX, PPTX, ODT, ODP, ODS, EPUB and XLSX, plus archive
 //! limits.
 #![cfg(feature = "office")]

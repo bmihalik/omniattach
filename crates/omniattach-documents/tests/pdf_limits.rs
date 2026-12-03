@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Bela Istvan MIHALIK
+// SPDX-License-Identifier: Apache-2.0
+
 //! Configurable PDF limits: a page that calls a Form XObject three times.
 #![cfg(feature = "pdf")]
 use lopdf::{Object, Stream, dictionary};

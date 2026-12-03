@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Bela Istvan MIHALIK
+// SPDX-License-Identifier: Apache-2.0
+
 //! The `xml-probe` command: a namespace-aware summary of an XML file's structure (element and
 //! attribute paths with counts), without its text or attribute values.
 
@@ -14,49 +17,76 @@ use std::{
     time::{Duration, Instant},
 };
 
+/// An XML name with its namespace URI.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 pub struct ExpandedName {
+    /// Namespace URI, if any.
     pub namespace: Option<String>,
+    /// Local name.
     pub local: String,
 }
 
+/// How often an attribute appears on one element path.
 #[derive(Debug, Serialize, Deserialize)]
 pub struct AttributeCount {
+    /// Attribute name.
     pub name: ExpandedName,
+    /// Number of times it appears.
     pub occurrences: u64,
 }
 
+/// Statistics for one element path in an XML file.
 #[derive(Debug, Serialize, Deserialize)]
 pub struct XmlPath {
     /// Each element name is namespace URI + local name, not a prefix-dependent XPath string.
     pub elements: Vec<ExpandedName>,
+    /// Number of elements on this path.
     pub occurrences: u64,
+    /// Most of them under one parent; above one means the element repeats.
     pub max_occurrences_per_parent: u64,
+    /// Number of text nodes inside them.
     pub text_events: u64,
+    /// Their attributes.
     pub attributes: Vec<AttributeCount>,
 }
 
+/// The structure of an XML file, as found by `xml-probe`.
 #[derive(Debug, Serialize, Deserialize)]
 pub struct XmlReport {
+    /// Schema name of the report.
     pub schema: String,
+    /// Path of the file.
     pub source: std::path::PathBuf,
+    /// File size in bytes.
     pub bytes: u64,
+    /// Number of elements.
     pub elements: u64,
+    /// Deepest nesting.
     pub max_depth: usize,
+    /// Statistics per element path.
     pub paths: Vec<XmlPath>,
+    /// Notes, such as limits reached.
     pub warnings: Vec<String>,
 }
 
+/// Counters collected for one element path.
 #[derive(Default)]
 struct Stats {
+    /// Number of elements.
     occurrences: u64,
+    /// Most of them under one parent.
     max_per_parent: u64,
+    /// Number of text nodes.
     text: u64,
+    /// Attribute counts by name.
     attributes: BTreeMap<ExpandedName, u64>,
 }
 
+/// An open element while the file is read.
 struct Frame {
+    /// Path of the element.
     index: Vec<ExpandedName>,
+    /// Count of each child path seen so far.
     children: BTreeMap<Vec<ExpandedName>, u64>,
 }
 

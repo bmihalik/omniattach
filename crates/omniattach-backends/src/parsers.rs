@@ -1,12 +1,18 @@
+// SPDX-FileCopyrightText: 2026 Bela Istvan MIHALIK
+// SPDX-License-Identifier: Apache-2.0
+
 //! Parsers for external tool output: Whisper transcripts, pdftotext pages and Tesseract TSV,
 //! all turned into text units.
 
 use crate::{BoundingBox, Error, Location, Result, TextKind, TextUnit};
 
+/// The transcript formats that can be read.
 #[derive(Debug, Clone, Copy, serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum TranscriptFormat {
+    /// The JSON written by whisper.cpp.
     WhisperCpp,
+    /// JSON with a `segments` list of start, end and text entries.
     WhisperSegments,
 }
 
