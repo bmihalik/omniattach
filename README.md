@@ -2,7 +2,7 @@
 
 Local document and media conversion for Rust and LLM ingestion, with explicit routes, provenance and durable exports. The command-line package is `omniattach-cli`; its executable is `omniattach`.
 
-The 0.3.0 release line adds main-CLI MOBI/AZW3 extraction, bounded HUFF/CDIC decoding, KF8 flow selection and a targeted PDF word-spacing fix. This is text/semantic extraction, not an ebook renderer or a guarantee of visual fidelity.
+The 0.4.0 release line adds opt-in PDF element extraction: tables (ruled, layout, rotated, scanned via OCR, joined over page breaks), equations rebuilt as LaTeX (native text, or images through an external formula worker) and images; see [PDF elements](crates/omniattach-documents/docs/PDF-ELEMENTS.md). 0.3.0 added main-CLI MOBI/AZW3 extraction, bounded HUFF/CDIC decoding and KF8 flow selection. This is text/semantic extraction, not an ebook renderer or a guarantee of visual fidelity.
 
 ## Quick start
 
@@ -21,10 +21,10 @@ Default CLI builds include document, PDF, EPUB, MOBI and experimental AZW3 extra
 | Package | Version | Role |
 |---|---|---|
 | omniattach-core | 0.1.0 | Shared contracts |
-| omniattach-documents | 0.3.0 | Local parsing and semantic projections |
-| omniattach-backends | 0.1.0 | Installed subprocess-tool adapters |
-| omniattach | 0.3.0 | Route planning, staging and export facade |
-| omniattach-cli | 0.3.0 | Machine-friendly command line |
+| omniattach-documents | 0.4.0 | Local parsing and semantic projections |
+| omniattach-backends | 0.2.0 | Installed subprocess-tool adapters |
+| omniattach | 0.4.0 | Route planning, staging and export facade |
+| omniattach-cli | 0.4.0 | Machine-friendly command line |
 
 Package versions are independent. The root is a virtual workspace, not a separate publishable package. See [CHANGELOG.md](CHANGELOG.md) for migration notes.
 

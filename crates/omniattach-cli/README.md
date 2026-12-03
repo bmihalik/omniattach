@@ -1,6 +1,6 @@
 # omniattach-cli
 
-Version 0.3.0. Machine-friendly CLI for local document and media conversion. The executable is named `omniattach`.
+Version 0.4.0. Machine-friendly CLI for local document and media conversion. The executable is named `omniattach`.
 
 ## Build
 
@@ -66,7 +66,7 @@ Default successful stdout is one compact JSON value plus newline; `--pretty` pro
 
 `--stdout text` prints extracted plain text while still exporting; `--stdout none` suppresses success output. Errors are JSON on stderr. With `--progress ndjson`, stderr contains progress records and, if needed, a final error record. Help/version use human-readable output.
 
-Package version 0.3.0 does not imply a schema bump: result/error/probe schema identifiers retain their existing versions. Diagnostics can contain sensitive text or paths. Limits and cooperative cancellation are not an OS sandbox.
+Package version 0.4.0 does not imply a schema bump: result/error/probe schema identifiers retain their existing versions. Diagnostics can contain sensitive text or paths. Limits and cooperative cancellation are not an OS sandbox.
 
 ## Exit codes
 

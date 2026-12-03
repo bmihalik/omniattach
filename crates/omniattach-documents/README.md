@@ -1,6 +1,6 @@
 # omniattach-documents
 
-Version 0.3.0. Local document extraction into typed blocks, tables, diagnostics and source metadata for LLM ingestion. Markdown, text, JSON and CSV are projections of the canonical Document; they are not visual renderings of the original.
+Version 0.4.0. Local document extraction into typed blocks, tables, diagnostics and source metadata for LLM ingestion. Markdown, text, JSON and CSV are projections of the canonical Document; they are not visual renderings of the original.
 
 ## Formats and features
 
@@ -19,7 +19,7 @@ Default features are empty. The epub alias currently also enables Office spreads
 
 ```toml
 [dependencies]
-omniattach-documents = { version = "0.3.0", features = ["office", "pdf", "ebooks"] }
+omniattach-documents = { version = "0.4.0", features = ["office", "pdf", "ebooks"] }
 ```
 
 ## API
@@ -71,6 +71,6 @@ cargo run -p omniattach-documents --features ebooks --example documents-convert 
 cargo run -p omniattach-documents --features azw3 --example azw3-extract -- book.azw3 json
 ```
 
-Use a current stable toolchain and repository BUILD.md. Regenerate stale lockfiles with Cargo before --locked checks. Fixture tests and limited real-book comparisons are not universal compatibility certification. Version 0.3.0 adds public Format variants; downstream exhaustive matches may require updates. Serialized schema identifiers retain their existing versions.
+Use a current stable toolchain and repository BUILD.md. Regenerate stale lockfiles with Cargo before --locked checks. Fixture tests and limited real-book comparisons are not universal compatibility certification. Version 0.4.0 adds PDF element extraction and new `Limits` fields (struct literals need `..Limits::default()`); 0.3.0 added public Format variants. Serialized schema identifiers retain their existing versions.
 
 Apache-2.0; dependencies retain their licenses. No models, converter binaries, automatic downloads, DRM removal, embeddings or async scheduler are included.

@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+## 0.4.0 - PDF elements
+
+Documents, facade and CLI 0.4.0; backends 0.2.0; core keeps 0.1.0. Adds opt-in PDF table, equation and image extraction (see `crates/omniattach-documents/docs/PDF-ELEMENTS.md`). This entry does not assert publication.
+
+Breaking for library users (pre-1.0 minor bump):
+
+- `Limits` has new fields (`pdf_form_invocations`, `pdf_path_segments`); struct literals need `..Limits::default()`.
+- Removed exports `pdf_tables::{Run, convert}` and the `pdf-ruled-table` example; table candidates and grids gain fields (`detector`, `cell_spans`, `rotation`, `text_assignment`).
+- Inspection text runs gain optional `font` and `text_rotation`; facade document limit errors are `LIMIT_EXCEEDED`/6 instead of `CONVERSION_FAILED`.
+- The CLI default features add `table-ocr` and `equation-worker`.
+
 ### Multi-page tables: split rows and join settings
 
 - A row broken by the page break is merged back into one row (`split_rows_merged`): the halves fill different columns, or the continuation leaves the identity column (leftmost column every other row fills) empty. On 02-healthbig, "HealthPROMISE" (name on page 2, country and description on page 3) is one row again; the 13-page cyberbullying table gets no false merges.
@@ -53,12 +64,13 @@
 - Docs and tooling: the step-by-step LFE notes are replaced by `crates/omniattach-documents/docs/PDF-ELEMENTS.md` and `scripts/README.md`; scripts are grouped into `tables/`, `equations/` and `images/`; the finished equation-recognition research scripts are removed; 14 workflows are reduced to `ci.yml`, `pdf-elements.yml` and `models.yml`.
 - Workspace: unused `[workspace.dependencies]` and the unused `mobi` crate dependency are removed; crates inherit workspace lints; formatting and Clippy warnings are fixed.
 
+### De-hyphenation
+
 - Move line-end de-hyphenation into omniattach-documents as a single structured-document post-extraction pass for paragraphs, list items and quotes, including OCR and cross-page PDF paragraphs. Code, headings and tables remain unchanged.
 - Add public dehyphenate_text and Stats { joined, skipped_long }; protect fenced code/table rows for direct text/Markdown helper calls.
 - Add Options::dehyphenate_max_tokens (default 6; 0 disables), facade JSON option validation in 0..=64 and CLI --dehyphenate-max-tokens. Duplicate CLI/JSON settings are errors.
 - Estimate joined words at four ASCII or three non-ASCII characters per token; preserve uppercase continuations, dashes, blank-line boundaries and over-budget candidates. Emit DEHYPHENATED when joined/skipped-long counts are nonzero.
 - Update emitted PDF_TEXT_ONLY scope information and separate raw-line PDF tests from default de-hyphenation tests. External-backend/portable-text postprocessing is deferred; see crates/omniattach-documents/docs/DEHYPHENATION.md.
-- No package/schema version bump, publication or completed validation is asserted.
 
 ## 0.3.0 - release preparation
 
