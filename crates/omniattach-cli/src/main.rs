@@ -15,6 +15,7 @@ fn run(cli: &Cli) -> omniattach_cli::Result<()> {
             | Command::PdfTables(_)
             | Command::PdfTable(_)
             | Command::PdfEquations(_)
+            | Command::PdfTablesAll(_)
     );
     let (engine, runtime): (Box<dyn Engine>, Runtime) = if inspect {
         // These commands do not construct a conversion engine or probe tools/models.

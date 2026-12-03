@@ -46,6 +46,33 @@ fn zero_candidate_is_usage_error_without_stdout() {
     assert_eq!(error.code, "INVALID_ARGUMENT");
     assert!(out.is_empty());
 }
+#[test]
+fn tables_all_parses_page_ranges() {
+    let parse = |extra: &[&str]| {
+        Cli::try_parse_from(
+            ["omniattach", "pdf-tables-all", "in.pdf"]
+                .iter()
+                .chain(extra)
+                .copied(),
+        )
+    };
+    let Command::PdfTablesAll(args) = parse(&[]).unwrap().command else {
+        panic!("wrong command");
+    };
+    assert_eq!((args.pages, args.no_join), (None, false));
+    let Command::PdfTablesAll(args) = parse(&["--pages", "6-18", "--no-join"]).unwrap().command
+    else {
+        panic!("wrong command");
+    };
+    assert_eq!((args.pages, args.no_join), (Some((6, 18)), true));
+    let Command::PdfTablesAll(args) = parse(&["--pages", "4"]).unwrap().command else {
+        panic!("wrong command");
+    };
+    assert_eq!(args.pages, Some((4, 4)));
+    for bad in ["0", "5-3", "a-b", "1-0"] {
+        assert!(parse(&["--pages", bad]).is_err(), "{bad}");
+    }
+}
 #[cfg(not(feature = "documents"))]
 #[test]
 fn missing_documents_is_explicitly_unsupported() {
@@ -169,6 +196,28 @@ mod binary {
             &["--candidate", "1", "--output-format", "markdown"],
         ));
         assert_eq!(markdown, EXPECTED);
+    }
+
+    #[test]
+    fn tables_all_lists_every_table_as_json_and_markdown() {
+        let f = Fixture::new(&format!("{GRID}{TEXT}"));
+        let run = |extra: &[&str]| {
+            Command::new(env!("CARGO_BIN_EXE_omniattach"))
+                .arg("pdf-tables-all")
+                .arg(&f.path)
+                .args(extra)
+                .output()
+                .unwrap()
+        };
+        let value: Value = serde_json::from_str(&success(&run(&[]))).unwrap();
+        assert_eq!(value["schema_version"], "omniattach/pdf-table-set/0.1");
+        assert_eq!(value["pages"], serde_json::json!([1]));
+        assert_eq!(value["tables"][0]["markdown"], EXPECTED);
+        assert_eq!(value["tables"][0]["parts"][0]["detector"], "stroked_grid");
+        let markdown = success(&run(&["--output-format", "markdown"]));
+        assert_eq!(markdown, format!("## Table 1 (page 1)\n\n{EXPECTED}\n"));
+        failure(&run(&["--pages", "2"]), "INVALID_INPUT", 3);
+        failure(&run(&["--max-output-bytes", "10"]), "LIMIT_EXCEEDED", 6);
     }
 
     #[test]

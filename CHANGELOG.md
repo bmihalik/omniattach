@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Multi-page tables
+
+- New `pdf_tables::{extract_pdf_tables, extract_pdf_tables_bytes}` and CLI `pdf-tables-all INPUT [--pages A-B] [--no-join] [--output-format json|markdown]`: every table of a page range as one `PdfTableSet` (schema `omniattach/pdf-table-set/0.1`). A table continued on the next page (only running headers, page numbers or "continued" captions between; same rotation, columns within 5% of the width) is joined into one table with `parts` and `end_page`, and a repeated header row is dropped. On the samples: an open-rows table over pages 2-3, a rotated 13-page table (pages 6-18, 12 repeated headers dropped) and a 3-page layout table are each one table; two different tables on consecutive pages stay apart. Per-page `pdf-tables`/`pdf-table` output is unchanged on the 618-page corpus.
+
 ### Configurable limits and multi-page equations
 
 - `Limits` gains `pdf_form_invocations` and `pdf_path_segments` (both 10,000, the old shared `archive_entries` value), is `Serialize`/`Deserialize` (any subset of fields), and is accepted as the `limits` option of document, `custom:pdf-images` and `custom:pdf-equations` routes. CLI flags `--max-pdf-forms`, `--max-pdf-path-segments`, `--max-archive-entries`, `--max-archive-bytes`, `--max-xml-nodes`, `--max-blocks`, `--max-cells` on `convert`, `plan`, `pdf-tables`, `pdf-table` and `pdf-equations`. Limit errors name the limit and flag; document limits through the facade now give `LIMIT_EXCEEDED`/6 instead of `CONVERSION_FAILED`. 1503.03585 converts with `--max-pdf-forms 20000`.

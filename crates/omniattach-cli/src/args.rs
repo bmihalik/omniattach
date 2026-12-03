@@ -35,6 +35,8 @@ pub enum Command {
     PdfTable(PdfTableArgs),
     /// Rebuild native-text equations as LaTeX; find and optionally recognize equation images (documents feature).
     PdfEquations(PdfEquationsArgs),
+    /// Convert every table of a page range, joining tables continued over page breaks (documents feature).
+    PdfTablesAll(PdfTablesAllArgs),
     /// Resolve an advisory conversion route.
     Plan(PlanArgs),
     /// Convert and export a new durable directory.
@@ -141,6 +143,42 @@ pub struct PdfEquationsArgs {
     pub max_output_bytes: u64,
     #[command(flatten)]
     pub limits: LimitArgs,
+}
+#[derive(Debug, Args)]
+pub struct PdfTablesAllArgs {
+    pub input: PathBuf,
+    /// One-based page or inclusive range, e.g. `4` or `6-18`; all pages when omitted.
+    #[arg(long, value_parser = parse_pages)]
+    pub pages: Option<(u32, u32)>,
+    /// Keep each page's table separate.
+    #[arg(long)]
+    pub no_join: bool,
+    #[arg(long, value_enum, default_value = "json")]
+    pub output_format: TableOutputFormat,
+    #[arg(long, default_value_t = 536870912)]
+    pub max_input_bytes: u64,
+    #[arg(long, default_value_t = 16777216)]
+    pub max_output_bytes: u64,
+    #[command(flatten)]
+    pub limits: LimitArgs,
+}
+/// `N` or `A-B`, one-based.
+pub fn parse_pages(text: &str) -> std::result::Result<(u32, u32), String> {
+    let number = |s: &str| {
+        s.trim()
+            .parse::<u32>()
+            .ok()
+            .filter(|n| *n > 0)
+            .ok_or_else(|| format!("invalid page {s:?}; pages are one-based"))
+    };
+    let (first, last) = match text.split_once('-') {
+        Some((a, b)) => (number(a)?, number(b)?),
+        None => (number(text)?, number(text)?),
+    };
+    if first > last {
+        return Err("page range must be ascending".into());
+    }
+    Ok((first, last))
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
 pub enum TableOutputFormat {

@@ -12,6 +12,7 @@ OCR unless you ask for it (`--ocr`, an equation worker).
 | Equations (text) | `pdf_equations::find_pdf_equations` | `pdf-equations` (`--inline`) | Native-text display and inline math rebuilt as LaTeX (TeX, Word, browsers) |
 | Equations (images) | `pdf_equations::{image_equation_blocks, recognize_image_equations}` | `pdf-equations --recognize-images`, `convert --goal custom:pdf-equations` | Detected (or selected) image equations + external worker |
 | Tables | `pdf_tables::{discover_pdf_tables, convert_pdf_table}`, `pdf_tables::ocr` | `pdf-tables`, `pdf-table` (`--ocr`) | Ruled grids, rule-only/open/rotated layouts, scanned pages via OCR |
+| Tables (document) | `pdf_tables::extract_pdf_tables` | `pdf-tables-all` | Every table of a page range; tables continued over page breaks joined |
 
 All features need the `pdf` Cargo feature (enabled by default in the CLI).
 
@@ -40,6 +41,8 @@ Rotate and UserUnit not applied). Text bounds are estimates from font metrics.
 # Tables: list candidates on a page, then convert one
 omniattach pdf-tables input.pdf --page 2 --pretty
 omniattach pdf-table  input.pdf --page 2 --candidate 1 --output-format markdown
+# Every table of the document (or --pages 6-18), continued tables joined
+omniattach pdf-tables-all input.pdf --output-format markdown
 # Scanned page: render + Tesseract (runs pdftoppm and tesseract from PATH)
 omniattach pdf-table  scan.pdf --page 1 --candidate 1 --ocr --ocr-language eng --output-format markdown
 
@@ -156,6 +159,28 @@ The result `PdfTableConversion` (schema `omniattach/pdf-table/0.1`) holds the
 source name and SHA-256, the grid (including `cell_spans`, `rotation` and
 `text_assignment` when not default), the sequences of the placed text runs, the
 Markdown and warnings.
+
+### Multi-page tables
+
+`extract_pdf_tables(path, pages, join, options)` (CLI `pdf-tables-all INPUT
+[--pages A-B] [--no-join]`) converts every candidate of each page in the range,
+top to bottom, and returns a `PdfTableSet` (schema `omniattach/pdf-table-set/0.1`).
+A candidate that fails to convert becomes a warning. Each `PdfTable` lists its
+`parts` (page, candidate, detector, grid, rows) and spans `page..end_page`.
+
+With `join` (the default) the last table of a page continues as the first
+table of the next page when:
+
+- nothing but a running header/footer, a page number or a "continued" caption
+  ("Table 1.1 (continued)", "cont.", "contd") stands below the first or above
+  the second table, read in the table's own (possibly rotated) frame; up to two
+  outermost lines set well apart from the body count as header/footer;
+- both have the same rotation and column count, and every column boundary
+  matches within 5% of the table width.
+
+A first row equal to the table's header (letters and digits, case-insensitive)
+is dropped and counted in `repeated_headers_removed`. Chains run over any
+number of pages. Rows split by the page break stay two rows.
 
 ### Adding a detector
 
@@ -368,6 +393,7 @@ untrusted input.
 | `src/pdf_tables/{rules,frame,layout}.rs` | Layout detector: rules, rotated frames, table inference |
 | `src/pdf_tables/ocr.rs` | Scanned pages: raster rules, OCR words, PGM parsing |
 | `src/pdf_tables/{convert,cell_lines}.rs` | Text-to-cell assignment and in-cell line order |
+| `src/pdf_tables/multipage.rs` | Whole-document table set and page-break joining |
 
 ## Testing
 
@@ -397,7 +423,7 @@ python3 scripts/equations/image_equations.py score /tmp/imgeq rec.json -v
 # Private real-PDF table regressions (TABLE_SAMPLES: folder with 03-...-12-... samples)
 OMNIATTACH_FILLED_TABLE_SAMPLE=/path/01-evibaseprac.pdf OMNIATTACH_OPEN_ROWS_SAMPLE=/path/02-healthbig.pdf \
 OMNIATTACH_TABLE_SAMPLES=/path/samples \
-  cargo test -p omniattach-documents --features pdf --test pdf_tables -- --ignored
+  cargo test -p omniattach-documents --features pdf --test pdf_tables --test pdf_tables_multipage -- --ignored
 # OCR round trip (needs pdftoppm and tesseract)
 OMNIATTACH_TABLE_SAMPLES=/path/samples cargo test -p omniattach-cli --test pdf_table_commands -- --ignored
 ```
@@ -408,7 +434,7 @@ conversion on every page and writes a report (optionally compared with MinerU).
 ## Known gaps
 
 Tables: column spans, merged cells in layout tables (a spanning or perpendicular
-label lands in one row), cross-page continuation, Form XObject content, borderless
+label lands in one row), rows split by a page break (two rows when joined), Form XObject content, borderless
 tables without any horizontal rule, skewed scans (no deskewing), forms that are
 ruled like tables (they produce layout candidates), small OCR digits.
 

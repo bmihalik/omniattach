@@ -374,6 +374,7 @@ pub(super) fn convert_runs(
         first_row_is_header: true,
         markdown,
         warnings,
+        cells: rendered,
     })
 }
 
@@ -508,7 +509,15 @@ mod tests {
         let json = serde_json::to_string(&result).unwrap();
         assert!(!json.contains("cell_spans"));
         let round: PdfTableConversion = serde_json::from_str(&json).unwrap();
-        assert_eq!(result, round);
+        // `cells` is internal (used for joining) and not serialized.
+        assert!(round.cells.is_empty());
+        assert_eq!(
+            PdfTableConversion {
+                cells: Vec::new(),
+                ..result
+            },
+            round
+        );
     }
 
     #[test]

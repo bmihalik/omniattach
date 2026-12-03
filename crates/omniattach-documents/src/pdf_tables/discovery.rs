@@ -34,7 +34,7 @@ pub enum PdfTableDetector {
 }
 
 impl PdfTableDetector {
-    pub(super) fn note(self) -> &'static str {
+    pub(crate) fn note(self) -> &'static str {
         match self {
             Self::StrokedGrid => "Detected from one stroked grid path",
             Self::FilledGrid => {
@@ -111,7 +111,7 @@ pub fn discover_pdf_tables_bytes(
     discover(name, bytes, page, options, None)
 }
 
-fn discover(
+pub(super) fn discover(
     name: &str,
     bytes: &[u8],
     page: u32,
@@ -325,7 +325,7 @@ pub fn convert_pdf_table(
     )
 }
 
-fn read(path: &Path, options: &Options) -> Result<Vec<u8>> {
+pub(super) fn read(path: &Path, options: &Options) -> Result<Vec<u8>> {
     let file = std::fs::File::open(path)?;
     if !file.metadata()?.is_file() {
         return Err(invalid("PDF input is not a regular file"));

@@ -20,6 +20,7 @@ pub mod discovery;
 mod filled;
 mod frame;
 mod layout;
+mod multipage;
 pub mod ocr;
 mod open_rows;
 mod paths;
@@ -31,6 +32,10 @@ pub(crate) use discovery::page_rules;
 pub use discovery::{
     PdfTableCandidate, PdfTableDetector, PdfTableDiscovery, convert_pdf_table,
     convert_pdf_table_bytes, discover_pdf_tables, discover_pdf_tables_bytes,
+};
+pub use multipage::{
+    PdfTable, PdfTablePart, PdfTableSet, TABLE_SET_SCHEMA, extract_pdf_tables,
+    extract_pdf_tables_bytes,
 };
 
 /// Output schema of [`PdfTableConversion`].
@@ -109,6 +114,9 @@ pub struct PdfTableConversion {
     pub first_row_is_header: bool,
     pub markdown: String,
     pub warnings: Vec<String>,
+    /// Rendered cells, top-down (what `markdown` shows), for joining.
+    #[serde(skip)]
+    pub(crate) cells: Vec<Vec<String>>,
 }
 
 impl PdfTableGrid {

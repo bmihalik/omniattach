@@ -250,6 +250,7 @@ pub fn dispatch(
         Command::PdfTables(args) => tables::list(args, cli.pretty, runtime, stdout),
         Command::PdfTable(args) => tables::convert(args, cli.pretty, runtime, stdout),
         Command::PdfEquations(args) => tables::equations(args, cli.pretty, runtime, stdout),
+        Command::PdfTablesAll(args) => tables::all(args, cli.pretty, runtime, stdout),
         Command::Probe(args) => write_json(
             stdout,
             &crate::probe::probe(&args.input, args.max_input_bytes, runtime)?,
