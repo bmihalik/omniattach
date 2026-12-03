@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Bela Istvan MIHALIK
 // SPDX-License-Identifier: Apache-2.0
 
-//! Requires --features backends and the actual sibling backend sources.
+//! Requires --features backends.
 use omniattach::*;
 
 /// Runs one external route (poppler, ffmpeg-frames, ffprobe or office-to-docx) on the input and

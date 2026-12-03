@@ -36,43 +36,43 @@ impl Converter for PdfImageConverter {
         job: &JobContext,
     ) -> Result<ConversionData> {
         job.check()?;
+        let policy = &job.policy().limits;
         let limits = match &request.options {
-            serde_json::Value::Null => documents::Limits::default(),
-            serde_json::Value::Object(map) if map.keys().all(|k| k == "limits") => map
-                .get("limits")
-                .map_or_else(|| Ok(documents::Limits::default()), crate::documents_defaults::parse_limits)?,
+            serde_json::Value::Null => policy.clone(),
+            serde_json::Value::Object(map) if map.keys().all(|k| k == "limits") => match map.get("limits") {
+                Some(value) => policy.with_overrides(value)?,
+                None => policy.clone(),
+            },
             _ => return Err(Error::Configuration("pdf-images accepts only a limits option; OCR and dehyphenation do not apply to this experimental raw-run projection".into())),
         };
-        if job.policy().max_export_files < 2 {
+        if job.policy().limits.artifact_count < 2 {
             return Err(Error::Limit(
                 "pdf-images requires two document artifacts plus image artifacts".into(),
             ));
         }
         let options = documents::Options {
             limits: documents::Limits {
-                input_bytes: usize::try_from(job.policy().max_input_bytes).unwrap_or(usize::MAX),
-                archive_bytes: limits.archive_bytes.min(job.policy().max_export_bytes),
+                archive_bytes: limits.archive_bytes.min(job.policy().limits.artifact_bytes),
                 archive_entries: limits
                     .archive_entries
-                    .min(job.policy().max_export_files.saturating_sub(2)),
+                    .min(job.policy().limits.artifact_count.saturating_sub(2)),
                 ..limits.clone()
             },
             ..Default::default()
         };
         let mut bytes = Vec::new();
         fs::File::open(&input.path)?
-            .take(job.policy().max_input_bytes.saturating_add(1))
+            .take(job.policy().limits.input_bytes.saturating_add(1))
             .read_to_end(&mut bytes)?;
-        if bytes.len() > options.limits.input_bytes {
+        if bytes.len() as u64 > options.limits.input_bytes {
             return Err(Error::Limit("PDF input bytes".into()));
         }
         job.check()?;
-        let document = omniattach_documents::Pdf::new(&input.source.name, &bytes, &options)
-            .document_with_images()
-            .map_err(Error::Document)?;
+        let document = crate::documents::Pdf::new(&input.source.name, &bytes, &options)
+            .document_with_images()?;
         job.check()?;
         let markdown = document.to_markdown();
-        let json = document.to_json().map_err(Error::Document)?;
+        let json = document.to_json()?;
         let mut total = (markdown.len() as u64)
             .checked_add(json.len() as u64)
             .ok_or_else(|| Error::Limit("PDF image artifact byte overflow".into()))?;
@@ -81,7 +81,7 @@ impl Converter for PdfImageConverter {
             .len()
             .checked_add(2)
             .ok_or_else(|| Error::Limit("PDF image artifact count overflow".into()))?;
-        if count > job.policy().max_export_files {
+        if count > job.policy().limits.artifact_count {
             return Err(Error::Limit("PDF image artifact count".into()));
         }
         let mut names = BTreeSet::new();
@@ -117,7 +117,7 @@ impl Converter for PdfImageConverter {
                 .checked_add(asset.bytes.len() as u64)
                 .ok_or_else(|| Error::Limit("PDF image artifact byte overflow".into()))?;
         }
-        if total > job.policy().max_export_bytes {
+        if total > job.policy().limits.artifact_bytes {
             return Err(Error::Limit(
                 "PDF image artifact bytes including JSON and Markdown".into(),
             ));

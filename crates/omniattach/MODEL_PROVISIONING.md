@@ -65,13 +65,13 @@ Byte budgets govern accepted files, not a hard disk or memory quota.
 ## Example
 
 ```bash
-cargo test -p omniattach --features backends --test model_store --test model_progress
-cargo run -p omniattach --features backends --example provision-equation-model -- \
+cargo test -p omniattach --features models --test model_store --test model_progress
+cargo run -p omniattach --features models --example provision-equation-model -- \
   /srv/omniattach/hub --inspect
-cargo run -p omniattach --features backends --example provision-equation-model -- \
+cargo run -p omniattach --features models --example provision-equation-model -- \
   /srv/omniattach/hub --download --allow-network --progress text
 # Any Hub selection; replace the identity and path with a real one:
-cargo run -p omniattach --features backends --example provision-equation-model -- \
+cargo run -p omniattach --features models --example provision-equation-model -- \
   /srv/omniattach/hub --download --allow-network --repo owner/model \
   --revision main --file nested/model.safetensors --progress ndjson
 ```

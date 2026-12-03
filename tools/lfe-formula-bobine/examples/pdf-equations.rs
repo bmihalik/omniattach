@@ -4,7 +4,7 @@
 //! Example with a real model: lists the equation images of a PDF, or recognizes chosen ones
 //! with TexTeller. Kept outside the workspace so its model dependency stays isolated.
 use bobine::TexTeller;
-use omniattach_documents::{pdf_equations::*, *};
+use omniattach::documents::{pdf_equations::*, *};
 use serde_json::json;
 use std::{
     fs::{self, File, OpenOptions},
@@ -35,7 +35,7 @@ fn main() -> std::result::Result<(), Box<dyn std::error::Error>> {
     File::open(input)?
         .take(options.limits.input_bytes.saturating_add(1) as u64)
         .read_to_end(&mut bytes)?;
-    let doc = omniattach_documents::Pdf::new(input, &bytes, &options).document_with_images()?;
+    let doc = omniattach::documents::Pdf::new(input, &bytes, &options).document_with_images()?;
     if list {
         let occurrences: Vec<_> = doc
             .blocks

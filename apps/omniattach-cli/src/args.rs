@@ -54,7 +54,7 @@ pub enum Command {
     Convert(ConvertArgs),
 }
 
-/// Extraction work limits (omniattach-documents `Limits`); unset flags keep
+/// Extraction work limits (`omniattach::documents::Limits`); unset flags keep
 /// the library defaults. A document that hits a limit fails with
 /// LIMIT_EXCEEDED naming the limit to raise.
 #[derive(Debug, Clone, Default, Args)]

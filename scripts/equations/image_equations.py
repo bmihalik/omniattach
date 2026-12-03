@@ -137,7 +137,7 @@ def main(argv):
     b.add_argument('samples'); b.add_argument('sources'); b.add_argument('out')
     b.add_argument('--binary', default='target/debug/omniattach')
     b.add_argument('--inspect', default='target/debug/examples/pdf-inspect',
-                   help='cargo build -p omniattach-documents --features pdf --example pdf-inspect')
+                   help='cargo build -p omniattach --features documents --example pdf-inspect')
     s = sub.add_parser('score')
     s.add_argument('out'); s.add_argument('result'); s.add_argument('-v', action='store_true')
     a = p.parse_args(argv)

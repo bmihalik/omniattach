@@ -4,14 +4,10 @@
 [workspace]
 resolver = "3"
 members = [
-    "crates/omniattach-documents",
-    "crates/omniattach-backends",
     "crates/omniattach",
     "apps/omniattach-cli",
 ]
 default-members = [
-    "crates/omniattach-documents",
-    "crates/omniattach-backends",
     "crates/omniattach",
     "apps/omniattach-cli",
 ]

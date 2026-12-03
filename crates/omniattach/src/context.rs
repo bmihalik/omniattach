@@ -11,7 +11,7 @@ use std::{
 };
 
 #[cfg(feature = "backends")]
-pub use omniattach_backends::CancellationToken;
+pub use crate::backends::CancellationToken;
 
 /// A shared flag that asks a conversion to stop.
 #[cfg(not(feature = "backends"))]
@@ -36,12 +36,8 @@ impl CancellationToken {
 pub struct Policy {
     /// Allow routes that run external programs.
     pub allow_external: bool,
-    /// Largest accepted input file.
-    pub max_input_bytes: u64,
-    /// Largest total size of output files.
-    pub max_export_bytes: u64,
-    /// Most output files.
-    pub max_export_files: usize,
+    /// Input, output and parser work limits.
+    pub limits: crate::Limits,
     /// Cooperative deadline; arbitrary converter code cannot be forcibly interrupted.
     pub timeout: Option<Duration>,
     /// Directory for temporary files, or the system default.
@@ -49,13 +45,11 @@ pub struct Policy {
 }
 
 impl Default for Policy {
-    /// External tools off, 512 MiB input and export limits, no timeout.
+    /// External tools off, default limits (512 MiB input and output), no timeout.
     fn default() -> Self {
         Self {
             allow_external: false,
-            max_input_bytes: 512 * 1024 * 1024,
-            max_export_bytes: 512 * 1024 * 1024,
-            max_export_files: 10000,
+            limits: crate::Limits::default(),
             timeout: None,
             scratch_parent: None,
         }

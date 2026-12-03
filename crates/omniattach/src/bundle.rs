@@ -192,7 +192,7 @@ pub(crate) fn validate_artifacts(
     pending: &[PendingArtifact],
     ctx: &JobContext,
 ) -> Result<Vec<Artifact>> {
-    if pending.len() > ctx.policy().max_export_files {
+    if pending.len() > ctx.policy().limits.artifact_count {
         return Err(Error::Limit("artifact count".into()));
     }
     let mut names = std::collections::HashSet::new();
@@ -213,7 +213,7 @@ pub(crate) fn validate_artifacts(
         total = total
             .checked_add(bytes)
             .ok_or_else(|| Error::Limit("artifact byte overflow".into()))?;
-        if total > ctx.policy().max_export_bytes {
+        if total > ctx.policy().limits.artifact_bytes {
             return Err(Error::Limit("artifact bytes".into()));
         }
         artifacts.push(Artifact {

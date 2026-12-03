@@ -1,15 +1,13 @@
 # Publishing to crates.io
 
-The root is a virtual workspace, not a package. Release package versions are independent:
+The root is a virtual workspace, not a package. Two packages are published, with the same version:
 
-| Package | Target version |
-|---|---|
-| omniattach-documents | 0.4.0 |
-| omniattach-backends | 0.2.0 |
-| omniattach | 0.4.0 |
-| omniattach-cli | 0.4.0 |
+| Package | Path | Version |
+|---|---|---|
+| omniattach | crates/omniattach | 0.5.0 |
+| omniattach-cli | apps/omniattach-cli | 0.5.0 |
 
-See CHANGELOG.md for breaking changes (the Unreleased API simplification included). Keep each internal path dependency's registry `version` requirement aligned with the release being published. Schema identifiers are versioned separately and are not automatically bumped.
+See CHANGELOG.md for breaking changes. Keep the CLI's `omniattach` dependency `version` aligned with the library release. Schema identifiers are versioned separately and are not automatically bumped. The former `omniattach-documents` and `omniattach-backends` packages were never published and are now modules of `omniattach`.
 
 ## Prepare locally
 
@@ -25,8 +23,6 @@ cargo clippy --workspace --all-targets --all-features -- -D warnings
 After the root lockfile is current, repeat checks using --locked. Review package file lists, README/license inclusion and accidental fixtures or secrets:
 
 ```sh
-cargo package -p omniattach-documents --list
-cargo package -p omniattach-backends --list
 cargo package -p omniattach --list
 cargo package -p omniattach-cli --list
 ```
@@ -44,8 +40,6 @@ cargo publish --dry-run
 Only after explicit local review, publish in dependency order:
 
 ```sh
-cargo publish -p omniattach-documents
-cargo publish -p omniattach-backends
 cargo publish -p omniattach
 cargo publish -p omniattach-cli
 ```
@@ -57,11 +51,11 @@ Skip a package whose version is already published. Wait for registry availabilit
 After publication, outside the checkout:
 
 ```sh
-cargo install omniattach-cli --version 0.4.0
+cargo install omniattach-cli --version 0.5.0
 omniattach --version
 omniattach capabilities --pretty
 ```
 
-Add --features workspace when external backend adapters are wanted. The package is omniattach-cli; the binary is omniattach. Ebook routes need no external registration or execution permission. Confirm diagnostics and output on authorized representative files; no full KF8 fidelity claim is made.
+Add --features full when external backend adapters are wanted. The package is omniattach-cli; the binary is omniattach. Ebook routes need no external registration or execution permission. Confirm diagnostics and output on authorized representative files; no full KF8 fidelity claim is made.
 
 Version commits do not create tags, GitHub releases or crates.io uploads; tag a release only after validation.

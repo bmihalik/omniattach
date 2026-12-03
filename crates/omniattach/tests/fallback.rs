@@ -377,12 +377,12 @@ fn deadlines_and_input_export_limits_are_terminal() {
     assert!(matches!(*err, Error::Deadline));
     assert!(trace.attempts.is_empty());
     let mut ctx = Context::default();
-    ctx.policy.max_input_bytes = 1;
+    ctx.policy.limits.input_bytes = 1;
     let (_, err) = unpack(e.convert_with_fallback(&r, &ctx, &p).unwrap_err());
     assert!(matches!(*err, Error::Limit(_)));
     assert!(calls.lock().unwrap().is_empty());
     let mut ctx = Context::default();
-    ctx.policy.max_export_bytes = 2;
+    ctx.policy.limits.artifact_bytes = 2;
     let (_, err) = unpack(e.convert_with_fallback(&r, &ctx, &p).unwrap_err());
     assert!(matches!(*err, Error::Limit(_)));
     assert_eq!(calls.lock().unwrap().join(","), "a");
@@ -449,7 +449,7 @@ mod external {
                 .unwrap()
                 .push(s.program.to_string_lossy().into_owned());
             if s.program == std::path::Path::new("marker_single") {
-                return Err(backends::Error::Spawn {
+                return Err(Error::Spawn {
                     program: s.program.clone(),
                     source: std::io::Error::from(std::io::ErrorKind::NotFound),
                 });
@@ -535,14 +535,13 @@ mod external {
                       -> Result<ConversionData> {
                     seen.lock().unwrap().push("a".into());
                     Err(if limited {
-                        backends::Error::Limit("fixture".into())
+                        Error::Limit("fixture".into())
                     } else {
-                        backends::Error::ProcessFailed {
+                        Error::ProcessFailed {
                             code: Some(2),
                             stderr: "x".repeat(4096),
                         }
-                    }
-                    .into())
+                    })
                 },
             );
             let e = b
@@ -561,7 +560,7 @@ mod external {
                 e.convert_with_fallback(&r, &Context::default(), &FallbackPolicy::new(["a", "b"]));
             if limited {
                 let (_, err) = unpack(result.unwrap_err());
-                assert!(matches!(*err, Error::Backend(backends::Error::Limit(_))));
+                assert!(matches!(*err, Error::Limit(_)));
                 assert_eq!(calls.lock().unwrap().join(","), "a");
             } else {
                 let b = result.unwrap();
@@ -608,6 +607,6 @@ fn native_parse_errors_remain_typed_and_terminal() {
         )
         .unwrap_err(),
     );
-    assert!(matches!(*err, Error::Document(_)));
+    assert!(matches!(*err, Error::Parse(_) | Error::InvalidInput(_)));
     assert!(calls.lock().unwrap().is_empty());
 }

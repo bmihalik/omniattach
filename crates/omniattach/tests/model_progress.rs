@@ -2,7 +2,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! Tests for model download progress events.
-#![cfg(feature = "backends")]
+#![cfg(feature = "models")]
+
 use omniattach::model_store::*;
 use std::sync::Mutex;
 

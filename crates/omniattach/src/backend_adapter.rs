@@ -1,10 +1,10 @@
 // SPDX-FileCopyrightText: 2026 Bela Istvan MIHALIK
 // SPDX-License-Identifier: Apache-2.0
 
-//! Integration targets the omniattach-backends 0.1 API from the preceding delivery.
+//! Routes for the external tool adapters of the `backends` module.
 //! Sibling sources are required to compile/test this optional module.
+use crate::backends::{Backend, BackendContext, Runner};
 use crate::*;
-use omniattach_backends::{Backend, BackendContext, Runner};
 use std::{path::PathBuf, sync::Arc};
 
 /// Runs an external backend as a facade converter.
@@ -17,7 +17,7 @@ pub struct ExternalAdapter<B> {
 
 impl<B> ExternalAdapter<B> {
     /// Wraps a backend whose tools run through `runner`, usually
-    /// [`omniattach_backends::ProcessRunner`].
+    /// [`crate::backends::ProcessRunner`].
     pub fn new(backend: B, runner: Arc<dyn Runner>) -> Self {
         Self { backend, runner }
     }
@@ -45,13 +45,11 @@ impl<B: Backend + 'static> Converter for ExternalAdapter<B> {
         if let Some(remaining) = job.remaining() {
             context.run_options.timeout = context.run_options.timeout.min(remaining);
         }
-        context.limits.input_bytes = job.policy().max_input_bytes;
-        context.limits.artifact_bytes = job.policy().max_export_bytes;
-        context.limits.artifact_count = job.policy().max_export_files;
+        context.limits = job.policy().limits.clone();
         context.scratch_parent = job.policy().scratch_parent.clone();
         let converted = self.backend.convert(&input.path, &context)?;
         job.check()?;
-        if converted.manifest.assets.len() > job.policy().max_export_files {
+        if converted.manifest.assets.len() > job.policy().limits.artifact_count {
             return Err(Error::Limit("backend artifact count".into()));
         }
         let mut data = ConversionData::default();
@@ -64,7 +62,7 @@ impl<B: Backend + 'static> Converter for ExternalAdapter<B> {
         for warning in &converted.manifest.diagnostics {
             data.warn(&warning.code, &warning.message);
         }
-        let mut remaining = job.policy().max_export_bytes;
+        let mut remaining = job.policy().limits.artifact_bytes;
         for (index, artifact) in converted.manifest.assets.iter().enumerate() {
             job.check()?;
             let source = converted.asset_path(index)?;
@@ -100,7 +98,7 @@ impl OmniAttachBuilder {
     /// LibreOffice. No tool is probed or started. Transcription is separate
     /// ([`Self::whisper_cpp`]) because it needs a model.
     pub fn external_tools(self) -> Self {
-        use omniattach_backends::{
+        use crate::backends::{
             FfmpegAudio, FfmpegFrames, Ffprobe, LibreOffice, OfficeFormat, Poppler, Tesseract,
         };
         self.add(|setup| {
@@ -167,7 +165,7 @@ impl OmniAttachBuilder {
     /// Adds a transcription route for audio and video using whisper.cpp with `model` and
     /// `language`.
     pub fn whisper_cpp(self, model: impl Into<PathBuf>, language: impl Into<String>) -> Self {
-        let mut backend = omniattach_backends::WhisperCpp::new(model);
+        let mut backend = crate::backends::WhisperCpp::new(model);
         backend.language = language.into();
         self.add(move |setup| {
             Ok(vec![(
@@ -188,8 +186,8 @@ impl OmniAttachBuilder {
     /// Adds legacy Office extraction: LibreOffice converts `.doc`, `.rtf` and `.ppt` to OOXML,
     /// then the document readers extract it. Registration does not probe LibreOffice.
     pub fn legacy_office(self) -> Self {
+        use crate::backends::{LibreOffice, OfficeFormat};
         use crate::documents_defaults::DocumentConverter;
-        use omniattach_backends::{LibreOffice, OfficeFormat};
         self.add(|setup| {
             let goals = vec![Goal::Extract, Goal::Markdown, Goal::Tables];
             let pipeline = |target: OfficeFormat, format: Format| -> Arc<dyn Converter> {
@@ -208,7 +206,7 @@ impl OmniAttachBuilder {
                         goals.clone(),
                         ExecutionKind::External,
                     )
-                    .with_description("LibreOffice .doc/.rtf to DOCX, then omniattach-documents"),
+                    .with_description("LibreOffice .doc/.rtf to DOCX, then the documents parser"),
                     pipeline(OfficeFormat::Docx, Format::Docx),
                 ),
                 (
@@ -218,7 +216,7 @@ impl OmniAttachBuilder {
                         goals,
                         ExecutionKind::External,
                     )
-                    .with_description("LibreOffice .ppt to PPTX, then omniattach-documents"),
+                    .with_description("LibreOffice .ppt to PPTX, then the documents parser"),
                     pipeline(OfficeFormat::Pptx, Format::Pptx),
                 ),
             ])

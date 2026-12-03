@@ -125,7 +125,7 @@ fn malformed_and_encrypted_ebooks_fail_without_export() {
         assert!(!result.status.success());
         assert!(result.stdout.is_empty());
         let error: Value = serde_json::from_slice(&result.stderr).unwrap();
-        assert_eq!(error["error"]["code"], "CONVERSION_FAILED");
+        assert_eq!(error["error"]["code"], "INVALID_INPUT");
         assert!(!output.exists());
     }
 }

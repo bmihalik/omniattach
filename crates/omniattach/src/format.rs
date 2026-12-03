@@ -142,7 +142,7 @@ pub struct Detection {
     pub warnings: Vec<String>,
 }
 
-/// Conservative prefix/extension routing, not a replacement for the document crate detector.
+/// Conservative prefix/extension routing, not a replacement for the document parsers' own checks.
 pub fn detect(path: impl AsRef<Path>) -> Result<Detection> {
     let path = path.as_ref();
     let file = File::open(path)?;

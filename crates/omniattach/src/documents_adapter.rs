@@ -6,7 +6,7 @@
 
 use crate::*;
 
-/// Signature-neutral adapter: caller supplies the ACTUAL document crate extraction API.
+/// Adapter around a caller-supplied extraction function (any document parser).
 /// The returned serializable document is retained unchanged as a namespaced payload.
 pub struct DocumentAdapter<F> {
     /// Schema name of the payload.

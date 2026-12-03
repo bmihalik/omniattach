@@ -8,9 +8,9 @@ name: PDF elements
 on:
   workflow_dispatch:
   push:
-    paths: ['crates/omniattach-documents/**', 'scripts/**', 'tools/**', '.github/workflows/pdf-elements.yml']
+    paths: ['crates/omniattach/src/documents/**', 'crates/omniattach/tests/**', 'scripts/**', 'tools/**', '.github/workflows/pdf-elements.yml']
   pull_request:
-    paths: ['crates/omniattach-documents/**', 'scripts/**', 'tools/**', '.github/workflows/pdf-elements.yml']
+    paths: ['crates/omniattach/src/documents/**', 'crates/omniattach/tests/**', 'scripts/**', 'tools/**', '.github/workflows/pdf-elements.yml']
 
 permissions:
   contents: read
@@ -46,7 +46,7 @@ jobs:
       - name: Rust extraction against the generated PDFs
         env:
           OMNIATTACH_EQUATION_CORPUS: ${{ runner.temp }}/equations
-        run: cargo test --locked -p omniattach-documents --features pdf --test lfe_equation_corpus -- --ignored
+        run: cargo test --locked -p omniattach --features documents --test lfe_equation_corpus -- --ignored
 
   formula-worker:
     runs-on: ubuntu-latest

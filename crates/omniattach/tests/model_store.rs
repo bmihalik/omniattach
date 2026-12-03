@@ -3,7 +3,8 @@
 
 //! Tests for the Hugging Face model store: offline use of the cache, validation, corruption and
 //! limits.
-#![cfg(feature = "backends")]
+#![cfg(feature = "models")]
+
 use hf_hub::{Cache, Repo, RepoType};
 use omniattach::{Error, model_store::*};
 use sha2::{Digest, Sha256};

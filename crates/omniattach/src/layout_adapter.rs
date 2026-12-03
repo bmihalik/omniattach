@@ -2,8 +2,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! Opt-in layout backends whose relative Markdown asset paths must survive export.
+use crate::backends::{Backend, BackendContext, Runner, TextKind};
 use crate::*;
-use omniattach_backends::{Backend, BackendContext, Runner, TextKind};
 use sha2::{Digest, Sha256};
 use std::{
     collections::HashSet,
@@ -71,14 +71,12 @@ impl<B: Backend + 'static> Converter for LayoutConverter<B> {
         if let Some(remaining) = job.remaining() {
             context.run_options.timeout = context.run_options.timeout.min(remaining);
         }
-        context.limits.input_bytes = job.policy().max_input_bytes;
-        context.limits.artifact_bytes = job.policy().max_export_bytes;
-        context.limits.artifact_count = job.policy().max_export_files;
+        context.limits = job.policy().limits.clone();
         context.scratch_parent = job.policy().scratch_parent.clone();
         let converted = self.backend.convert(&input.path, &context)?;
         job.check()?;
         let manifest = &converted.manifest;
-        if manifest.assets.len() > job.policy().max_export_files {
+        if manifest.assets.len() > job.policy().limits.artifact_count {
             return Err(Error::Limit("layout artifact count".into()));
         }
         let total = manifest
@@ -86,7 +84,7 @@ impl<B: Backend + 'static> Converter for LayoutConverter<B> {
             .iter()
             .try_fold(0u64, |n, a| n.checked_add(a.bytes))
             .ok_or_else(|| Error::Limit("layout artifact bytes overflow".into()))?;
-        if total > job.policy().max_export_bytes {
+        if total > job.policy().limits.artifact_bytes {
             return Err(Error::Limit("layout artifact bytes".into()));
         }
         let package = manifest
@@ -133,7 +131,7 @@ impl<B: Backend + 'static> Converter for LayoutConverter<B> {
         let mut data = ConversionData::default();
         let mut names = HashSet::new();
         let mut mapping = Vec::new();
-        let mut remaining = job.policy().max_export_bytes;
+        let mut remaining = job.policy().limits.artifact_bytes;
         for (index, asset) in manifest.assets.iter().enumerate() {
             job.check()?;
             let name = exported(&asset.path)?;

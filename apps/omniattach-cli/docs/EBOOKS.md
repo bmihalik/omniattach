@@ -36,7 +36,7 @@ AZW3 remains experimental raw-text/HTML projection, not full KF8 skeleton/fragme
 cargo fmt --all
 cargo test -p omniattach --features documents
 cargo test -p omniattach-cli --test ebooks
-cargo test -p omniattach-cli --features workspace
+cargo test -p omniattach-cli --features full
 cargo check --workspace --all-features --all-targets
 ```
 

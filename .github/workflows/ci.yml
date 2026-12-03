@@ -38,6 +38,13 @@ jobs:
       - name: Run Clippy across workspace
         run: cargo clippy --workspace --all-targets --all-features -- -D warnings
 
+      - name: Run Clippy for each library feature
+        run: |
+          for features in "" documents backends models; do
+            cargo clippy -p omniattach --no-default-features --features "$features" --all-targets -- -D warnings
+          done
+          cargo clippy -p omniattach-cli --no-default-features --all-targets -- -D warnings
+
       - name: Run workspace test suite (default features)
         run: cargo test --workspace
 

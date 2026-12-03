@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Bela Istvan MIHALIK
 // SPDX-License-Identifier: Apache-2.0
 
-//! Actual sibling facade tests. NOT compiled or run by the isolated inspection harness.
+//! CLI tests that convert through the `omniattach` facade (`facade` feature).
 #![cfg(feature = "facade")]
 use serde_json::Value;
 use std::process::Command;
@@ -191,7 +191,7 @@ fn xml_mapping_file_converts_records_to_a_table() {
     let d = tempfile::tempdir().unwrap();
     let data = concat!(
         env!("CARGO_MANIFEST_DIR"),
-        "/../../crates/omniattach-documents/tests/data"
+        "/../../crates/omniattach/tests/data"
     );
     let output = d.path().join("out");
     let o = run(&[
@@ -233,7 +233,7 @@ fn legacy_xls_converts_in_process_with_header_row() {
     let d = tempfile::tempdir().unwrap();
     let input = concat!(
         env!("CARGO_MANIFEST_DIR"),
-        "/../../crates/omniattach-documents/tests/data/names.xls"
+        "/../../crates/omniattach/tests/data/names.xls"
     );
     let output = d.path().join("out");
     let o = run(&[

@@ -1,18 +1,18 @@
 // SPDX-FileCopyrightText: 2026 Bela Istvan MIHALIK
 // SPDX-License-Identifier: Apache-2.0
 
-//! Document routes backed by omniattach-documents.
+//! Document routes backed by the `documents` module.
+use crate::documents::{Format as DocFormat, Limits, Options, PdfTableJoin};
 use crate::*;
-use omniattach_documents::{Format as DocFormat, Limits, Options, PdfTableJoin};
 
 /// The built-in document converter for all document routes.
 pub(crate) struct DocumentConverter {
     /// Runs the OCR and equation worker processes.
     #[cfg(feature = "backends")]
-    runner: std::sync::Arc<dyn omniattach_backends::Runner>,
+    runner: std::sync::Arc<dyn crate::backends::Runner>,
     /// Formula worker for the `pdf_image_equations` option.
     #[cfg(feature = "backends")]
-    formula: Option<omniattach_backends::FormulaWorkerConfig>,
+    formula: Option<crate::backends::FormulaWorkerConfig>,
 }
 
 impl DocumentConverter {
@@ -28,12 +28,7 @@ impl DocumentConverter {
     }
 }
 
-/// Wraps a documents crate error.
-fn document_error(error: omniattach_documents::Error) -> Error {
-    Error::Document(error)
-}
-
-/// The documents crate format for a facade format, if it has one.
+/// The documents module format for a facade format, if it has one.
 fn document_format(format: Format) -> Option<DocFormat> {
     Some(match format {
         Format::Docx => DocFormat::Docx,
@@ -65,8 +60,8 @@ struct DocumentConfig {
     dpi: u32,
     /// `dehyphenate_max_tokens`: how far to look when joining hyphenated words.
     dehyphenate_max_tokens: usize,
-    /// `limits`: size and count limits.
-    limits: Limits,
+    /// `limits`: overrides of the job policy's work limits (a JSON object, validated).
+    limits: serde_json::Value,
     /// `pdf_tables`: extract PDF tables.
     pdf_tables: bool,
     /// `pdf_equations`: extract PDF equations.
@@ -80,27 +75,7 @@ struct DocumentConfig {
     /// A `pdf_*` option was given (they apply only to PDF documents).
     pdf_set: bool,
     /// `xml_table`: the record/column mapping XML documents need.
-    xml_table: Option<omniattach_documents::XmlTableSpec>,
-}
-
-/// `limits` request option: any subset of [`Limits`] except `input_bytes`
-/// (set by the job policy, `--max-input-bytes`). Values must be positive.
-pub(crate) fn parse_limits(value: &serde_json::Value) -> Result<Limits> {
-    let map = value
-        .as_object()
-        .ok_or_else(|| Error::Configuration("limits option must be an object".into()))?;
-    if map.contains_key("input_bytes") {
-        return Err(Error::Configuration(
-            "limits.input_bytes is set by the job policy (max_input_bytes)".into(),
-        ));
-    }
-    if map.values().any(|v| v.as_u64().is_none_or(|n| n == 0)) {
-        return Err(Error::Configuration(
-            "limits values must be positive integers".into(),
-        ));
-    }
-    serde_json::from_value(value.clone())
-        .map_err(|e| Error::Configuration(format!("limits option: {e}")))
+    xml_table: Option<crate::documents::XmlTableSpec>,
 }
 
 /// Reads the document route options (OCR, de-hyphenation, limits, PDF element switches, table
@@ -111,7 +86,7 @@ fn parse_document_options(options: &serde_json::Value) -> Result<DocumentConfig>
         language: "eng".into(),
         dpi: 300,
         dehyphenate_max_tokens: Options::default().dehyphenate_max_tokens,
-        limits: Limits::default(),
+        limits: serde_json::json!({}),
         pdf_tables: true,
         pdf_equations: true,
         pdf_inline_math: true,
@@ -136,7 +111,10 @@ fn parse_document_options(options: &serde_json::Value) -> Result<DocumentConfig>
                         cfg.dpi = value.as_u64().and_then(|n| u32::try_from(n).ok()).filter(|d| (72..=1200).contains(d)).ok_or_else(|| Error::Configuration("ocr_dpi option must be an integer in 72..=1200".into()))?; language_or_dpi_set = true;
                     }
                     "dehyphenate_max_tokens" => cfg.dehyphenate_max_tokens = value.as_u64().filter(|n| *n <= 64).and_then(|n| usize::try_from(n).ok()).ok_or_else(|| Error::Configuration("dehyphenate_max_tokens option must be an integer in 0..=64".into()))?,
-                    "limits" => cfg.limits = parse_limits(value)?,
+                    "limits" => {
+                        Limits::default().with_overrides(value)?;
+                        cfg.limits = value.clone();
+                    }
                     "pdf_tables" | "pdf_equations" | "pdf_inline_math" | "pdf_image_equations" => {
                         let on = value.as_bool().ok_or_else(|| Error::Configuration(format!("{key} option must be a boolean")))?;
                         match key.as_str() { "pdf_tables" => cfg.pdf_tables = on, "pdf_equations" => cfg.pdf_equations = on, "pdf_inline_math" => cfg.pdf_inline_math = on, _ => cfg.pdf_image_equations = on }
@@ -155,7 +133,7 @@ fn parse_document_options(options: &serde_json::Value) -> Result<DocumentConfig>
                         if !value.is_object() {
                             return Err(Error::Configuration("xml_table option must be an object".into()));
                         }
-                        let spec: omniattach_documents::XmlTableSpec = serde_json::from_value(value.clone()).map_err(|e| Error::Configuration(format!("xml_table option: {e}")))?;
+                        let spec: crate::documents::XmlTableSpec = serde_json::from_value(value.clone()).map_err(|e| Error::Configuration(format!("xml_table option: {e}")))?;
                         if spec.record_path.trim().is_empty() || spec.columns.is_empty() {
                             return Err(Error::Configuration("xml_table option needs a record_path and at least one column".into()));
                         }
@@ -178,7 +156,7 @@ fn parse_document_options(options: &serde_json::Value) -> Result<DocumentConfig>
 }
 
 impl Converter for DocumentConverter {
-    /// Converts the staged input with omniattach-documents: sets up OCR and the formula worker
+    /// Converts the staged input with the `documents` parser: sets up OCR and the formula worker
     /// when asked, runs the extractor and returns the document, Markdown and table artifacts.
     fn convert(
         &self,
@@ -210,70 +188,75 @@ impl Converter for DocumentConverter {
             ));
         }
         #[cfg(feature = "backends")]
-        let ocr_words: std::sync::Arc<
-            std::sync::Mutex<Vec<omniattach_backends::TextUnit>>,
-        > = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+        let ocr_words: std::sync::Arc<std::sync::Mutex<Vec<crate::backends::TextUnit>>> =
+            std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
         #[cfg(feature = "backends")]
-        let pdf_ocr_page = if ocr.enabled {
-            let path = input.path.clone();
-            let language = ocr.language.clone();
-            let dpi = ocr.dpi;
-            let words_out = ocr_words.clone();
-            let runner = self.runner.clone();
-            let job = context.clone();
-            Some(omniattach_documents::PdfOcrPage(std::sync::Arc::new(
-                move |page: u32| -> omniattach_documents::Result<
-                    omniattach_documents::pdf_tables::ocr::PdfTableOcrPage,
-                > {
-                    use omniattach_documents::pdf_tables::ocr::{
-                        GrayRaster, OcrWord, PdfTableOcrPage,
-                    };
-                    let fail = |e: String| omniattach_documents::Error::Parse(format!("OCR: {e}"));
-                    job.check().map_err(|e| fail(e.to_string()))?;
-                    let mut ctx = omniattach_backends::BackendContext::new(runner.as_ref());
-                    ctx.run_options.cancellation = job.cancellation().clone();
-                    if let Some(remaining) = job.remaining() {
-                        ctx.run_options.timeout = ctx.run_options.timeout.min(remaining);
-                    }
-                    let ocr = omniattach_backends::PdfPageOcr::default()
-                        .with_language(language.clone())
-                        .with_dpi(dpi);
-                    let pgm = ocr
-                        .render_page_gray(&path, page, &ctx)
-                        .map_err(|e| fail(e.to_string()))?;
-                    let raster = GrayRaster::from_pnm(&pgm)?;
-                    // Shading flattened and rules erased: OCR layout analysis
-                    // then keeps table rows; the rules are found in `raster`.
-                    let units = ocr
-                        .recognize_image_words(&raster.for_ocr(f64::from(dpi)).to_pgm(), &ctx)
-                        .map_err(|e| fail(e.to_string()))?;
-                    job.check().map_err(|e| fail(e.to_string()))?;
-                    let words = units
-                        .iter()
-                        .filter_map(|w| {
-                            let b = w.location.bbox.as_ref()?;
-                            Some(OcrWord {
-                                text: w.text.clone(),
-                                left: b.left,
-                                top: b.top,
-                                width: b.width,
-                                height: b.height,
-                                confidence: w.confidence,
+        let pdf_ocr_page =
+            if ocr.enabled {
+                let path = input.path.clone();
+                let language = ocr.language.clone();
+                let dpi = ocr.dpi;
+                let words_out = ocr_words.clone();
+                let runner = self.runner.clone();
+                let job = context.clone();
+                Some(crate::documents::PdfOcrPage(
+                    std::sync::Arc::new(
+                        move |page: u32| -> crate::Result<
+                            crate::documents::pdf_tables::ocr::PdfTableOcrPage,
+                        > {
+                            use crate::documents::pdf_tables::ocr::{
+                                GrayRaster, OcrWord, PdfTableOcrPage,
+                            };
+                            let fail = |e: String| crate::Error::Parse(format!("OCR: {e}"));
+                            job.check().map_err(|e| fail(e.to_string()))?;
+                            let mut ctx = crate::backends::BackendContext::new(runner.as_ref());
+                            ctx.run_options.cancellation = job.cancellation().clone();
+                            if let Some(remaining) = job.remaining() {
+                                ctx.run_options.timeout = ctx.run_options.timeout.min(remaining);
+                            }
+                            let ocr = crate::backends::PdfPageOcr::default()
+                                .with_language(language.clone())
+                                .with_dpi(dpi);
+                            let pgm = ocr
+                                .render_page_gray(&path, page, &ctx)
+                                .map_err(|e| fail(e.to_string()))?;
+                            let raster = GrayRaster::from_pnm(&pgm)?;
+                            // Shading flattened and rules erased: OCR layout analysis
+                            // then keeps table rows; the rules are found in `raster`.
+                            let units = ocr
+                                .recognize_image_words(
+                                    &raster.for_ocr(f64::from(dpi)).to_pgm(),
+                                    &ctx,
+                                )
+                                .map_err(|e| fail(e.to_string()))?;
+                            job.check().map_err(|e| fail(e.to_string()))?;
+                            let words = units
+                                .iter()
+                                .filter_map(|w| {
+                                    let b = w.location.bbox.as_ref()?;
+                                    Some(OcrWord {
+                                        text: w.text.clone(),
+                                        left: b.left,
+                                        top: b.top,
+                                        width: b.width,
+                                        height: b.height,
+                                        confidence: w.confidence,
+                                    })
+                                })
+                                .collect();
+                            words_out.lock().expect("ocr words lock").extend(units);
+                            Ok(PdfTableOcrPage {
+                                page,
+                                dpi: f64::from(dpi),
+                                raster,
+                                words,
                             })
-                        })
-                        .collect();
-                    words_out.lock().expect("ocr words lock").extend(units);
-                    Ok(PdfTableOcrPage {
-                        page,
-                        dpi: f64::from(dpi),
-                        raster,
-                        words,
-                    })
-                },
-            )))
-        } else {
-            None
-        };
+                        },
+                    ),
+                ))
+            } else {
+                None
+            };
         #[cfg(not(feature = "backends"))]
         let pdf_ocr_page = if ocr.enabled {
             return Err(Error::Configuration(
@@ -285,11 +268,7 @@ impl Converter for DocumentConverter {
         let pdf_formula = self.pdf_formula(&ocr, input, context)?;
         let options = Options {
             pdf_formula,
-            limits: Limits {
-                input_bytes: usize::try_from(context.policy().max_input_bytes)
-                    .unwrap_or(usize::MAX),
-                ..ocr.limits.clone()
-            },
+            limits: context.policy().limits.with_overrides(&ocr.limits)?,
             pdf_ocr_page,
             dehyphenate_max_tokens: ocr.dehyphenate_max_tokens,
             pdf_tables: ocr.pdf_tables,
@@ -301,9 +280,7 @@ impl Converter for DocumentConverter {
         };
         let bytes = std::fs::read(&input.path)?;
         context.check()?;
-        let document =
-            omniattach_documents::extract_as(&input.source.name, &bytes, format, &options)
-                .map_err(document_error)?;
+        let document = crate::documents::extract_as(&input.source.name, &bytes, format, &options)?;
         context.check()?;
         let ocr_pages: Vec<u32> = document
             .blocks
@@ -324,10 +301,7 @@ impl Converter for DocumentConverter {
         if !ocr_pages.is_empty() {
             data.warn("OCR_TEXT",format!("Text on pages {ocr_pages:?} was recognized by local Tesseract OCR and may contain recognition errors"));
         }
-        std::fs::write(
-            input.output_dir.join("document.json"),
-            document.to_json().map_err(document_error)?,
-        )?;
+        std::fs::write(input.output_dir.join("document.json"), document.to_json()?)?;
         data.artifacts
             .push(PendingArtifact::new("document.json", "application/json"));
         match request.goal {
@@ -339,7 +313,7 @@ impl Converter for DocumentConverter {
             Goal::Tables => {
                 for (index, table) in document.tables.iter().enumerate() {
                     let file = format!("table-{:04}.csv", index + 1);
-                    let csv = table.to_csv().map_err(document_error)?;
+                    let csv = table.to_csv()?;
                     std::fs::write(input.output_dir.join(&file), csv)?;
                     data.artifacts.push(
                         PendingArtifact::new(&file, "text/csv")
@@ -366,7 +340,7 @@ impl DocumentConverter {
         cfg: &DocumentConfig,
         input: &StagedInput,
         context: &JobContext,
-    ) -> Result<Option<omniattach_documents::PdfFormula>> {
+    ) -> Result<Option<crate::documents::PdfFormula>> {
         if !cfg.pdf_image_equations {
             return Ok(None);
         }
@@ -387,10 +361,9 @@ impl DocumentConverter {
         let job = context.clone();
         let staged = input.path.clone();
         let sha256 = input.source.sha256.clone();
-        Ok(Some(omniattach_documents::PdfFormula(std::sync::Arc::new(
-            move |images: &[omniattach_documents::PdfFormulaImage]| {
-                let fail =
-                    |m: String| omniattach_documents::Error::Parse(format!("formula worker: {m}"));
+        Ok(Some(crate::documents::PdfFormula(std::sync::Arc::new(
+            move |images: &[crate::documents::PdfFormulaImage]| {
+                let fail = |m: String| crate::Error::Parse(format!("formula worker: {m}"));
                 job.check().map_err(|e| fail(e.to_string()))?;
                 let dir = work_dir.join("formula-images");
                 std::fs::create_dir_all(&dir).map_err(|e| fail(e.to_string()))?;
@@ -403,23 +376,20 @@ impl DocumentConverter {
                     };
                     let path = dir.join(format!("equation-{:04}.{ext}", k + 1));
                     std::fs::write(&path, &image.bytes).map_err(|e| fail(e.to_string()))?;
-                    batch.push(omniattach_backends::FormulaImage {
+                    batch.push(crate::backends::FormulaImage {
                         id: format!("equation-{:04}", k + 1),
                         path,
                     });
                 }
-                let mut run = omniattach_backends::RunOptions {
+                let mut run = crate::backends::RunOptions {
                     cancellation: job.cancellation().clone(),
                     ..Default::default()
                 };
                 if let Some(left) = job.remaining() {
                     run.timeout = run.timeout.min(left);
                 }
-                let mut check = || {
-                    job.check()
-                        .map_err(|_| omniattach_backends::Error::Cancelled)
-                };
-                let output = omniattach_backends::run_formula_worker(
+                let mut check = || job.check().map_err(|_| crate::Error::Cancelled);
+                let output = crate::backends::run_formula_worker(
                     &config,
                     runner.as_ref(),
                     &work_dir,
@@ -429,11 +399,8 @@ impl DocumentConverter {
                 );
                 let _ = std::fs::remove_dir_all(&dir);
                 let output = output.map_err(|e| fail(e.to_string()))?;
-                let mut check = || {
-                    job.check()
-                        .map_err(|_| omniattach_backends::Error::Cancelled)
-                };
-                if omniattach_backends::formula_worker::hash_file(&staged, &mut check)
+                let mut check = || job.check().map_err(|_| crate::Error::Cancelled);
+                if crate::backends::formula_worker::hash_file(&staged, &mut check)
                     .map_err(|e| fail(e.to_string()))?
                     != sha256
                 {
@@ -460,7 +427,7 @@ impl DocumentConverter {
         cfg: &DocumentConfig,
         _input: &StagedInput,
         _context: &JobContext,
-    ) -> Result<Option<omniattach_documents::PdfFormula>> {
+    ) -> Result<Option<crate::documents::PdfFormula>> {
         if cfg.pdf_image_equations {
             return Err(Error::Configuration(
                 "pdf_image_equations requires the backends feature".into(),
@@ -504,7 +471,7 @@ mod option_tests {
         assert_eq!(cfg.pdf_table_join.column_tolerance, 0.1);
         assert_eq!(
             cfg.pdf_table_join.split_rows,
-            omniattach_documents::SplitRows::Never
+            crate::documents::SplitRows::Never
         );
         for bad in [
             json!({"pdf_tables": "no"}),
@@ -550,10 +517,12 @@ mod option_tests {
     fn limits_option_sets_a_subset_and_rejects_policy_and_bad_values() {
         let cfg =
             parse_document_options(&json!({"limits": {"pdf_form_invocations": 50000}})).unwrap();
-        assert_eq!(cfg.limits.pdf_form_invocations, 50_000);
-        assert_eq!(cfg.limits.cells, Limits::default().cells);
+        let limits = Limits::default().with_overrides(&cfg.limits).unwrap();
+        assert_eq!(limits.pdf_form_invocations, 50_000);
+        assert_eq!(limits.cells, Limits::default().cells);
         for bad in [
             json!({"input_bytes": 5}),
+            json!({"artifact_count": 5}),
             json!({"pdf_form_invocations": 0}),
             json!({"pdf_form_invocations": "5"}),
             json!({"pdf_forms": 5}),
@@ -590,22 +559,5 @@ mod option_tests {
         ] {
             assert!(parse_document_options(&value).is_err());
         }
-    }
-
-    /// Errors from the documents crate keep their kind.
-    #[test]
-    fn native_errors_are_not_flattened() {
-        assert!(matches!(
-            document_error(omniattach_documents::Error::Limit("fixture".into())),
-            Error::Document(omniattach_documents::Error::Limit(_))
-        ));
-        assert!(matches!(
-            document_error(omniattach_documents::Error::InvalidInput("fixture".into())),
-            Error::Document(omniattach_documents::Error::InvalidInput(_))
-        ));
-        assert!(matches!(
-            document_error(omniattach_documents::Error::Parse("fixture".into())),
-            Error::Document(omniattach_documents::Error::Parse(_))
-        ));
     }
 }

@@ -222,20 +222,11 @@ fn validate(request: &ConversionRequest, policy: &FallbackPolicy) -> Result<()> 
 fn retry_class(error: &Error, attempt_cap: bool) -> Option<FallbackRetry> {
     match error {
         Error::Deadline if attempt_cap => Some(FallbackRetry::AttemptTimeout),
-        #[cfg(feature = "backends")]
-        Error::Backend(omniattach_backends::Error::Spawn { source, .. })
-            if source.kind() == std::io::ErrorKind::NotFound =>
-        {
+        Error::Spawn { source, .. } if source.kind() == std::io::ErrorKind::NotFound => {
             Some(FallbackRetry::ToolUnavailable)
         }
-        #[cfg(feature = "backends")]
-        Error::Backend(omniattach_backends::Error::ProcessFailed { code: Some(_), .. }) => {
-            Some(FallbackRetry::ProcessFailure)
-        }
-        #[cfg(feature = "backends")]
-        Error::Backend(omniattach_backends::Error::Timeout(_)) => {
-            Some(FallbackRetry::AttemptTimeout)
-        }
+        Error::ProcessFailed { code: Some(_), .. } => Some(FallbackRetry::ProcessFailure),
+        Error::Timeout(_) => Some(FallbackRetry::AttemptTimeout),
         _ => None,
     }
 }
@@ -322,7 +313,7 @@ fn snapshot(
         bytes = bytes
             .checked_add(count as u64)
             .ok_or_else(|| Error::Limit("fallback input size overflow".into()))?;
-        if bytes > context.policy.max_input_bytes {
+        if bytes > context.policy.limits.input_bytes {
             return Err(Error::Limit("fallback input bytes".into()));
         }
         hash.update(&buffer[..count]);

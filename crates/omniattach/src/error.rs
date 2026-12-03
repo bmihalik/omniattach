@@ -4,10 +4,12 @@
 //! The error type of the facade, with the stable error codes and exit codes the CLI reports.
 
 use crate::{FallbackReport, Format, Goal};
+use std::path::PathBuf;
+
 /// Result type of this crate.
 pub type Result<T> = std::result::Result<T, Error>;
 
-/// Errors raised by the conversion engine.
+/// Errors of the whole crate: routing, document parsing, external tools and fallback.
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
     /// A file or I/O error.
@@ -16,12 +18,19 @@ pub enum Error {
     /// Invalid JSON.
     #[error("JSON: {0}")]
     Json(#[from] serde_json::Error),
+    /// A CSV error.
+    #[cfg(feature = "documents")]
+    #[error("CSV: {0}")]
+    Csv(#[from] csv::Error),
     /// Invalid settings or options.
     #[error("invalid configuration: {0}")]
     Configuration(String),
     /// The input format could not be detected.
     #[error("input format is unknown; specify request.format or use an explicit route")]
     UnknownFormat,
+    /// The document readers do not support this format.
+    #[error("unsupported document format: {0}")]
+    UnsupportedFormat(String),
     /// No route converts this format for this goal.
     #[error("no route for {format:?} -> {goal:?}")]
     NoRoute { format: Format, goal: Goal },
@@ -50,26 +59,44 @@ pub enum Error {
     /// The conversion ran out of time.
     #[error("conversion deadline exceeded")]
     Deadline,
+    /// One external process ran too long; the limit in milliseconds.
+    #[error("process timed out after {0} ms")]
+    Timeout(u64),
     /// A size or count limit was exceeded.
-    #[error("size limit exceeded: {0}")]
+    #[error("resource limit exceeded: {0}")]
     Limit(String),
     /// The input is invalid.
     #[error("invalid input: {0}")]
     InvalidInput(String),
-    /// The converter's output is invalid.
+    /// XML input needs a table mapping.
+    #[error("XML table mapping required; set Options::xml_table")]
+    MappingRequired,
+    /// A document could not be read.
+    #[error("conversion failed: {0}")]
+    Parse(String),
+    /// A converter's or tool's output is invalid.
     #[error("invalid output: {0}")]
     InvalidOutput(String),
+    /// An external program could not be started.
+    #[error("cannot execute {program}: {source}")]
+    Spawn {
+        /// The program that failed to start.
+        program: PathBuf,
+        /// Why it failed.
+        source: std::io::Error,
+    },
+    /// An external process ended with an error; its exit code and standard error.
+    #[error("process failed ({code:?}): {stderr}")]
+    ProcessFailed { code: Option<i32>, stderr: String },
+    /// No backend has this name.
+    #[error("backend not registered: {0}")]
+    UnknownBackend(String),
+    /// The operation is not supported on this platform or build.
+    #[error("unsupported: {0}")]
+    Unsupported(String),
     /// A converter failed.
     #[error("converter {route}: {message}")]
     Converter { route: String, message: String },
-    /// An error from an external backend.
-    #[cfg(feature = "backends")]
-    #[error(transparent)]
-    Backend(#[from] omniattach_backends::Error),
-    /// An error from the document readers.
-    #[cfg(feature = "documents")]
-    #[error(transparent)]
-    Document(#[from] omniattach_documents::Error),
     /// No fallback candidate gave an acceptable result.
     #[error("fallback candidates exhausted without an accepted result")]
     FallbackExhausted,

@@ -4,6 +4,7 @@
 //! Tests for the `ocr` option of the documents route on scanned PDFs, with fake pdftoppm and
 //! tesseract.
 #![cfg(all(feature = "documents", feature = "backends"))]
+
 use omniattach::{Context, ConversionRequest, Error, Goal, OmniAttach};
 use std::{path::PathBuf, sync::Arc, time::Duration};
 
@@ -179,7 +180,7 @@ fn pdf_ocr_validates_language_and_dpi_options() {
 
 /// Needs pdftoppm and tesseract on PATH and an image-only PDF.
 /// Run: OMNIATTACH_SCANNED_PDF=/path/scan.pdf OMNIATTACH_EXPECTED_OCR_TEXT=word \
-///   cargo test -p omniattach --features workspace --test pdf_ocr_route -- --ignored
+///   cargo test -p omniattach --features full --test pdf_ocr_route -- --ignored
 #[test]
 #[ignore = "needs pdftoppm, tesseract, OMNIATTACH_SCANNED_PDF and OMNIATTACH_EXPECTED_OCR_TEXT"]
 fn pdf_ocr_option_recognizes_scanned_pages() {

@@ -21,6 +21,6 @@ jobs:
     steps:
       - uses: actions/checkout@v5
       - uses: dtolnay/rust-toolchain@stable
-      - run: cargo test --locked -p omniattach --features workspace --test model_store --test model_progress
-      - run: cargo test --locked -p omniattach --features backends --example provision-equation-model
+      - run: cargo test --locked -p omniattach --features models --test model_store --test model_progress
+      - run: cargo test --locked -p omniattach --features models --example provision-equation-model
       - run: cargo check --locked -p omniattach --no-default-features

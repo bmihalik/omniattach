@@ -3,6 +3,7 @@
 
 //! Facade tests for the MinerU and Marker layout routes with a fake runner.
 #![cfg(feature = "backends")]
+
 use omniattach::*;
 use std::{
     fs,
@@ -146,7 +147,7 @@ fn requires_external_permission_rejects_request_options_and_honors_budgets() {
     ));
     assert_eq!(runner.calls.load(Ordering::SeqCst), 0);
     let mut context = Context::default().with_external(true);
-    context.policy.max_export_files = 1;
+    context.policy.limits.artifact_count = 1;
     assert!(engine.convert(&request, &context).is_err());
     let context = Context::default().with_external(true);
     context.cancellation.cancel();

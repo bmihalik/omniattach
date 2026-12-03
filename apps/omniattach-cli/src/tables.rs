@@ -18,9 +18,7 @@ fn options(args: &PdfTablesArgs) -> Result<omniattach::documents::Options> {
         return Err(CliError::usage("page is one-based"));
     }
     let mut options = omniattach::documents::Options::default();
-    let cap = usize::try_from(args.max_input_bytes)
-        .map_err(|_| CliError::usage("max-input-bytes is too large on this platform"))?;
-    options.limits.input_bytes = options.limits.input_bytes.min(cap);
+    options.limits.input_bytes = args.max_input_bytes;
     apply_limits(&mut options.limits, &args.limits)?;
     Ok(options)
 }
@@ -42,9 +40,9 @@ pub(crate) fn apply_limits(
 
 /// LIMIT_EXCEEDED for limit errors, INVALID_INPUT for the rest.
 #[cfg(feature = "documents")]
-fn map_error(error: omniattach::documents::Error) -> CliError {
+fn map_error(error: omniattach::Error) -> CliError {
     match error {
-        omniattach::documents::Error::Limit(message) => CliError::limit(message),
+        omniattach::Error::Limit(message) => CliError::limit(message),
         other => CliError::input(other.to_string()),
     }
 }
@@ -81,14 +79,14 @@ fn scan(
     Vec<u8>,
     omniattach::documents::pdf_tables::ocr::PdfTableOcrPage,
 )> {
+    use omniattach::backends::{BackendContext, PdfPageOcr, ProcessRunner};
     use omniattach::documents::pdf_tables::ocr::{GrayRaster, OcrWord, PdfTableOcrPage};
-    use omniattach_backends::{BackendContext, PdfPageOcr, ProcessRunner};
     use std::io::Read;
     let mut bytes = Vec::new();
     std::fs::File::open(&args.input)?
-        .take(options.limits.input_bytes.saturating_add(1) as u64)
+        .take(options.limits.input_bytes.saturating_add(1))
         .read_to_end(&mut bytes)?;
-    if bytes.len() > options.limits.input_bytes {
+    if bytes.len() as u64 > options.limits.input_bytes {
         return Err(CliError::limit("input bytes"));
     }
     let runner = ProcessRunner;
@@ -96,7 +94,7 @@ fn scan(
     let ocr = PdfPageOcr::default()
         .with_language(args.ocr_language.clone())
         .with_dpi(args.ocr_dpi);
-    let tool = |e: omniattach_backends::Error| {
+    let tool = |e: omniattach::Error| {
         CliError::new("TOOL_UNAVAILABLE", format!("table OCR failed: {e}"), 8)
     };
     let pgm = ocr
@@ -283,10 +281,10 @@ fn recognize_images(
     options: &omniattach::documents::Options,
     runtime: &Runtime,
 ) -> Result<()> {
-    use omniattach::documents::pdf_equations::image_equation_blocks;
-    use omniattach_backends::{
+    use omniattach::backends::{
         FormulaImage, FormulaWorkerConfig, ProcessRunner, RunOptions, run_formula_worker,
     };
+    use omniattach::documents::pdf_equations::image_equation_blocks;
     let path = args
         .worker_config
         .clone()
@@ -296,7 +294,7 @@ fn recognize_images(
                 "--recognize-images needs --worker-config or OMNIATTACH_PDF_EQUATION_WORKER_CONFIG",
             )
         })?;
-    let tool = |e: omniattach_backends::Error| {
+    let tool = |e: omniattach::Error| {
         CliError::new("TOOL_UNAVAILABLE", format!("formula worker failed: {e}"), 8)
     };
     let config = FormulaWorkerConfig::from_file(&path).map_err(tool)?;
@@ -361,7 +359,7 @@ fn recognize_images(
     }
     let mut check = || {
         if runtime.is_cancelled() {
-            Err(omniattach_backends::Error::Cancelled)
+            Err(omniattach::Error::Cancelled)
         } else {
             Ok(())
         }
@@ -431,9 +429,7 @@ pub(super) fn equations(
     {
         runtime.check()?;
         let mut options = omniattach::documents::Options::default();
-        let cap = usize::try_from(args.max_input_bytes)
-            .map_err(|_| CliError::usage("max-input-bytes is too large on this platform"))?;
-        options.limits.input_bytes = options.limits.input_bytes.min(cap);
+        options.limits.input_bytes = args.max_input_bytes;
         apply_limits(&mut options.limits, &args.limits)?;
         let (name, bytes) = read_pdf(&args.input, &options)?;
         let mut scan = omniattach::documents::Pdf::new(&name, &bytes, &options)
@@ -551,9 +547,7 @@ pub(super) fn all(
     {
         runtime.check()?;
         let mut options = omniattach::documents::Options::default();
-        let cap = usize::try_from(args.max_input_bytes)
-            .map_err(|_| CliError::usage("max-input-bytes is too large on this platform"))?;
-        options.limits.input_bytes = options.limits.input_bytes.min(cap);
+        options.limits.input_bytes = args.max_input_bytes;
         apply_limits(&mut options.limits, &args.limits)?;
         let join = join_settings(&args.join)?;
         let (name, bytes) = read_pdf(&args.input, &options)?;

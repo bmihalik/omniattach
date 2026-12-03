@@ -48,4 +48,4 @@ echo "Fabricated image-only PDF: $PDF_FILE (expected text: '$EXPECTED_TEXT')"
 
 OMNIATTACH_SCANNED_PDF="$PDF_FILE" \
 OMNIATTACH_EXPECTED_OCR_TEXT="$EXPECTED_TEXT" \
-cargo test -p omniattach --features workspace --test pdf_ocr_route -- --ignored --nocapture
+cargo test -p omniattach --features full --test pdf_ocr_route -- --ignored --nocapture

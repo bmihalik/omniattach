@@ -453,14 +453,14 @@ impl Engine for InspectionOnlyEngine {
     /// Planning needs the facade feature.
     fn plan(&self, _: &EngineRequest) -> Result<Value> {
         Err(CliError::unsupported(
-            "plan requires the facade Cargo feature and the actual sibling omniattach crate",
+            "plan requires the facade Cargo feature",
         ))
     }
 
     /// Conversion needs the facade feature.
     fn convert(&self, _: &EngineRequest, _: &Path, _: ProgressMode) -> Result<ConversionOutcome> {
         Err(CliError::unsupported(
-            "convert requires the facade Cargo feature and the actual sibling omniattach crate",
+            "convert requires the facade Cargo feature",
         ))
     }
 }

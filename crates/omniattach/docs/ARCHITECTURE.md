@@ -11,8 +11,8 @@ flowchart TD
     Decision -->|No| Error[Typed error; no fallback]
     Decision -->|Yes| Converter[Converter trait]
     Converter --> Text[Portable text]
-    Converter --> Docs[DocumentAdapter: omniattach-documents]
-    Converter --> External[Optional ExternalAdapter: omniattach-backends]
+    Converter --> Docs[DocumentAdapter: documents module]
+    Converter --> External[Optional ExternalAdapter: backends module]
     Converter --> Pipeline[ArtifactPipeline: explicit intermediate]
     Docs --> Payload[Namespaced original schema payload]
     External --> Payload
@@ -68,7 +68,7 @@ flowchart LR
 
 The facade envelope version is `omniattach/facade/0.1`. It holds source identity, route/goal/format, elapsed time, warnings, text fragments, payloads and owned artifact descriptors. Payloads keep their producer's own schema (for example the canonical document, `omniattach/pdf-equations/0.1` or `omniattach/pipeline/0.1`); the facade does not translate them.
 
-`omniattach::documents` and `omniattach::backends` re-export the sibling crates when their features are enabled. The facade owns the route, policy and progress contracts; `omniattach::model_store` holds model provisioning and its progress types.
+`omniattach::documents` and `omniattach::backends` are modules behind the `documents` and `backends` features. The facade owns the route, policy and progress contracts; `omniattach::model_store` holds model provisioning and its progress types.
 
 A converter is configured once and must be Send + Sync. The facade engine is immutable after build, so multiple caller-controlled threads can share an engine. Every conversion has its own temporary directory. Concurrency scheduling, model loading, GPU access, backpressure, retry and task persistence remain caller/backend responsibilities.
 

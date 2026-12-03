@@ -67,7 +67,7 @@ impl<A: Converter, B: Converter> Converter for ArtifactPipeline<A, B> {
             .get(self.artifact_index)
             .ok_or_else(|| Error::InvalidOutput("pipeline intermediate artifact index".into()))?;
         let path = crate::bundle::relative_file(&first_dir, &artifact.path)?;
-        if artifact.bytes > context.policy().max_input_bytes {
+        if artifact.bytes > context.policy().limits.input_bytes {
             return Err(Error::Limit("intermediate input bytes".into()));
         }
         let mut reader = std::fs::File::open(&path)?;
@@ -81,7 +81,7 @@ impl<A: Converter, B: Converter> Converter for ArtifactPipeline<A, B> {
                 break;
             }
             bytes = bytes.saturating_add(count as u64);
-            if bytes > context.policy().max_input_bytes {
+            if bytes > context.policy().limits.input_bytes {
                 return Err(Error::Limit("intermediate input bytes".into()));
             }
             hash.update(&buffer[..count]);

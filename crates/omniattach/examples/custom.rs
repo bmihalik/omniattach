@@ -12,7 +12,7 @@ fn main() -> Result<()> {
     let path = std::env::args()
         .nth(1)
         .ok_or_else(|| Error::Configuration("usage: custom INPUT.txt".into()))?;
-    // Replace this closure with the actual sibling document extractor in your workspace.
+    // Replace this closure with your own extractor (or use the builder's documents()).
     let adapter = DocumentAdapter::new(
         "example/source-text",
         |path: &std::path::Path, _: &serde_json::Value| {

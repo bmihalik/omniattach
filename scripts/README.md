@@ -8,7 +8,7 @@ for d in tables equations images; do python3 -m unittest discover -s scripts/$d 
 ```
 
 Rust behavior is tested with `cargo test`; see
-[PDF-ELEMENTS.md](../crates/omniattach-documents/docs/PDF-ELEMENTS.md).
+[PDF-ELEMENTS.md](../crates/omniattach/docs/PDF-ELEMENTS.md).
 
 ## tables/
 
@@ -50,7 +50,7 @@ extract successfully and still differ from the reference.
 python3 -m pip install -r scripts/equations/requirements.txt
 python3 scripts/equations/fixtures.py /tmp/eq
 python3 scripts/equations/validate_fixtures.py /tmp/eq
-OMNIATTACH_EQUATION_CORPUS=/tmp/eq cargo test -p omniattach-documents --features pdf \
+OMNIATTACH_EQUATION_CORPUS=/tmp/eq cargo test -p omniattach --features documents \
   --test lfe_equation_corpus -- --ignored
 ```
 

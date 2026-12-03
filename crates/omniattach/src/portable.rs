@@ -11,9 +11,9 @@ fn read(input: &StagedInput, context: &JobContext) -> Result<String> {
     context.check()?;
     let mut bytes = Vec::new();
     std::fs::File::open(&input.path)?
-        .take(context.policy().max_input_bytes.saturating_add(1))
+        .take(context.policy().limits.input_bytes.saturating_add(1))
         .read_to_end(&mut bytes)?;
-    if bytes.len() as u64 > context.policy().max_input_bytes {
+    if bytes.len() as u64 > context.policy().limits.input_bytes {
         return Err(Error::Limit("text input bytes".into()));
     }
     let text = if bytes.starts_with(&[0xff, 0xfe]) || bytes.starts_with(&[0xfe, 0xff]) {
@@ -81,7 +81,7 @@ impl Converter for TextConverter {
                     if text.ends_with('\n') { "" } else { "\n" }
                 )
             };
-            if markdown.len() as u64 > context.policy().max_export_bytes {
+            if markdown.len() as u64 > context.policy().limits.artifact_bytes {
                 return Err(Error::Limit("Markdown output bytes".into()));
             }
             std::fs::write(input.output_dir.join("document.md"), markdown)?;

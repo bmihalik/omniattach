@@ -78,8 +78,8 @@ impl Converter for EquationConverter {
         };
         let doc_options = documents::Options {
             limits: match &selection.limits {
-                Some(limits) => crate::documents_defaults::parse_limits(limits)?,
-                None => documents::Limits::default(),
+                Some(limits) => job.policy().limits.with_overrides(limits)?,
+                None => job.policy().limits.clone(),
             },
             ..Default::default()
         };
@@ -96,9 +96,8 @@ impl Converter for EquationConverter {
             None => {
                 let bytes = fs::read(&input.path)?;
                 let name = input.source.name.as_str();
-                let scan = omniattach_documents::Pdf::new(name, &bytes, &doc_options)
-                    .equations(None)
-                    .map_err(Error::Document)?;
+                let scan =
+                    crate::documents::Pdf::new(name, &bytes, &doc_options).equations(None)?;
                 job.check()?;
                 image_equation_blocks(&doc, &scan)
                     .into_iter()
@@ -122,7 +121,7 @@ impl Converter for EquationConverter {
                 "selection contains an unknown/non-image block ID".into(),
             ));
         }
-        if data.artifacts.len().saturating_add(1) > job.policy().max_export_files {
+        if data.artifacts.len().saturating_add(1) > job.policy().limits.artifact_count {
             return Err(Error::Limit("equation artifact count".into()));
         }
         let mut images = Vec::new();
@@ -158,7 +157,7 @@ impl Converter for EquationConverter {
             if let Some(left) = job.remaining() {
                 run.timeout = run.timeout.min(left);
             }
-            let mut check = || job.check().map_err(|_| backends::Error::Cancelled);
+            let mut check = || job.check().map_err(|_| Error::Cancelled);
             let output = run_formula_worker(
                 &self.config,
                 self.runner.as_ref(),
@@ -168,16 +167,15 @@ impl Converter for EquationConverter {
                 &mut check,
             )
             .map_err(|e| match e {
-                backends::Error::Timeout(_) => Error::Deadline,
-                backends::Error::Cancelled => job.check().err().unwrap_or(Error::Cancelled),
-                backends::Error::Limit(message) => Error::Limit(message),
-                backends::Error::Configuration(message) => Error::Configuration(message),
+                Error::Timeout(_) => Error::Deadline,
+                Error::Cancelled => job.check().err().unwrap_or(Error::Cancelled),
+                e @ (Error::Limit(_) | Error::Configuration(_)) => e,
                 other => Error::InvalidOutput(format!("equation worker: {other}")),
             })?;
             job.check()?;
             predictions = output.predictions;
             response = output.response;
-            let mut check = || job.check().map_err(|_| backends::Error::Cancelled);
+            let mut check = || job.check().map_err(|_| Error::Cancelled);
             if hash_file(&input.path, &mut check)? != input.source.sha256 {
                 return Err(Error::InvalidOutput("worker changed staged input".into()));
             }
@@ -195,14 +193,13 @@ impl Converter for EquationConverter {
         let mut recognize = |block: &Block, _: &ExtractedAsset| -> documents::Result<String> {
             let pred = predictions
                 .get(&block.id)
-                .ok_or_else(|| documents::Error::Parse("worker result unavailable".into()))?;
-            pred.clone().map_err(documents::Error::Parse)
+                .ok_or_else(|| Error::Parse("worker result unavailable".into()))?;
+            pred.clone().map_err(Error::Parse)
         };
-        let result = recognize_image_equations(doc, &block_ids, &mut recognize, &limits)
-            .map_err(Error::Document)?;
+        let result = recognize_image_equations(doc, &block_ids, &mut recognize, &limits)?;
         job.check()?;
         let markdown = result.to_markdown();
-        let json = result.to_json().map_err(Error::Document)?;
+        let json = result.to_json()?;
         let worker = serde_json::to_vec_pretty(&response)?;
         let mut total = (markdown.len() as u64)
             .checked_add(json.len() as u64)
@@ -213,7 +210,7 @@ impl Converter for EquationConverter {
                 .checked_add(asset.byte_length as u64)
                 .ok_or_else(|| Error::Limit("equation artifact bytes".into()))?;
         }
-        if total > job.policy().max_export_bytes {
+        if total > job.policy().limits.artifact_bytes {
             return Err(Error::Limit("equation artifact bytes".into()));
         }
         // Replace only job-owned projection files; durable export is still create-new.

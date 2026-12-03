@@ -2,7 +2,7 @@
 
 Local document and media conversion for Rust and LLM ingestion, with explicit routes, provenance and durable exports. The command-line package is `omniattach-cli`; its executable is `omniattach`.
 
-The 0.4.0 release line adds opt-in PDF element extraction: tables (ruled, layout, rotated, scanned via OCR, joined over page breaks), equations rebuilt as LaTeX (native text, or images through an external formula worker) and images; see [PDF elements](crates/omniattach-documents/docs/PDF-ELEMENTS.md). 0.3.0 added main-CLI MOBI/AZW3 extraction, bounded HUFF/CDIC decoding and KF8 flow selection. This is text/semantic extraction, not an ebook renderer or a guarantee of visual fidelity.
+0.5.0 merges the parser and tool crates into one `omniattach` library. 0.4.0 added opt-in PDF element extraction: tables (ruled, layout, rotated, scanned via OCR, joined over page breaks), equations rebuilt as LaTeX (native text, or images through an external formula worker) and images; see [PDF elements](crates/omniattach/docs/PDF-ELEMENTS.md). 0.3.0 added main-CLI MOBI/AZW3 extraction, bounded HUFF/CDIC decoding and KF8 flow selection. This is text/semantic extraction, not an ebook renderer or a guarantee of visual fidelity.
 
 ## Quick start
 
@@ -18,14 +18,12 @@ Default CLI builds include document, PDF, EPUB, MOBI and experimental AZW3 extra
 
 ## Workspace
 
-| Package | Version | Role |
-|---|---|---|
-| omniattach-documents | 0.4.0 | Local parsing and semantic projections |
-| omniattach-backends | 0.2.0 | Installed subprocess-tool adapters |
-| omniattach | 0.4.0 | Route planning, staging and export facade |
-| omniattach-cli | 0.4.0 | Machine-friendly command line |
+| Package | Path | Version | Role |
+|---|---|---|---|
+| omniattach | `crates/omniattach` | 0.5.0 | Library: parsers (`documents`), tool adapters (`backends`), model store (`models`), routes and export |
+| omniattach-cli | `apps/omniattach-cli` | 0.5.0 | Machine-friendly command line (`omniattach`) |
 
-Libraries live in `crates/`; the CLI application lives in `apps/omniattach-cli`. Package versions are independent. The root is a virtual workspace, not a separate publishable package. See [CHANGELOG.md](CHANGELOG.md) for migration notes.
+The root is a virtual workspace, not a separate publishable package. See [CHANGELOG.md](CHANGELOG.md) for migration notes.
 
 ## Ebooks and PDF
 
@@ -36,7 +34,7 @@ PDF extraction keeps content-stream order and page provenance, builds lines and 
 ## External tools
 
 ```sh
-cargo build -p omniattach-cli --features workspace
+cargo build -p omniattach-cli --features full
 ./target/debug/omniattach --external-backends convert legacy.doc \
   --allow-external --output legacy-export
 ```
@@ -48,8 +46,8 @@ Registration and execution permission are separate. Legacy DOC/RTF/PPT requests 
 - [BUILD.md](BUILD.md): toolchain, features and validation commands.
 - [PUBLISHING.md](PUBLISHING.md): versions, lockfile preparation and publication order.
 - [CLI README](apps/omniattach-cli/README.md) and [ebook CLI guide](apps/omniattach-cli/docs/EBOOKS.md).
-- [Document library](crates/omniattach-documents/README.md) and [AZW3 limitations](crates/omniattach-documents/docs/AZW3.md).
-- [PDF elements](crates/omniattach-documents/docs/PDF-ELEMENTS.md): opt-in tables, images and equations; [scripts](scripts/README.md) for corpus testing.
+- [Library README](crates/omniattach/README.md), [document parsers](crates/omniattach/docs/DOCUMENTS.md), [external tools](crates/omniattach/docs/BACKENDS.md) and [AZW3 limitations](crates/omniattach/docs/AZW3.md).
+- [PDF elements](crates/omniattach/docs/PDF-ELEMENTS.md): tables, equations, inline math and images; [scripts](scripts/README.md) for corpus testing.
 
 Resource limits are not an OS sandbox. Use isolated, resource-limited workers for hostile inputs. No automatic converter/model downloads or silent converter fallback are included.
 

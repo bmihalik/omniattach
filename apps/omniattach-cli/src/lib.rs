@@ -3,9 +3,8 @@
 
 //! Machine-friendly command-line boundary for the omniattach workspace.
 //!
-//! `probe` and `xml-probe` do not require conversion backends. The default production
-//! build uses the sibling facade. The isolated harness tests only this transport/inspection
-//! layer and does not pretend to provide a replacement facade.
+//! `probe` and `xml-probe` work without the conversion facade. The default build converts
+//! through the `omniattach` library; a build without the `facade` feature is inspection-only.
 //!
 //! ```
 //! use clap::Parser;

@@ -1,21 +1,22 @@
 # omniattach
 
-Version 0.4.0. Explicit local conversion orchestration for the omniattach workspace: route selection, staged source identity, owned temporary bundles, diagnostics and durable exports.
+Version 0.5.0. Local document and media conversion for Rust and LLM ingestion: in-process parsers, adapters for installed tools, and explicit routes with staged source identity, owned temporary bundles, diagnostics and durable exports. The command-line application is `omniattach-cli` (binary `omniattach`).
 
 ## Features
 
-| Feature | Purpose |
-|---|---|
-| Default: none | Portable facade, without optional sibling integrations |
-| documents | Enable Office/PDF/EPUB/MOBI/AZW3 extraction and document defaults |
-| backends | Enable adapters for installed subprocess tools |
-| workspace | All optional integrations |
+| Feature | Module | Purpose |
+|---|---|---|
+| Default: none | crate root | Portable text/Markdown routes, routing, policy, bundles, export |
+| `documents` | `omniattach::documents` | In-process parsers: Office, ODF, EPUB, MOBI, AZW3, PDF (tables, equations, images), HTML, CSV, JSON, XML |
+| `backends` | `omniattach::backends` | Adapters for installed tools: Poppler, Tesseract, LibreOffice, FFmpeg, whisper.cpp, MinerU, Marker, formula workers |
+| `models` | `omniattach::model_store` | Model downloads from Hugging Face (implies `backends`) |
+| `full` | all | `documents` + `backends` + `models` |
 
-Enabling a feature makes integration code available; library callers still register routes using the builder. The CLI registers document defaults when built with its documents feature.
+Enabling a feature compiles its code; routes are still registered explicitly with the builder. The `documents` module never starts a process or uses the network.
 
 ```toml
 [dependencies]
-omniattach = { version = "0.4.0", features = ["documents"] }
+omniattach = { version = "0.5.0", features = ["documents"] }
 ```
 
 ## Document conversion
@@ -33,7 +34,7 @@ fn main() -> omniattach::Result<()> {
 }
 ```
 
-This example requires the documents feature. Without that feature, use `OmniAttach::new()` for portable text/Markdown conversion.
+This example requires the `documents` feature. Without it, use `OmniAttach::new()` for portable text/Markdown conversion. To call the parsers directly, use `omniattach::documents::extract` or the `Pdf` handle; see [docs/DOCUMENTS.md](docs/DOCUMENTS.md).
 
 ## Builder
 
@@ -53,30 +54,45 @@ The builder starts empty. Each method adds a group of routes and returns the bui
 
 Two settings apply to all built-in routes, in any order: `runner(runner)` runs external tools through your runner (tests, sandboxes), and `formula_worker(config)` sets the equation image worker used by `documents` (the `pdf_image_equations` option) and `pdf_equations`.
 
-Routes declare formats, goals and execution kind. Ambiguity is an error; insertion order does not select a winner. Explicit routes must match the request and policy. No fallback is attempted after conversion failure. Capabilities describe registered contracts, not installed-tool health. Planning is advisory; conversion stages and checks actual input bytes.
+Routes declare formats, goals and execution kind. Ambiguity is an error; insertion order does not select a winner. Explicit routes must match the request and policy. No fallback is attempted after conversion failure unless you call `convert_with_fallback` ([docs/FALLBACK.md](docs/FALLBACK.md)). Capabilities describe registered contracts, not installed-tool health. Planning is advisory; conversion stages and checks actual input bytes.
 
-## Ebook scope
+## Route options
 
-The documents route accepts Format::Mobi and Format::Azw3, with the existing extract, markdown and tables goals. A tables goal exports only tables actually recovered; it does not infer tables from layout. Ebook diagnostics are forwarded to facade warnings, and the canonical document is stored as a payload and document.json artifact. Source identity refers to original staged input, not reconstructed HTML.
+The `documents` route accepts these `ConversionRequest::with_options` keys (other routes reject them):
 
-HUFF/CDIC and record trailers are supported with bounded decoding. KF8 FDST validation selects the primary flow and reports skipped secondary flows. Full KF8 skeleton/fragment reconstruction, navigation, layout and asset preservation are not claimed. DRM/encrypted inputs fail. For extensionless input, use an explicit format override.
+| Key | Type | Meaning |
+|---|---|---|
+| `ocr`, `ocr_language`, `ocr_dpi` | bool, string, 72..=1200 | OCR pages without text (`backends` feature; Tesseract) |
+| `dehyphenate_max_tokens` | 0..=64 | Line-end de-hyphenation ([docs/DEHYPHENATION.md](docs/DEHYPHENATION.md)) |
+| `pdf_tables`, `pdf_equations`, `pdf_inline_math` | bool | PDF elements in conversion (on by default) |
+| `pdf_image_equations` | bool | Recognize equation images with the formula worker |
+| `pdf_table_join` | object | `PdfTableJoin` rules for tables over page breaks |
+| `xml_table` | object | `XmlTableSpec` record/column mapping (required for XML) |
+| `limits` | object | Overrides of the policy's work limits (not `input_bytes`, `artifact_bytes`, `artifact_count`) |
+
+## Limits and errors
+
+One `Limits` struct serves the job policy (`Context::policy.limits`), the parsers (`documents::Options::limits`) and the tool adapters. Defaults: 512 MiB input and output, 10,000 output files, 256 MiB unpacked archives and work bounds for ordinary documents. One `Error` type covers routing, parsing, external tools and fallback; `documents::Error` and `backends::Error` are the same type.
 
 ## Runtime and export
 
-External routes require both registration and explicit permission. No process starts merely because a backend is registered. An external declaration is not a hostile-code sandbox. Deadlines and cancellation are cooperative; arbitrary in-process work and filesystem operations cannot be forcibly interrupted by the facade.
+External routes require both registration and explicit permission (`Context::with_external(true)`). No process starts merely because a backend is registered. An external declaration is not a hostile-code sandbox. Deadlines and cancellation are cooperative; arbitrary in-process work and filesystem operations cannot be forcibly interrupted.
 
-Keep a bundle alive while using temporary artifact paths, or export it to a new directory. Exported manifests and declared artifact paths are the durable interface. Nested backend payload paths can refer to original staging locations; consume top-level facade artifacts for exported files. Export is not a hard transactional filesystem guarantee.
+Keep a bundle alive while using temporary artifact paths, or export it to a new directory. Exported manifests and declared artifact paths are the durable interface. Export is not a hard transactional filesystem guarantee. Input/export budgets are not live disk quotas or process memory limits; use OS isolation for untrusted input.
 
-Input/export budgets are not live disk quotas or process memory limits. Use OS isolation for untrusted input. See docs/SECURITY.md, the repository BUILD.md and the CLI ebook guide.
+## Documentation
 
-## Versioning and validation
-
-0.4.0 adds the PDF element routes (`custom:pdf-images`, `custom:pdf-equations`) and the `limits` option; 0.3.0 added public format variants and document routing compared with 0.2.x. Downstream exhaustive matches may need new arms. Package versions do not automatically change serialized schema identifiers, which retain their existing values.
+- [docs/DOCUMENTS.md](docs/DOCUMENTS.md): parsers, formats, document model.
+- [docs/PDF-ELEMENTS.md](docs/PDF-ELEMENTS.md): PDF tables, equations, inline math and images.
+- [docs/AZW3.md](docs/AZW3.md), [docs/DEHYPHENATION.md](docs/DEHYPHENATION.md), [docs/RAGDBMAN.md](docs/RAGDBMAN.md).
+- [docs/BACKENDS.md](docs/BACKENDS.md), [docs/TOOL-CONTRACTS.md](docs/TOOL-CONTRACTS.md), [docs/LAYOUT_BACKENDS.md](docs/LAYOUT_BACKENDS.md): external tools.
+- [MODEL_PROVISIONING.md](MODEL_PROVISIONING.md): model store.
+- [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), [docs/FALLBACK.md](docs/FALLBACK.md), [docs/SECURITY.md](docs/SECURITY.md), [docs/TESTING.md](docs/TESTING.md).
 
 ```sh
 cargo test -p omniattach
-cargo test -p omniattach --features workspace
+cargo test -p omniattach --all-features
 cargo clippy -p omniattach --all-features --all-targets -- -D warnings
 ```
 
-Apache-2.0.
+Apache-2.0; dependencies, external tools and models retain their own licenses.

@@ -48,7 +48,7 @@ impl FacadeEngine {
             let worker = omniattach::backends::FormulaWorkerConfig::from_file(
                 std::path::PathBuf::from(path),
             )
-            .map_err(|e| map_error(e.into()))?;
+            .map_err(map_error)?;
             builder = builder.formula_worker(worker).pdf_equations();
         }
         #[cfg(feature = "documents")]
@@ -104,9 +104,9 @@ impl FacadeEngine {
     fn context(&self, request: &EngineRequest, progress: ProgressMode) -> Context {
         let mut context = self.base_context.clone();
         context.policy.allow_external = request.allow_external;
-        context.policy.max_input_bytes = request.max_input_bytes;
-        context.policy.max_export_bytes = request.max_export_bytes;
-        context.policy.max_export_files = request.max_export_files;
+        context.policy.limits.input_bytes = request.max_input_bytes;
+        context.policy.limits.artifact_bytes = request.max_export_bytes;
+        context.policy.limits.artifact_count = request.max_export_files;
         context.policy.timeout = request.timeout_ms.map(Duration::from_millis);
         context.policy.scratch_parent = request.scratch_parent.clone();
         if progress == ProgressMode::Ndjson {
@@ -260,15 +260,9 @@ pub fn map_error(error: omniattach::Error) -> CliError {
         E::ExternalDisabled => ("EXTERNAL_DISABLED", 5),
         E::Cancelled => ("CANCELLED", 130),
         E::Deadline => ("TIMEOUT", 124),
-        E::Limit(_) => ("LIMIT_EXCEEDED", 6),
-        #[cfg(feature = "documents")]
-        E::Document(omniattach::documents::Error::Limit(message)) => {
-            return CliError::limit(format!("resource limit exceeded: {message}"));
-        }
+        E::Limit(_) => return CliError::limit(error.to_string()),
         E::Io(_) => ("IO_ERROR", 3),
         E::InvalidInput(_) => ("INVALID_INPUT", 3),
-        E::Json(_) | E::InvalidOutput(_) | E::Converter { .. } => ("CONVERSION_FAILED", 1),
-        #[allow(unreachable_patterns)]
         _ => ("CONVERSION_FAILED", 1),
     };
     CliError::new(code, error.to_string(), exit)

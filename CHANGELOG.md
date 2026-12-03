@@ -1,6 +1,15 @@
 # Changelog
 
-## Unreleased
+## 0.5.0 - one library crate
+
+### One crate
+
+- `omniattach-documents` and `omniattach-backends` are merged into `omniattach` as the modules `omniattach::documents` and `omniattach::backends`. The paths `omniattach::documents::…` and `omniattach::backends::…` keep working; `omniattach_documents::X` becomes `omniattach::documents::X` and `omniattach_backends::X` becomes `omniattach::backends::X`. The library and the CLI share one version.
+- Features: `documents` (all parsers; the old `office`, `pdf`, `epub`, `mobi`, `azw3` and `ebooks` features are gone), `backends` (installed tools), `models` (Hugging Face model store, which used to be part of `backends`) and `full`. The facade's and CLI's `workspace` feature is renamed `full`.
+- One `Error` for the whole crate: the `Error::Document` and `Error::Backend` wrappers are gone and their variants (`Parse`, `MappingRequired`, `UnsupportedFormat`, `Spawn`, `ProcessFailed`, `Timeout`, `UnknownBackend`, `Unsupported`, …) are crate-level; `documents::Error` and `backends::Error` are the same type. `FeatureDisabled` is removed. The CLI maps parser input errors (such as a malformed or DRM-protected ebook) to `INVALID_INPUT`/3 instead of `CONVERSION_FAILED`/1.
+- One `Limits` for policy, parsers and tools: `Policy::{max_input_bytes, max_export_bytes, max_export_files}` become `Policy::limits.{input_bytes, artifact_bytes, artifact_count}`; `input_bytes` is a `u64` and defaults to 512 MiB everywhere (the parsers used 64 MiB). The `limits` route option overrides only the fields it names and rejects the three policy fields. CLI `pdf-*` commands honor `--max-input-bytes` directly (they were capped at 64 MiB).
+- Renamed: examples `documents-convert` and `backends-convert`; tests `layout_commands` (tool commands) and `pdf_equations_route` (facade route). A `module_boundaries` test keeps the documents module free of process, network and backend code.
+- `Document.extractor` and the PDF naming plan's generator read `omniattach/<version>`; schema identifiers (`omniattach-documents/0.1`, `omniattach-backends/0.1`, …) are unchanged.
 
 ### API simplification (breaking)
 
@@ -152,3 +161,43 @@ Documents, facade and CLI target 0.3.0. Core and backends retain 0.1.0. This ent
 - AZW3 remains a raw-text/HTML projection, not full skeleton/fragment, hybrid, navigation, styling or image reconstruction. Text/ordering evidence from two local books is not universal certification.
 - PDF spacing compatibility is not a full layout engine. Source files are not rewritten.
 - Root Cargo.lock must be refreshed with Cargo and all release checks run locally before publishing.
+
+## 0.1.0
+
+### omniattach-documents
+
+- Standalone document extraction crate with optional Office and PDF families.
+- Structured document/block/table/cell model and explicit provenance.
+- Namespace-aware XML table mappings with missing/empty and repetition policy.
+- Native ODS values/formulas and bounded repetition; cached formula access in Calamine workbooks.
+- Markdown/text/JSON and configurable CSV renderers.
+- Example conversion program, XML example/mapping, minimal package fixtures and feature-matrix CI.
+
+Initial implementation; not a claim of full RagDBMan parity or production hardening.
+
+### omniattach-backends
+
+- Opt-in external-tool adapters: Poppler, Tesseract, LibreOffice, FFmpeg audio/frames, FFprobe and whisper.cpp.
+- Explicit custom-command output contracts for Markdown, transcript JSON and declared files.
+- Injectable runner, Unix bounded dual-stream process supervision, cancellation and process-group cleanup.
+- Owned artifact bundle, checked output paths, source hashes, diagnostics and JSON manifests.
+- Explicit backend registry, examples, architectural diagrams and command/native-tool verification tests.
+
+Initial release: no promise of full RagDBMan parity, OCR/ASR quality, OS sandboxing or live-feed handling.
+
+### omniattach
+
+- Implemented portable facade: explicit routes, format/goal planning, builder, runtime context and owned result envelope.
+- Added conservative detection, strict text encodings, Markdown preservation, source hashes and validated artifact export.
+- Added signature-neutral DocumentAdapter and explicit two-step ArtifactPipeline.
+- Added optional sibling namespace re-exports and optional backend 0.1 integration source/tests.
+- Added integration tests, examples and Mermaid architecture.
+
+### omniattach-cli
+
+- CLI binary omniattach with capabilities/probe/xml-probe/plan/convert subcommands.
+- Production facade adapter with explicit external registration/permission, source options and policy forwarding.
+- Durable conversion export before success JSON, stderr NDJSON progress and symbolic errors/exit codes.
+- Namespace-aware bounded XML structural inspection, encoding/DTD/entity constraints.
+- Shared cancellation signals, embedding interface, Python subprocess example and Mermaid architecture.
+- Inspection-only build (no facade) for probe/xml-probe/capabilities, with integration tests.

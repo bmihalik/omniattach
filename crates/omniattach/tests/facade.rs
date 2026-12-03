@@ -311,13 +311,13 @@ fn deadline_is_cooperative_and_late_results_are_rejected() {
 fn input_and_output_caps_are_checked() {
     let (_d, p) = input("a.txt", b"long text");
     let mut c = Context::default();
-    c.policy.max_input_bytes = 2;
+    c.policy.limits.input_bytes = 2;
     assert!(matches!(
         OmniAttach::new().convert(&ConversionRequest::new(&p, Goal::Extract), &c),
         Err(Error::Limit(_))
     ));
     let mut c = Context::default();
-    c.policy.max_export_bytes = 2;
+    c.policy.limits.artifact_bytes = 2;
     assert!(matches!(
         OmniAttach::new().convert(&ConversionRequest::new(p, Goal::Markdown), &c),
         Err(Error::Limit(_))
@@ -539,10 +539,10 @@ fn multiple_artifact_limits_and_duplicates_are_enforced() {
             .unwrap();
         let mut c = Context::default();
         if kind == 1 {
-            c.policy.max_export_files = 1;
+            c.policy.limits.artifact_count = 1;
         }
         if kind == 2 {
-            c.policy.max_export_bytes = 5;
+            c.policy.limits.artifact_bytes = 5;
         }
         assert!(
             e.convert(&ConversionRequest::new(p, Goal::Extract), &c)

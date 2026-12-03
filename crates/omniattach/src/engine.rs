@@ -84,10 +84,10 @@ pub struct OmniAttach {
 pub(crate) struct Setup {
     /// Runs the external tools of every built-in route.
     #[cfg(feature = "backends")]
-    pub runner: Arc<dyn omniattach_backends::Runner>,
+    pub runner: Arc<dyn crate::backends::Runner>,
     /// The equation image worker, if configured.
     #[cfg(feature = "backends")]
-    pub formula_worker: Option<omniattach_backends::FormulaWorkerConfig>,
+    pub formula_worker: Option<crate::backends::FormulaWorkerConfig>,
 }
 
 /// A deferred route registration: makes the routes once the settings are final.
@@ -120,7 +120,7 @@ impl OmniAttachBuilder {
         Self {
             setup: Setup {
                 #[cfg(feature = "backends")]
-                runner: Arc::new(omniattach_backends::ProcessRunner),
+                runner: Arc::new(crate::backends::ProcessRunner),
                 #[cfg(feature = "backends")]
                 formula_worker: None,
             },
@@ -152,7 +152,7 @@ impl OmniAttachBuilder {
     /// Runs the external tools of all built-in routes through `runner` instead of local
     /// processes (for tests and sandboxes).
     #[cfg(feature = "backends")]
-    pub fn runner(mut self, runner: Arc<dyn omniattach_backends::Runner>) -> Self {
+    pub fn runner(mut self, runner: Arc<dyn crate::backends::Runner>) -> Self {
         self.setup.runner = runner;
         self
     }
@@ -160,7 +160,7 @@ impl OmniAttachBuilder {
     /// Configures the equation image worker. The `documents` route then recognizes equation
     /// images when a request sets `pdf_image_equations`, and [`Self::pdf_equations`] can be used.
     #[cfg(feature = "backends")]
-    pub fn formula_worker(mut self, config: omniattach_backends::FormulaWorkerConfig) -> Self {
+    pub fn formula_worker(mut self, config: crate::backends::FormulaWorkerConfig) -> Self {
         self.setup.formula_worker = Some(config);
         self
     }
@@ -279,7 +279,7 @@ impl OmniAttach {
         if !metadata.is_file() {
             return Err(Error::InvalidInput("not a regular file".into()));
         }
-        if metadata.len() > context.policy.max_input_bytes {
+        if metadata.len() > context.policy.limits.input_bytes {
             return Err(Error::Limit("input bytes".into()));
         }
         let detection = detect(&request.path)?;
@@ -326,7 +326,7 @@ impl OmniAttach {
         if !metadata.is_file() {
             return Err(Error::InvalidInput("not a regular file".into()));
         }
-        if metadata.len() > context.policy.max_input_bytes {
+        if metadata.len() > context.policy.limits.input_bytes {
             return Err(Error::Limit("input bytes".into()));
         }
         let directory = if let Some(parent) = &context.policy.scratch_parent {
@@ -419,7 +419,7 @@ fn stage(source: &Path, destination: &Path, context: &JobContext) -> Result<Sour
             break;
         }
         bytes = bytes.saturating_add(count as u64);
-        if bytes > context.policy().max_input_bytes {
+        if bytes > context.policy().limits.input_bytes {
             return Err(Error::Limit("input bytes".into()));
         }
         hash.update(&buffer[..count]);
