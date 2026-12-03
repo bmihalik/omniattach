@@ -1,17 +1,11 @@
-//! Local document extraction into typed blocks, tables and source spans.
-//!
-//! ```
-//! use omniattach_documents::{extract_bytes, Options};
-//! let document = extract_bytes("notes.md", b"# Notes\n\nHello.", &Options::default())?;
-//! assert_eq!(document.title.as_deref(), Some("Notes"));
-//! assert!(document.to_markdown().contains("# Notes"));
-//! # Ok::<(), omniattach_documents::Error>(())
-//! ```
+//! Local extraction into typed blocks, tables and source spans.
 pub mod dehyphenate;
 #[cfg(feature = "mobi")]
 mod ebook;
 mod error;
 mod html;
+#[cfg(feature = "pdf")]
+mod lfe_names;
 mod model;
 #[cfg(feature = "office")]
 mod office;
@@ -20,20 +14,33 @@ mod options;
 mod package;
 #[cfg(feature = "pdf")]
 mod pdf;
+#[cfg(feature = "pdf")]
+pub mod pdf_equations;
+#[cfg(feature = "pdf")]
+mod pdf_images;
+#[cfg(feature = "pdf")]
+pub mod pdf_tables;
 mod render;
 #[cfg(feature = "office")]
 mod spreadsheet;
 mod text;
 pub mod xml;
-
 pub use error::{Error, Result};
+#[cfg(feature = "pdf")]
+pub use lfe_names::{LfeElementName, LfeNamingPlan, lfe_document_prefix, sanitize_document_stem};
 pub use model::*;
 pub use options::{Limits, Options, PdfOcr, PdfOcrFn};
+#[cfg(feature = "pdf")]
+pub use pdf::{
+    PdfBounds, PdfElement, PdfElementAnchor, PdfElementKind, PdfInspection, inspect_pdf,
+    inspect_pdf_bytes,
+};
+#[cfg(feature = "pdf")]
+pub use pdf_images::extract_pdf_with_images;
 pub use render::CsvOptions;
 use sha2::{Digest, Sha256};
 use std::{fs::File, io::Read, path::Path};
 pub use xml::{Repeated, XmlColumn, XmlTableSpec};
-
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Format {
     Text,
@@ -55,7 +62,7 @@ pub enum Format {
     Azw3,
     Pdf,
 }
-/// Extension routing, not a general MIME sniffer. Package readers validate content.
+/// Extension routing; individual readers validate their content.
 pub fn detect_format(name: &str) -> Result<Format> {
     let file = Path::new(name)
         .file_name()
@@ -104,7 +111,7 @@ pub fn extract(path: impl AsRef<Path>, options: &Options) -> Result<Document> {
 pub fn extract_bytes(name: &str, bytes: &[u8], options: &Options) -> Result<Document> {
     extract_as(name, bytes, detect_format(name)?, options)
 }
-/// Explicit format override. Never writes beside the input.
+/// Explicit format override; never writes beside the input.
 pub fn extract_as(name: &str, bytes: &[u8], format: Format, options: &Options) -> Result<Document> {
     if bytes.len() > options.limits.input_bytes {
         return Err(Error::LimitExceeded("input bytes".into()));

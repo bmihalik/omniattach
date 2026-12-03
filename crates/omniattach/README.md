@@ -1,6 +1,6 @@
 # omniattach
 
-Version 0.3.0. Explicit local conversion orchestration for the omniattach workspace: route selection, staged source identity, owned temporary bundles, diagnostics and durable exports.
+Version 0.4.0. Explicit local conversion orchestration for the omniattach workspace: route selection, staged source identity, owned temporary bundles, diagnostics and durable exports.
 
 ## Features
 
@@ -16,7 +16,7 @@ Enabling a feature makes integration code available; library callers still regis
 
 ```toml
 [dependencies]
-omniattach = { version = "0.3.0", features = ["documents"] }
+omniattach = { version = "0.4.0", features = ["documents"] }
 ```
 
 ## Document conversion
@@ -57,7 +57,7 @@ Input/export budgets are not live disk quotas or process memory limits. Use OS i
 
 ## Versioning and validation
 
-0.3.0 adds public format variants and document routing compared with 0.2.x. Downstream exhaustive matches may need new arms. Package versions do not automatically change serialized schema identifiers, which retain their existing values.
+0.4.0 adds the PDF element routes (`custom:pdf-images`, `custom:pdf-equations`) and the `limits` option; 0.3.0 added public format variants and document routing compared with 0.2.x. Downstream exhaustive matches may need new arms. Package versions do not automatically change serialized schema identifiers, which retain their existing values.
 
 ```sh
 cargo test -p omniattach

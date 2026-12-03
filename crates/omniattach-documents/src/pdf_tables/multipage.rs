@@ -1,0 +1,533 @@
+//! Every table of a page range, with tables continued over page breaks
+//! joined into one.
+//!
+//! Each page is discovered and every candidate converted, as with
+//! `pdf-tables` and `pdf-table`. The last table of a page and the first
+//! table of the next page are one table when they have the same rotation
+//! and columns (boundaries within [`PdfTableJoin::column_tolerance`] of the
+//! table width) and nothing lies between them but page furniture (running
+//! headers and footers, page numbers) and continuation markers
+//! (`(continued)`, `Table 3.1 Continued`). A header row repeated on the
+//! next page is dropped, and a row broken by the page break is merged back
+//! (see [`SplitRows`]). Chains run over any number of pages.
+use super::discovery::{PdfTableDetector, discover};
+use super::{
+    PdfTableConversion, PdfTableGrid, convert_inspection, frame, invalid, limit, markdown,
+};
+use crate::{Options, PdfElementKind, PdfInspection, Result};
+use serde::{Deserialize, Serialize};
+use std::path::Path;
+
+/// Output schema of [`PdfTableSet`].
+pub const TABLE_SET_SCHEMA: &str = "omniattach/pdf-table-set/0.2";
+
+/// When tables on consecutive pages are joined. The defaults are tuned on
+/// book and journal layouts; every rule can be loosened or tightened.
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+#[serde(default, deny_unknown_fields)]
+pub struct PdfTableJoin {
+    /// Join at all; `false` keeps one table per page candidate.
+    pub enabled: bool,
+    /// Largest column-boundary difference, as a fraction of the table
+    /// width (0.05 = 5%). Column count and rotation must always match.
+    pub column_tolerance: f64,
+    /// What may stand between the two parts.
+    pub between: JoinBetween,
+    /// Outermost page lines (running header or footer) allowed between the
+    /// parts, when set apart from the body by more than `furniture_gap`.
+    pub furniture_lines: usize,
+    /// Gap that sets furniture apart, in median text line heights.
+    pub furniture_gap: f64,
+    /// Lines containing any of these (case-insensitive) mark a continuation.
+    pub markers: Vec<String>,
+    /// Merging a row broken by the page break.
+    pub split_rows: SplitRows,
+}
+
+impl Default for PdfTableJoin {
+    fn default() -> Self {
+        Self {
+            enabled: true,
+            column_tolerance: 0.05,
+            between: JoinBetween::Furniture,
+            furniture_lines: 2,
+            furniture_gap: 2.0,
+            markers: ["continued", "cont.", "contd"].map(String::from).to_vec(),
+            split_rows: SplitRows::Auto,
+        }
+    }
+}
+
+impl PdfTableJoin {
+    /// No joining: every page candidate is its own table.
+    pub fn disabled() -> Self {
+        Self {
+            enabled: false,
+            ..Self::default()
+        }
+    }
+
+    /// Reject negative or non-finite numbers and empty markers.
+    pub fn validate(&self) -> Result<()> {
+        let ok = |v: f64| v.is_finite() && v >= 0.0;
+        if !ok(self.column_tolerance) || !ok(self.furniture_gap) {
+            return Err(invalid(
+                "join column_tolerance and furniture_gap must be finite and non-negative",
+            ));
+        }
+        if self.markers.iter().any(|m| m.trim().is_empty()) {
+            return Err(invalid("join markers must not be empty"));
+        }
+        Ok(())
+    }
+}
+
+/// Text allowed between two parts of a table.
+#[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum JoinBetween {
+    /// Furniture lines, page numbers and continuation markers only.
+    Furniture,
+    /// Anything: join whenever the columns match.
+    Any,
+}
+
+/// Merging the first row of a continuation into the last row before it.
+#[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum SplitRows {
+    /// Merge when the two rows fill different columns, or the continuation
+    /// leaves the identity column empty: the leftmost column every other
+    /// body row (at least three) fills.
+    Auto,
+    /// Always merge them (documents that break rows at every page).
+    Always,
+    /// Keep them as two rows.
+    Never,
+}
+
+/// All tables of the scanned pages.
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+pub struct PdfTableSet {
+    pub schema_version: String,
+    pub source: String,
+    pub source_sha256: String,
+    /// Scanned pages, one-based.
+    pub pages: Vec<u32>,
+    pub tables: Vec<PdfTable>,
+    /// The join settings used.
+    pub join: PdfTableJoin,
+    /// Pages that could not be read, and other notes.
+    pub warnings: Vec<String>,
+}
+
+/// One table, possibly continued over several pages.
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+pub struct PdfTable {
+    /// First and last page.
+    pub page: u32,
+    pub end_page: u32,
+    /// The per-page grids this table was built from, in order.
+    pub parts: Vec<PdfTablePart>,
+    pub columns: usize,
+    pub rows: usize,
+    pub first_row_is_header: bool,
+    /// Header rows dropped because a continuation repeated them.
+    pub repeated_headers_removed: usize,
+    /// Rows broken by a page break and merged back into one.
+    pub split_rows_merged: usize,
+    pub markdown: String,
+    pub source_sequences: Vec<usize>,
+    pub warnings: Vec<String>,
+    #[serde(skip)]
+    cells: Vec<Vec<String>>,
+}
+
+/// One page's piece of a [`PdfTable`]; `candidate` is as in `pdf-tables`.
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+pub struct PdfTablePart {
+    pub page: u32,
+    pub candidate: usize,
+    pub detector: PdfTableDetector,
+    pub grid: PdfTableGrid,
+    /// Rows this part adds (a repeated header and a merged split row do
+    /// not count).
+    pub rows: usize,
+}
+
+/// Path variant of [`extract_pdf_tables_bytes`].
+pub fn extract_pdf_tables(
+    path: impl AsRef<Path>,
+    pages: Option<(u32, u32)>,
+    join: &PdfTableJoin,
+    options: &Options,
+) -> Result<PdfTableSet> {
+    let path = path.as_ref();
+    let bytes = super::discovery::read(path, options)?;
+    extract_pdf_tables_bytes(&path.to_string_lossy(), &bytes, pages, join, options)
+}
+
+/// Discover and convert every table on `pages` (inclusive; all pages when
+/// `None`); tables continued on the next page become one as `join` allows.
+/// A page whose discovery or conversion fails is reported in `warnings`.
+pub fn extract_pdf_tables_bytes(
+    name: &str,
+    bytes: &[u8],
+    pages: Option<(u32, u32)>,
+    join: &PdfTableJoin,
+    options: &Options,
+) -> Result<PdfTableSet> {
+    if bytes.len() > options.limits.input_bytes {
+        return Err(limit("input bytes"));
+    }
+    join.validate()?;
+    let report = crate::inspect_pdf_bytes(name, bytes, options)?;
+    let count = report.page_count as u32;
+    let (first, last) = pages.unwrap_or((1, count));
+    if first == 0 || first > last || last > count {
+        return Err(invalid("page range not found; pages are one-based"));
+    }
+    let mut set = PdfTableSet {
+        schema_version: TABLE_SET_SCHEMA.into(),
+        source: report.source.name.clone(),
+        source_sha256: report.source.sha256.clone(),
+        pages: (first..=last).collect(),
+        tables: Vec::new(),
+        join: join.clone(),
+        warnings: Vec::new(),
+    };
+    // Per page: its converted candidates, top of the page first.
+    let mut found: Vec<(u32, Vec<Piece>)> = Vec::new();
+    for page in first..=last {
+        let discovery = match discover(name, bytes, page, options, Some(&report)) {
+            Ok(d) => d,
+            Err(e) => {
+                set.warnings.push(format!("page {page}: {e}"));
+                continue;
+            }
+        };
+        let mut pieces = Vec::new();
+        for candidate in &discovery.candidates {
+            match convert_inspection(&report, &candidate.grid(), options) {
+                Ok(mut conversion) => {
+                    conversion.warnings.push(candidate.detector.note().into());
+                    pieces.push(Piece {
+                        candidate: candidate.candidate,
+                        detector: candidate.detector,
+                        conversion,
+                    });
+                }
+                Err(e) => set.warnings.push(format!(
+                    "page {page} candidate {}: {e}",
+                    candidate.candidate
+                )),
+            }
+        }
+        pieces.sort_by(|a, b| b.top().total_cmp(&a.top()));
+        found.push((page, pieces));
+    }
+    // The table whose last part is the lowest table of the previous page.
+    let mut open: Option<usize> = None;
+    for (page, pieces) in found {
+        let mut lowest = None;
+        for (k, piece) in pieces.into_iter().enumerate() {
+            let target = open.filter(|&t| {
+                k == 0 && join.enabled && {
+                    let tail = set.tables[t].parts.last().expect("table has parts");
+                    tail.page + 1 == page
+                        && same_columns(&tail.grid, &piece.conversion.grid, join.column_tolerance)
+                        && clear(&report, &tail.grid, Side::Below, join)
+                        && clear(&report, &piece.conversion.grid, Side::Above, join)
+                }
+            });
+            match target {
+                Some(t) => {
+                    append(&mut set.tables[t], piece, join.split_rows);
+                    lowest = Some(t);
+                }
+                None => {
+                    set.tables.push(start(piece));
+                    lowest = Some(set.tables.len() - 1);
+                }
+            }
+        }
+        open = lowest;
+    }
+    for table in &mut set.tables {
+        table.markdown = markdown(&table.cells);
+        if table.markdown.len() as u64 > options.limits.archive_bytes {
+            return Err(limit("table Markdown bytes"));
+        }
+        if table.parts.len() > 1 {
+            table.warnings.push(format!(
+                "Joined from pages {}-{}: same columns, nothing but page furniture or \
+                 continuation markers between the parts; {} repeated header row(s) dropped, \
+                 {} split row(s) merged",
+                table.page, table.end_page, table.repeated_headers_removed, table.split_rows_merged
+            ));
+        }
+    }
+    Ok(set)
+}
+
+struct Piece {
+    candidate: usize,
+    detector: PdfTableDetector,
+    conversion: PdfTableConversion,
+}
+
+impl Piece {
+    fn top(&self) -> f64 {
+        *self.conversion.grid.y_boundaries.last().unwrap_or(&0.0)
+    }
+}
+
+fn start(piece: Piece) -> PdfTable {
+    let c = piece.conversion;
+    PdfTable {
+        page: c.grid.page,
+        end_page: c.grid.page,
+        columns: c.grid.x_boundaries.len() - 1,
+        rows: c.cells.len(),
+        parts: vec![PdfTablePart {
+            page: c.grid.page,
+            candidate: piece.candidate,
+            detector: piece.detector,
+            grid: c.grid,
+            rows: c.cells.len(),
+        }],
+        first_row_is_header: c.first_row_is_header,
+        repeated_headers_removed: 0,
+        split_rows_merged: 0,
+        markdown: c.markdown,
+        source_sequences: c.source_sequences,
+        warnings: c.warnings,
+        cells: c.cells,
+    }
+}
+
+/// Append a continuation; a first row equal to the table's header (letters
+/// and digits compared) is a repeated header and is dropped, and a row
+/// broken by the page break is merged as `split` allows.
+fn append(table: &mut PdfTable, piece: Piece, split: SplitRows) {
+    let c = piece.conversion;
+    let mut rows = c.cells;
+    let key = |row: &[String]| -> String {
+        row.iter()
+            .flat_map(|cell| cell.replace("<br>", " ").chars().collect::<Vec<_>>())
+            .filter(|ch| ch.is_alphanumeric())
+            .flat_map(char::to_lowercase)
+            .collect()
+    };
+    if table.first_row_is_header
+        && !rows.is_empty()
+        && table
+            .cells
+            .first()
+            .is_some_and(|h| key(h) == key(&rows[0]) && !key(h).is_empty())
+    {
+        rows.remove(0);
+        table.repeated_headers_removed += 1;
+    }
+    let body = usize::from(table.first_row_is_header);
+    if !rows.is_empty() && table.cells.len() > body && is_split(table, &rows, split) {
+        let first = rows.remove(0);
+        let last = table.cells.last_mut().expect("checked non-empty");
+        for (cell, more) in last.iter_mut().zip(first) {
+            if cell.is_empty() {
+                *cell = more;
+            } else if !more.is_empty() {
+                cell.push_str("<br>");
+                cell.push_str(&more);
+            }
+        }
+        table.split_rows_merged += 1;
+    }
+    table.parts.push(PdfTablePart {
+        page: c.grid.page,
+        candidate: piece.candidate,
+        detector: piece.detector,
+        grid: c.grid.clone(),
+        rows: rows.len(),
+    });
+    table.end_page = c.grid.page;
+    table.cells.extend(rows);
+    table.rows = table.cells.len();
+    table.source_sequences.extend(c.source_sequences);
+    for warning in c.warnings {
+        if !table.warnings.contains(&warning) {
+            table.warnings.push(warning);
+        }
+    }
+}
+
+/// Is `rows[0]` the rest of the table's last row?
+fn is_split(table: &PdfTable, rows: &[Vec<String>], split: SplitRows) -> bool {
+    let (last, first) = (table.cells.last().expect("non-empty"), &rows[0]);
+    let filled = |row: &[String]| -> Vec<bool> { row.iter().map(|c| !c.is_empty()).collect() };
+    let (a, b) = (filled(last), filled(first));
+    if !b.iter().any(|&f| f) || !a.iter().any(|&f| f) {
+        return false;
+    }
+    match split {
+        SplitRows::Never => false,
+        SplitRows::Always => true,
+        SplitRows::Auto => {
+            // The halves fill different columns, and the first is not full.
+            let disjoint = a.iter().zip(&b).all(|(x, y)| !(x & y)) && a.iter().any(|f| !f);
+            // Columns every other body row fills (needs three such rows).
+            let start = usize::from(table.first_row_is_header);
+            let others: Vec<&Vec<String>> = table.cells[start..table.cells.len() - 1]
+                .iter()
+                .chain(&rows[1..])
+                .collect();
+            // The identity column: the leftmost one every other body row
+            // fills (at least three of them); a continuation leaves it empty.
+            let key = (0..b.len()).find(|&c| {
+                others
+                    .iter()
+                    .all(|row| row.get(c).is_some_and(|x| !x.is_empty()))
+            });
+            let key_missing = others.len() >= 3 && key.is_some_and(|c| a[c] && !b[c]);
+            disjoint || key_missing
+        }
+    }
+}
+
+/// Same reading frame and columns: boundaries within `tolerance` of the
+/// width.
+fn same_columns(a: &PdfTableGrid, b: &PdfTableGrid, tolerance: f64) -> bool {
+    let (xa, xb) = (&a.x_boundaries, &b.x_boundaries);
+    let width = xa[xa.len() - 1] - xa[0];
+    a.rotation == b.rotation
+        && xa.len() == xb.len()
+        && xa
+            .iter()
+            .zip(xb)
+            .all(|(p, q)| (p - q).abs() <= tolerance * width)
+}
+
+#[derive(Clone, Copy, PartialEq)]
+enum Side {
+    Above,
+    Below,
+}
+
+/// One text line in a table's reading frame.
+struct Line {
+    l: f64,
+    b: f64,
+    r: f64,
+    t: f64,
+    text: String,
+}
+
+/// Lines of upright text (in the grid's frame) on the grid's page.
+fn lines(report: &PdfInspection, grid: &PdfTableGrid) -> Vec<Line> {
+    let mut runs: Vec<Line> = report
+        .elements
+        .iter()
+        .filter(|e| e.anchor.page == grid.page && e.kind == PdfElementKind::Text)
+        .filter(|e| frame::of_angle(e.text_rotation) == Some(grid.rotation))
+        .filter_map(|e| {
+            let (b, text) = (e.bounds?, e.text.as_deref()?);
+            if text.trim().is_empty() {
+                return None;
+            }
+            let [l, bottom, r, t] =
+                frame::to_frame([b.left, b.bottom, b.right, b.top], grid.rotation);
+            Some(Line {
+                l,
+                b: bottom,
+                r,
+                t,
+                text: text.to_owned(),
+            })
+        })
+        .collect();
+    runs.sort_by(|x, y| y.t.total_cmp(&x.t).then(x.l.total_cmp(&y.l)));
+    let mut out: Vec<Line> = Vec::new();
+    for run in runs {
+        let joined = out.iter_mut().rev().take(4).find(|line| {
+            let overlap = line.t.min(run.t) - line.b.max(run.b);
+            overlap >= 0.5 * (line.t - line.b).min(run.t - run.b)
+        });
+        match joined {
+            Some(line) => {
+                line.text.push(' ');
+                line.text.push_str(&run.text);
+                line.l = line.l.min(run.l);
+                line.r = line.r.max(run.r);
+                line.b = line.b.min(run.b);
+                line.t = line.t.max(run.t);
+            }
+            None => out.push(run),
+        }
+    }
+    out
+}
+
+/// Nothing on `side` of the grid (towards the page edge, within its
+/// columns) but continuation markers, page numbers and up to
+/// `furniture_lines` outermost lines of the page set apart by more than
+/// `furniture_gap` line heights.
+fn clear(report: &PdfInspection, grid: &PdfTableGrid, side: Side, join: &PdfTableJoin) -> bool {
+    if join.between == JoinBetween::Any {
+        return true;
+    }
+    let mut all = lines(report, grid);
+    if all.is_empty() {
+        return true;
+    }
+    let mut heights: Vec<f64> = all.iter().map(|l| l.t - l.b).collect();
+    heights.sort_by(f64::total_cmp);
+    let h = heights[heights.len() / 2];
+    // Outermost lines on this side, top-down for Above, bottom-up for Below.
+    if side == Side::Above {
+        all.sort_by(|x, y| y.t.total_cmp(&x.t));
+    } else {
+        all.sort_by(|x, y| x.b.total_cmp(&y.b));
+    }
+    let gap = |a: &Line, b: &Line| match side {
+        Side::Above => a.b - b.t,
+        Side::Below => b.b - a.t,
+    };
+    let mut furniture = 0;
+    while furniture < join.furniture_lines
+        && furniture + 1 < all.len()
+        && gap(&all[furniture], &all[furniture + 1]) > join.furniture_gap * h
+    {
+        furniture += 1;
+    }
+    let (x0, x1) = (
+        grid.x_boundaries[0],
+        grid.x_boundaries[grid.x_boundaries.len() - 1],
+    );
+    let (y0, y1) = (
+        grid.y_boundaries[0],
+        grid.y_boundaries[grid.y_boundaries.len() - 1],
+    );
+    all.iter().enumerate().all(|(k, line)| {
+        let outside = match side {
+            Side::Above => line.b >= y1 - 0.3 * h,
+            Side::Below => line.t <= y0 + 0.3 * h,
+        };
+        let within = line.r > x0 && line.l < x1;
+        !outside
+            || !within
+            || k < furniture
+            || marker(&line.text, &join.markers)
+            || page_number(&line.text)
+    })
+}
+
+/// A short line holding a marker: `(continued)`, `Table 3.1 Continued`.
+fn marker(text: &str, markers: &[String]) -> bool {
+    let lower = text.to_lowercase();
+    text.chars().count() <= 80 && markers.iter().any(|m| lower.contains(&m.to_lowercase()))
+}
+
+fn page_number(text: &str) -> bool {
+    let text = text.trim();
+    text.chars().count() <= 10 && !text.chars().any(char::is_alphabetic)
+}

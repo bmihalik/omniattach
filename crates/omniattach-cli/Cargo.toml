@@ -1,6 +1,6 @@
 [package]
 name = "omniattach-cli"
-version = "0.3.0"
+version = "0.4.0"
 edition = "2024"
 description = "Machine-friendly command-line interface for omniattach file conversion"
 license = "Apache-2.0"
@@ -12,9 +12,13 @@ name = "omniattach"
 path = "src/main.rs"
 
 [features]
-default = ["facade", "documents"]
+default = ["facade", "documents", "table-ocr", "equation-worker"]
 facade = ["dep:omniattach"]
 documents = ["facade", "omniattach/documents"]
+# `pdf-tables --ocr`: runs pdftoppm and tesseract from PATH, only when asked.
+table-ocr = ["documents", "dep:omniattach-backends"]
+# `pdf-equations --recognize-images`: runs the configured formula worker, only when asked.
+equation-worker = ["documents", "dep:omniattach-backends", "dep:tempfile"]
 backends = ["facade", "omniattach/backends"]
 workspace = ["backends", "documents", "omniattach/core"]
 
@@ -25,7 +29,12 @@ serde_json = "1"
 thiserror = "2"
 quick-xml = "0.40"
 ctrlc = { version = "3.5", features = ["termination"] }
-omniattach = { path = "../omniattach", version = "0.3.0", default-features = false, optional = true }
+omniattach = { path = "../omniattach", version = "0.4.0", default-features = false, optional = true }
+omniattach-backends = { path = "../omniattach-backends", version = "0.2.0", optional = true }
+tempfile = { version = "3", optional = true }
 
 [dev-dependencies]
 tempfile = "3"
+
+[lints]
+workspace = true

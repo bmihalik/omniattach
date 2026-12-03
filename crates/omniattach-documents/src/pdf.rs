@@ -1,14 +1,29 @@
-use crate::{BlockKind, Diagnostic, Document, Error, Options, Result, SourceSpan};
+use crate::{BlockKind, Diagnostic, Document, Error, Options, Result, Source, SourceSpan};
 use std::collections::{BTreeMap, BTreeSet};
-
-// The old TJ-rewriting shim is replaced in place by the line-aware reader.
-#[path = "pdf_spacing.rs"]
-mod lines;
-
+pub(crate) mod lines;
+pub use lines::{PdfBounds, PdfElement, PdfElementAnchor, PdfElementKind};
 const MAX_OUTLINE_ITEMS: usize = 10_000;
 const MAX_OUTLINE_DEPTH: u32 = 32;
 
-pub(crate) fn extract(doc: &mut Document, bytes: &[u8], options: &Options) -> Result<()> {
+/// Raw content-order inventory, separate from canonical text/Markdown extraction.
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize, PartialEq)]
+pub struct PdfInspection {
+    pub schema_version: String,
+    pub source: Source,
+    pub page_count: usize,
+    pub coordinate_space: String,
+    pub elements: Vec<PdfElement>,
+    pub diagnostics: Vec<Diagnostic>,
+}
+impl PdfInspection {
+    pub fn to_json(&self) -> Result<String> {
+        Ok(serde_json::to_string_pretty(self)?)
+    }
+}
+fn load_pdf(bytes: &[u8], options: &Options) -> Result<lopdf::Document> {
+    if bytes.len() > options.limits.input_bytes {
+        return Err(Error::LimitExceeded("input bytes".into()));
+    }
     let pdf = lopdf::Document::load_mem_with_options(
         bytes,
         lopdf::LoadOptions {
@@ -24,6 +39,85 @@ pub(crate) fn extract(doc: &mut Document, bytes: &[u8], options: &Options) -> Re
             "encrypted PDF is unsupported; decrypt explicitly before extraction".into(),
         ));
     }
+    Ok(pdf)
+}
+/// Inspect a local PDF without writing sidecars, running OCR or invoking external tools.
+pub fn inspect_pdf(path: impl AsRef<std::path::Path>, options: &Options) -> Result<PdfInspection> {
+    use std::io::Read;
+    let path = path.as_ref();
+    let file = std::fs::File::open(path)?;
+    if !file.metadata()?.is_file() {
+        return Err(Error::InvalidInput(
+            "PDF inspection input is not a regular file".into(),
+        ));
+    }
+    let mut bytes = Vec::new();
+    file.take(options.limits.input_bytes.saturating_add(1) as u64)
+        .read_to_end(&mut bytes)?;
+    inspect_pdf_bytes(&path.to_string_lossy(), &bytes, options)
+}
+/// Collect raw runs/image occurrences and heuristic hints; this does not recognize equations/tables.
+pub fn inspect_pdf_bytes(name: &str, bytes: &[u8], options: &Options) -> Result<PdfInspection> {
+    use sha2::{Digest, Sha256};
+    let pdf = load_pdf(bytes, options)?;
+    let pages = pdf.get_pages();
+    if pages.len() > options.limits.blocks {
+        return Err(Error::LimitExceeded("PDF pages".into()));
+    }
+    let mut report=PdfInspection {schema_version:"omniattach/pdf-inspection/0.1".into(),source:Source {name:name.into(),sha256:format!("{:x}",Sha256::digest(bytes)),byte_length:bytes.len(),encoding:None},page_count:pages.len(),coordinate_space:"PDF user space after content transforms; unclipped; page CropBox/Rotate/UserUnit not normalized".into(),elements:Vec::new(),diagnostics:vec![Diagnostic {code:"LFE_INSPECTION_SCOPE".into(),message:"Raw content-stream traversal order, not reconstructed visual reading order. Text runs include furniture and are not dehyphenated or reflowed. Equation/table entries are overlapping hints, not replacements for source text or recognized structures. Image XObjects remain unclassified; inline-image coverage and full structure-tree resolution are not provided.".into(),source:None}]};
+    let mut text_bytes = 0u64;
+    for (page, id) in pages {
+        let mut page_options = options.clone();
+        page_options.limits.blocks = options
+            .limits
+            .blocks
+            .checked_sub(report.elements.len())
+            .ok_or_else(|| Error::LimitExceeded("PDF inspection elements".into()))?;
+        let mut parsed = lines::analyze_page(&pdf, id, &page_options, Some(page))?;
+        let offset = report.elements.len();
+        for element in &mut parsed.elements {
+            element.sequence = element
+                .sequence
+                .checked_add(offset)
+                .ok_or_else(|| Error::LimitExceeded("PDF inspection sequence overflow".into()))?;
+            for source in &mut element.derived_from {
+                *source = source.checked_add(offset).ok_or_else(|| {
+                    Error::LimitExceeded("PDF inspection reference overflow".into())
+                })?;
+            }
+            if let Some(text) = &element.text {
+                text_bytes = text_bytes
+                    .checked_add(text.len() as u64)
+                    .ok_or_else(|| Error::LimitExceeded("PDF inspection text overflow".into()))?;
+            }
+        }
+        if text_bytes > options.limits.archive_bytes {
+            return Err(Error::LimitExceeded("PDF inspection text bytes".into()));
+        }
+        let span = SourceSpan {
+            page: Some(page),
+            ..Default::default()
+        };
+        if parsed.undecoded > 0 {
+            report.diagnostics.push(Diagnostic {
+                code: "PDF_UNDECODED_TEXT".into(),
+                message: format!(
+                    "{} PDF text strings could not be fully decoded on page {page}",
+                    parsed.undecoded
+                ),
+                source: Some(span.clone()),
+            });
+        }
+        if parsed.unsupported_inline_images > 0 {
+            report.diagnostics.push(Diagnostic {code:"LFE_INLINE_IMAGES_UNRESOLVED".into(),message:format!("{} BI operators observed on page {page}; inline-image payload inspection is unsupported",parsed.unsupported_inline_images),source:Some(span)});
+        }
+        report.elements.append(&mut parsed.elements);
+    }
+    Ok(report)
+}
+
+pub(crate) fn extract(doc: &mut Document, bytes: &[u8], options: &Options) -> Result<()> {
+    let pdf = load_pdf(bytes, options)?;
     let pages = pdf.get_pages();
     if pages.len() > options.limits.blocks {
         return Err(Error::LimitExceeded("PDF pages".into()));
@@ -104,7 +198,7 @@ pub(crate) fn extract(doc: &mut Document, bytes: &[u8], options: &Options) -> Re
     for (index, ((page, _), text)) in pages.iter().zip(&extracted).enumerate() {
         if missing_pages[index]
             || (!paragraph.is_empty()
-                && (source.path.as_deref() == Some("ocr")) != ocr_pages[index])
+                && ((source.path.as_deref() == Some("ocr")) != ocr_pages[index]))
         {
             flush_paragraph(doc, &mut paragraph, &source, options)?;
         }
@@ -151,7 +245,7 @@ pub(crate) fn extract(doc: &mut Document, bytes: &[u8], options: &Options) -> Re
             }
         }
     }
-    doc.warn("PDF_TEXT_ONLY", "Line-aware PDF text in content-stream order, with geometric line/paragraph heuristics and page-edge furniture removal. Paragraphs may span pages; source.page is the first page. No de-hyphenation, column sorting, vertical-writing or general rotated-layout reconstruction, tables or equations. Bookmarks become headings; empty pages use only a supplied PdfOcr callback. Embedded JPEG/JP2 assets are retained; other image encodings are reported as skipped.");
+    doc.warn("PDF_TEXT_ONLY","Line-aware PDF text in content-stream order, with geometric line/paragraph heuristics and page-edge furniture removal. Paragraphs may span pages; source.page is the first page. No de-hyphenation, column sorting, vertical-writing or general rotated-layout reconstruction, tables or equations. Bookmarks become headings; empty pages use only a supplied PdfOcr callback. Embedded JPEG/JP2 assets are retained; other image encodings are reported as skipped.");
     Ok(())
 }
 fn flush_paragraph(
@@ -168,13 +262,12 @@ fn flush_paragraph(
     }
     Ok(())
 }
-
 fn dict_of<'a>(
     pdf: &'a lopdf::Document,
     object: &'a lopdf::Object,
 ) -> Option<&'a lopdf::Dictionary> {
     match object {
-        lopdf::Object::Dictionary(dictionary) => Some(dictionary),
+        lopdf::Object::Dictionary(d) => Some(d),
         lopdf::Object::Reference(id) => pdf.get_dictionary(*id).ok(),
         _ => None,
     }
@@ -191,7 +284,6 @@ fn decode_pdf_text(bytes: &[u8]) -> String {
     }
     String::from_utf8(bytes.to_vec()).unwrap_or_else(|_| bytes.iter().map(|&b| b as char).collect())
 }
-/// Bookmarks remain in outline order, before page text; named destinations are not resolved.
 fn outline_headings(
     doc: &mut Document,
     pdf: &lopdf::Document,
@@ -309,8 +401,8 @@ fn filter_names(dict: &lopdf::Dictionary) -> Vec<String> {
         Ok(lopdf::Object::Name(name)) => vec![String::from_utf8_lossy(name).into_owned()],
         Ok(lopdf::Object::Array(items)) => items
             .iter()
-            .filter_map(|item| item.as_name().ok())
-            .map(|name| String::from_utf8_lossy(name).into_owned())
+            .filter_map(|i| i.as_name().ok())
+            .map(|n| String::from_utf8_lossy(n).into_owned())
             .collect(),
         _ => Vec::new(),
     }

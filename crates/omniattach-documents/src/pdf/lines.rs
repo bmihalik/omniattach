@@ -1,7 +1,11 @@
-//! Line-aware PDF extraction; replaces the former TJ rewriting shim.
+//! Shared line-aware PDF interpreter with optional LFE candidate collection.
 use crate::{Error, Options, Result};
 use lopdf::{Dictionary, Document, Encoding, Object, ObjectId, content::Content};
 use std::{collections::BTreeMap, rc::Rc};
+mod candidates;
+mod tex_encoding;
+use candidates::{Collector, PathTrace, TextRun, bounds};
+pub use candidates::{PdfBounds, PdfElement, PdfElementAnchor, PdfElementKind};
 
 #[derive(Clone, Copy)]
 struct Matrix([f64; 6]);
@@ -25,9 +29,18 @@ impl Matrix {
     fn origin(self) -> (f64, f64) {
         (self.0[4], self.0[5])
     }
+    fn point(self, x: f64, y: f64) -> [f64; 2] {
+        let (x, y) = Self::translate(x, y).then(self).origin();
+        [x, y]
+    }
     fn y_scale(self) -> f64 {
         self.0[2].hypot(self.0[3])
     }
+}
+/// Baseline angle in degrees (counter-clockwise), when at least 0.5 degrees.
+fn text_angle(device: Matrix) -> Option<f64> {
+    let angle = device.0[1].atan2(device.0[0]).to_degrees();
+    (angle.is_finite() && angle.abs() >= 0.5).then_some(angle)
 }
 fn number(o: &Object) -> Option<f64> {
     let n = match o {
@@ -53,6 +66,9 @@ fn matrix(items: &[Object]) -> Option<Matrix> {
     let v: Vec<_> = items.iter().map(number).collect::<Option<_>>()?;
     Some(Matrix([v[0], v[1], v[2], v[3], v[4], v[5]]))
 }
+fn xy(items: &[Object], index: usize) -> Option<[f64; 2]> {
+    Some([number(items.get(index)?)?, number(items.get(index + 1)?)?])
+}
 fn resources(pdf: &Document, page: ObjectId) -> Option<&Dictionary> {
     let mut current = pdf.get_dictionary(page).ok()?;
     for _ in 0..32 {
@@ -72,6 +88,12 @@ fn resource<'a>(
     dict(pdf, r?.get(category).ok()?)?.get(name).ok()
 }
 struct Font<'a> {
+    /// BaseFont without a subset prefix (`ABCDEF+CMMI10` -> `CMMI10`).
+    name: Option<String>,
+    /// Computer Modern built-in encoding, for CM fonts without ToUnicode.
+    tex: Option<&'static [&'static str; 128]>,
+    /// TeX table for codes a ToUnicode map leaves as U+FFFD (CMEX pieces).
+    tex_fallback: Option<&'static [&'static str; 128]>,
     encoding: Option<Encoding<'a>>,
     cid: bool,
     widths: BTreeMap<u32, f64>,
@@ -81,7 +103,26 @@ struct Font<'a> {
 impl<'a> Font<'a> {
     fn new(pdf: &'a Document, d: &'a Dictionary) -> Self {
         let cid = d.get(b"Subtype").and_then(Object::as_name).ok() == Some(b"Type0".as_slice());
+        let name = d
+            .get(b"BaseFont")
+            .ok()
+            .map(|o| resolve(pdf, o))
+            .and_then(|o| o.as_name().ok())
+            .map(|n| {
+                let n = String::from_utf8_lossy(n);
+                match n.split_once('+') {
+                    Some((prefix, rest)) if prefix.len() == 6 => rest.to_owned(),
+                    _ => n.into_owned(),
+                }
+            });
+        let table = (!cid)
+            .then(|| name.as_deref().and_then(tex_encoding::table))
+            .flatten();
+        let tex = table.filter(|_| d.get(b"ToUnicode").is_err());
         let mut font = Self {
+            name,
+            tex,
+            tex_fallback: table,
             encoding: d.get_font_encoding(pdf).ok(),
             cid,
             widths: BTreeMap::new(),
@@ -246,6 +287,8 @@ pub(super) struct Page {
     pub lines: Vec<String>,
     pub undecoded: usize,
     pub real_gaps: usize,
+    pub elements: Vec<PdfElement>,
+    pub unsupported_inline_images: usize,
 }
 struct Reader {
     runs: Vec<Run>,
@@ -256,25 +299,88 @@ struct Reader {
     ops_left: usize,
     forms_left: usize,
     output_left: usize,
+    collector: Option<Collector>,
+    operation: usize,
+    max_segments: usize,
+    unsupported_inline_images: usize,
 }
 impl Reader {
-    fn show(&mut self, bytes: &[u8], state: &State<'_>, tm: &mut Matrix) -> Result<()> {
+    fn show(
+        &mut self,
+        bytes: &[u8],
+        state: &State<'_>,
+        tm: &mut Matrix,
+        active: &[ObjectId],
+    ) -> Result<()> {
         let Some(font) = &state.font else {
             self.undecoded += 1;
+            if let Some(c) = &mut self.collector {
+                c.text(
+                    self.operation,
+                    active,
+                    TextRun {
+                        text: None,
+                        area: None,
+                        gap: self.pending_space,
+                        rotation: None,
+                        font: None,
+                    },
+                )?;
+            }
             return Ok(());
         };
-        let text = font
-            .encoding
-            .as_ref()
-            .and_then(|e| Document::decode_text(e, bytes).ok());
+        let text = match font.tex {
+            Some(table) => Some(tex_encoding::decode(table, bytes)),
+            None => font
+                .encoding
+                .as_ref()
+                .and_then(|e| Document::decode_text(e, bytes).ok())
+                .map(|text| match font.tex_fallback {
+                    Some(table)
+                        if text.contains('\u{FFFD}') && text.chars().count() == bytes.len() =>
+                    {
+                        text.chars()
+                            .zip(bytes)
+                            .map(|(c, b)| {
+                                if c == '\u{FFFD}' {
+                                    tex_encoding::decode(table, &[*b])
+                                } else {
+                                    c.to_string()
+                                }
+                            })
+                            .collect()
+                    }
+                    _ => text,
+                }),
+        };
         let device = Matrix::translate(0., state.rise).then(*tm).then(state.ctm);
         let (x, y) = device.origin();
         let height = (state.size * device.y_scale()).abs();
         *tm = Matrix::translate(font.advance(bytes, state), 0.).then(*tm);
-        let end = tm.then(state.ctm).origin().0;
-        if ![x, y, height, end].iter().all(|n| n.is_finite()) {
+        let (end, end_y) = Matrix::translate(0., state.rise)
+            .then(*tm)
+            .then(state.ctm)
+            .origin();
+        if ![x, y, height, end, end_y].iter().all(|n| n.is_finite()) {
             return Err(Error::Parse("non-finite PDF text geometry".into()));
         }
+        // Rotated runs: enclose the transformed baseline-to-cap quad.
+        let rotation = text_angle(device);
+        let area = |estimated| match rotation {
+            None => bounds([[x, y], [end, y + height.max(1.)]], estimated),
+            Some(_) => {
+                let up = [device.0[2] * state.size, device.0[3] * state.size];
+                bounds(
+                    [
+                        [x, y],
+                        [end, end_y],
+                        [x + up[0], y + up[1]],
+                        [end + up[0], end_y + up[1]],
+                    ],
+                    estimated,
+                )
+            }
+        };
         if font.cid && !bytes.len().is_multiple_of(2) {
             self.undecoded += 1;
         }
@@ -284,18 +390,45 @@ impl Reader {
                 .checked_sub(text.len())
                 .ok_or_else(|| Error::LimitExceeded("PDF decoded text bytes".into()))?;
             if !text.is_empty() {
-                self.runs.push(Run {
-                    x,
-                    end,
-                    y,
-                    height: height.max(1.),
-                    text,
-                    space: self.pending_space,
-                });
+                if let Some(c) = &mut self.collector {
+                    c.text(
+                        self.operation,
+                        active,
+                        TextRun {
+                            text: Some(&text),
+                            area: area(true)?,
+                            gap: self.pending_space,
+                            rotation,
+                            font: font.name.as_deref(),
+                        },
+                    )?;
+                } else {
+                    self.runs.push(Run {
+                        x,
+                        end,
+                        y,
+                        height: height.max(1.),
+                        text,
+                        space: self.pending_space,
+                    });
+                }
                 self.pending_space = false;
             }
         } else {
             self.undecoded += 1;
+            if let Some(c) = &mut self.collector {
+                c.text(
+                    self.operation,
+                    active,
+                    TextRun {
+                        text: None,
+                        area: area(true)?,
+                        gap: self.pending_space,
+                        rotation,
+                        font: font.name.as_deref(),
+                    },
+                )?;
+            }
         }
         Ok(())
     }
@@ -316,11 +449,18 @@ impl Reader {
             Content::decode(bytes).map_err(|e| Error::Parse(format!("PDF content: {e}")))?;
         let mut stack = Vec::new();
         let (mut tm, mut tlm) = (Matrix::ID, Matrix::ID);
+        let mut path = self
+            .collector
+            .as_ref()
+            .map(|_| PathTrace::new(self.max_segments));
         for op in content.operations {
             self.ops_left = self
                 .ops_left
                 .checked_sub(1)
                 .ok_or_else(|| Error::LimitExceeded("PDF content operations".into()))?;
+            if self.collector.is_some() {
+                self.operation += 1;
+            }
             let a = &op.operands;
             let first = a.first().and_then(number);
             match op.operator.as_str() {
@@ -401,7 +541,7 @@ impl Reader {
                             .checked_sub(1)
                             .ok_or_else(|| Error::LimitExceeded("PDF text operations".into()))?;
                         match item {
-                            Object::String(b, _) => self.show(b, &state, &mut tm)?,
+                            Object::String(b, _) => self.show(b, &state, &mut tm, active)?,
                             _ => {
                                 if let Some(n) = number(item) {
                                     tm = Matrix::translate(
@@ -420,29 +560,134 @@ impl Reader {
                         }
                     }
                 }
+                "BMC" | "BDC" => {
+                    if let Some(c) = &mut self.collector
+                        && let Some(tag) = a.first().and_then(|o| o.as_name().ok())
+                    {
+                        c.tag(self.operation, active, tag)?;
+                    }
+                }
+                "BI" => {
+                    if self.collector.is_some() {
+                        self.unsupported_inline_images += 1;
+                    }
+                }
+                "m" | "l" => {
+                    if let Some(path) = &mut path {
+                        if let Some([x, y]) = xy(a, 0) {
+                            let p = state.ctm.point(x, y);
+                            if op.operator == "m" {
+                                path.move_to(p)?;
+                            } else {
+                                path.line_to(p)?;
+                            }
+                        } else {
+                            path.clear();
+                        }
+                    }
+                }
+                "re" => {
+                    if let Some(path) = &mut path {
+                        if let (Some([x, y]), Some([w, h])) = (xy(a, 0), xy(a, 2)) {
+                            path.rectangle([
+                                state.ctm.point(x, y),
+                                state.ctm.point(x + w, y),
+                                state.ctm.point(x + w, y + h),
+                                state.ctm.point(x, y + h),
+                            ])?;
+                        } else {
+                            path.clear();
+                        }
+                    }
+                }
+                "h" => {
+                    if let Some(path) = &mut path {
+                        path.close()?;
+                    }
+                }
+                "c" | "v" | "y" => {
+                    if let Some(path) = &mut path {
+                        if let Some([x, y]) = xy(a, if op.operator == "c" { 4 } else { 2 }) {
+                            path.curve_end(state.ctm.point(x, y))?;
+                        } else {
+                            path.clear();
+                        }
+                    }
+                }
+                "S" | "s" | "B" | "B*" | "b" | "b*" | "f" | "F" | "f*" | "n" => {
+                    if let Some(path) = &mut path {
+                        if matches!(op.operator.as_str(), "s" | "b" | "b*") {
+                            path.close()?;
+                        }
+                        if matches!(op.operator.as_str(), "S" | "s" | "B" | "B*" | "b" | "b*")
+                            && let Some(area) = path.grid()?
+                            && let Some(c) = &mut self.collector
+                        {
+                            c.grid(self.operation, active, area)?;
+                        }
+                        path.clear();
+                    }
+                }
                 "Do" => {
-                    let Some(o) = a
-                        .first()
-                        .and_then(|o| o.as_name().ok())
-                        .and_then(|n| resource(pdf, r, b"XObject", n))
-                    else {
+                    let Some(name) = a.first().and_then(|o| o.as_name().ok()) else {
+                        continue;
+                    };
+                    let Some(o) = resource(pdf, r, b"XObject", name) else {
                         continue;
                     };
                     let Object::Stream(s) = resolve(pdf, o) else {
                         continue;
                     };
-                    if s.dict.get(b"Subtype").and_then(Object::as_name).ok()
-                        != Some(b"Form".as_slice())
-                    {
+                    let subtype = s
+                        .dict
+                        .get(b"Subtype")
+                        .and_then(Object::as_name)
+                        .unwrap_or(b"");
+                    if subtype == b"Image" {
+                        if let Some(c) = &mut self.collector {
+                            let object = if let Object::Reference(id) = o {
+                                Some(*id)
+                            } else {
+                                None
+                            };
+                            let size = |key: &[u8]| {
+                                s.dict
+                                    .get(key)
+                                    .ok()
+                                    .map(|o| resolve(pdf, o))
+                                    .and_then(|o| o.as_i64().ok())
+                                    .and_then(|n| u32::try_from(n).ok())
+                                    .filter(|n| *n > 0)
+                            };
+                            let pixels = size(b"Width").zip(size(b"Height")).map(|(w, h)| [w, h]);
+                            c.image(
+                                self.operation,
+                                active,
+                                object,
+                                name,
+                                bounds(
+                                    [
+                                        state.ctm.point(0., 0.),
+                                        state.ctm.point(1., 0.),
+                                        state.ctm.point(1., 1.),
+                                        state.ctm.point(0., 1.),
+                                    ],
+                                    false,
+                                )?,
+                                pixels,
+                            )?;
+                        }
+                        continue;
+                    }
+                    if subtype != b"Form" {
                         continue;
                     }
                     if depth >= 32 {
                         return Err(Error::LimitExceeded("PDF Form depth".into()));
                     }
-                    self.forms_left = self
-                        .forms_left
-                        .checked_sub(1)
-                        .ok_or_else(|| Error::LimitExceeded("PDF Form invocations".into()))?;
+                    self.forms_left = self.forms_left.checked_sub(1).ok_or_else(|| {
+                        Error::LimitExceeded("PDF Form invocations (pdf_form_invocations)".into())
+                    })?;
                     let id = if let Object::Reference(id) = o {
                         Some(*id)
                     } else {
@@ -487,6 +732,21 @@ impl Reader {
     }
 }
 pub(super) fn page(pdf: &Document, id: ObjectId, options: &Options) -> Result<Page> {
+    let page = analyze_page(pdf, id, options, None)?;
+    debug_assert!(page.elements.is_empty() && page.unsupported_inline_images == 0);
+    Ok(page)
+}
+pub(super) fn analyze_page(
+    pdf: &Document,
+    id: ObjectId,
+    options: &Options,
+    page_number: Option<u32>,
+) -> Result<Page> {
+    if page_number == Some(0) {
+        return Err(Error::InvalidInput(
+            "PDF inspection pages are one-based".into(),
+        ));
+    }
     let limit = options.limits.archive_bytes.min(usize::MAX as u64) as usize;
     let data = pdf
         .get_page_content_with_limit(id, limit)
@@ -498,8 +758,12 @@ pub(super) fn page(pdf: &Document, id: ObjectId, options: &Options) -> Result<Pa
         pending_space: false,
         content_left: limit,
         ops_left: options.limits.xml_nodes as usize,
-        forms_left: options.limits.archive_entries,
+        forms_left: options.limits.pdf_form_invocations,
         output_left: limit,
+        collector: page_number.map(|p| Collector::new(p, options.limits.blocks)),
+        operation: 0,
+        max_segments: options.limits.pdf_path_segments,
+        unsupported_inline_images: 0,
     };
     reader.content(
         pdf,
@@ -510,12 +774,40 @@ pub(super) fn page(pdf: &Document, id: ObjectId, options: &Options) -> Result<Pa
         &mut Vec::new(),
     )?;
     Ok(Page {
-        lines: build_lines(&reader.runs),
+        lines: build_lines(
+            &reader
+                .runs
+                .iter()
+                .map(|r| LineRun {
+                    x: r.x,
+                    end: r.end,
+                    y: r.y,
+                    height: r.height,
+                    text: &r.text,
+                    space: r.space,
+                })
+                .collect::<Vec<_>>(),
+        ),
         undecoded: reader.undecoded,
         real_gaps: reader.real_gaps,
+        elements: reader.collector.map(Collector::finish).unwrap_or_default(),
+        unsupported_inline_images: reader.unsupported_inline_images,
     })
 }
-fn build_lines(runs: &[Run]) -> Vec<String> {
+/// Positioned text used by the line builder. Shared by ordinary extraction and
+/// the image projection so both apply identical spacing and paragraph rules.
+pub(crate) struct LineRun<'a> {
+    pub x: f64,
+    pub end: f64,
+    pub y: f64,
+    pub height: f64,
+    pub text: &'a str,
+    pub space: bool,
+}
+/// Join runs into lines. Baseline changes above 0.5 x height start a line,
+/// horizontal gaps above 0.18 x height insert a space, and gaps above 2.6 x
+/// height or 1.45 x the modal line gap start a paragraph (empty line).
+pub(crate) fn build_lines(runs: &[LineRun<'_>]) -> Vec<String> {
     let mut gaps = BTreeMap::<i64, usize>::new();
     for pair in runs.windows(2) {
         let dy = (pair[1].y - pair[0].y).abs();
@@ -529,7 +821,7 @@ fn build_lines(runs: &[Run]) -> Vec<String> {
         .max_by(|(a, n), (b, m)| n.cmp(m).then_with(|| b.cmp(a)))
         .map(|(g, _)| *g as f64 / 2.);
     let mut out = String::new();
-    let mut last: Option<&Run> = None;
+    let mut last: Option<&LineRun<'_>> = None;
     for run in runs {
         let mut new_line = false;
         if let Some(prev) = last {

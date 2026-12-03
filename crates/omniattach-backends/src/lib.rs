@@ -3,6 +3,7 @@ mod backend;
 mod custom;
 mod documents;
 mod error;
+pub mod formula_worker;
 mod layout;
 mod media;
 mod model;
@@ -16,6 +17,10 @@ pub use backend::*;
 pub use custom::*;
 pub use documents::*;
 pub use error::*;
+pub use formula_worker::{
+    FORMULA_WORKER_SCHEMA, FormulaImage, FormulaWorkerArtifact, FormulaWorkerConfig,
+    FormulaWorkerOutput, run_formula_worker,
+};
 pub use layout::{LayoutOutputConfig, Marker, MarkerMode, MinerU, MinerUProfile};
 pub use media::*;
 pub use model::*;

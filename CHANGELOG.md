@@ -2,12 +2,75 @@
 
 ## Unreleased
 
+## 0.4.0 - PDF elements
+
+Documents, facade and CLI 0.4.0; backends 0.2.0; core keeps 0.1.0. Adds opt-in PDF table, equation and image extraction (see `crates/omniattach-documents/docs/PDF-ELEMENTS.md`). This entry does not assert publication.
+
+Breaking for library users (pre-1.0 minor bump):
+
+- `Limits` has new fields (`pdf_form_invocations`, `pdf_path_segments`); struct literals need `..Limits::default()`.
+- Removed exports `pdf_tables::{Run, convert}` and the `pdf-ruled-table` example; table candidates and grids gain fields (`detector`, `cell_spans`, `rotation`, `text_assignment`).
+- Inspection text runs gain optional `font` and `text_rotation`; facade document limit errors are `LIMIT_EXCEEDED`/6 instead of `CONVERSION_FAILED`.
+- The CLI default features add `table-ocr` and `equation-worker`.
+
+### Multi-page tables: split rows and join settings
+
+- A row broken by the page break is merged back into one row (`split_rows_merged`): the halves fill different columns, or the continuation leaves the identity column (leftmost column every other row fills) empty. On 02-healthbig, "HealthPROMISE" (name on page 2, country and description on page 3) is one row again; the 13-page cyberbullying table gets no false merges.
+- `PdfTableJoin` (Serialize/Deserialize, `deny_unknown_fields`) replaces the `join: bool` argument of `extract_pdf_tables(_bytes)`: `enabled`, `column_tolerance`, `between` (`furniture`/`any`), `furniture_lines`, `furniture_gap`, `markers`, `split_rows` (`auto`/`always`/`never`). CLI `pdf-tables-all` flags `--join-column-tolerance`, `--join-between`, `--join-furniture-lines`, `--join-furniture-gap`, `--join-marker` (repeatable), `--split-rows`, and `--join-config FILE`. Schema `omniattach/pdf-table-set/0.2` echoes the settings as `join`.
+
+### Multi-page tables
+
+- New `pdf_tables::{extract_pdf_tables, extract_pdf_tables_bytes}` and CLI `pdf-tables-all INPUT [--pages A-B] [--no-join] [--output-format json|markdown]`: every table of a page range as one `PdfTableSet` (schema `omniattach/pdf-table-set/0.1`). A table continued on the next page (only running headers, page numbers or "continued" captions between; same rotation, columns within 5% of the width) is joined into one table with `parts` and `end_page`, and a repeated header row is dropped. On the samples: an open-rows table over pages 2-3, a rotated 13-page table (pages 6-18, 12 repeated headers dropped) and a 3-page layout table are each one table; two different tables on consecutive pages stay apart. Per-page `pdf-tables`/`pdf-table` output is unchanged on the 618-page corpus.
+
+### Configurable limits and multi-page equations
+
+- `Limits` gains `pdf_form_invocations` and `pdf_path_segments` (both 10,000, the old shared `archive_entries` value), is `Serialize`/`Deserialize` (any subset of fields), and is accepted as the `limits` option of document, `custom:pdf-images` and `custom:pdf-equations` routes. CLI flags `--max-pdf-forms`, `--max-pdf-path-segments`, `--max-archive-entries`, `--max-archive-bytes`, `--max-xml-nodes`, `--max-blocks`, `--max-cells` on `convert`, `plan`, `pdf-tables`, `pdf-table` and `pdf-equations`. Limit errors name the limit and flag; document limits through the facade now give `LIMIT_EXCEEDED`/6 instead of `CONVERSION_FAILED`. 1503.03585 converts with `--max-pdf-forms 20000`.
+- Page-broken displays: chains over any number of pages (a display filling a page body carries on), and rows whose relations share a column join even without an operator at the break.
+- `native_vs_source.py`: takes the largest `.tex` with `\begin{document}` (e-prints ship templates) and passes extra `pdf-equations` arguments after `--`.
+
+### PDF equations: page breaks and robustness
+
+- A display that continues on the next page (nothing but a running header or page number between, at most one numbered part, break at a relation or operator) becomes one `aligned` equation with `end_page`.
+- A number TeX sets on the line below a too-long row is attached to it (DDPM (22): 25 → 26 of 26 found, mean 0.956 → 0.995).
+- Codes that a ToUnicode map leaves as U+FFFD in Computer Modern fonts (CMEX integrals, big delimiters) fall back to the TeX tables. Pages with too many drawn rules no longer fail the scan (warning instead); a panic when limits stand before their operator is fixed. Both seen on Neural ODE (1806.07366). Tables are unchanged on the 618-page corpus.
+- `native_vs_source.py` splits rows only at top-level `\\` (nested `cases` shifted the numbering); new reference scores for Neural ODE, DDIM and the VAE tutorial.
+
+### PDF equations: inline math, structures, multi-line and image equations
+
+- Native scan schema `omniattach/pdf-native-equations/0.2`: equations gain `display`, `context` (inline) and `image_sequence` (image equations). Inline math inside prose lines is extracted (math fonts, symbols, text-font scripts; a prose-font run only contributes the math before its first and after its last word); CLI `pdf-equations --inline`, displays only by default.
+- `\underbrace`/`\overbrace` from TeX's two-rule braces, `cases` blocks after a tall `{`, delimiters that hang below the axis, and radicands capped at the nearest rule. Unnumbered rows of a multi-line display join their numbered row as one `aligned` block; tight long proofs are split at aligned relations.
+- Image equations: standalone images shaped like display equations are reported as candidates with their `(n)` number. CLI `pdf-equations --recognize-images [--worker-config PATH]` runs the formula worker once on them (feature `equation-worker`); `custom:pdf-equations` recognizes the detected candidates when `block_ids` is omitted. The worker call (config, artifact hashes, request, result validation) moved to `omniattach_backends::formula_worker` and is shared by both; `EquationWorkerConfig` remains as an alias.
+- Scores against the arXiv sources: DDPM mean 0.936 → 0.956 (22 → 25 at ≥ 0.9), VAE 0.929 → 0.970 (20 → 22). The TexTeller worker was run locally on 20 real TeX equation images (`scripts/equations/image_equations.py`): all detected and numbered, mean 0.980. Tables are unchanged on the 618-page comparison corpus.
+
+### PDF equations: native-text extraction
+
+- New `pdf_equations::{find_pdf_equations, find_pdf_equations_bytes}` and CLI `pdf-equations INPUT [--page N] [--output-format json|markdown]`: display equations typeset as text are found (prose vs. math lines, fraction bars, equation numbers) and rebuilt as LaTeX (fractions, roots, limits, accents, scripts, Greek, math alphabets). Schema `omniattach/pdf-native-equations/0.1`. Tested on arXiv papers against their LaTeX sources (Attention, DDPM, VAE; Adam, hep-th/9711200 by eye) and Wikipedia's browser-rendered Maxwell's equations through ignored, environment-driven tests.
+- Inspection: simple TeX fonts without ToUnicode (CMMI, CMSY, CMEX, CMR, ...) are decoded with the OT1/OML/OMS/OMX encodings instead of as Latin text, and text runs gain an optional `font` (BaseFont without subset prefix).
+- Rules for equations also come from Form XObjects and image-mask rules (dvips/Ghostscript). Table discovery is unchanged (identical output on the 618-page comparison corpus).
+
+### PDF tables: layout, rotated and scanned tables
+
+- New `layout` detector, used when the strict ruled-grid detectors decline a page or find nothing: rules from any painting style (stroked, thin fills, shaded cell/row edges, multi-cell fill paths), clips and images tolerated, columns from vertical rules or shared whitespace, rows from rules and text lines, captions dropped, tables cut by the page edge closed where their column rules end. Pages that used to fail with "clipped", "XObjects" or "mixed stroked/filled" now return candidates (or none) instead of an error. Strict-detector results are unchanged on the 618-page comparison corpus.
+- Rotated tables: inspection gives rotated text runs correct bounds and an optional `text_rotation`; discovery also tries 90/270-degree frames. Candidates and grids gain `rotation`; grids gain `text_assignment` (`contained` default, `centre` for inferred grids).
+- Scanned tables: `pdf_tables::ocr` (`GrayRaster`, `OcrWord`, `PdfTableOcrPage`, `discover_ocr_tables`, `convert_ocr_table`) runs the layout detector on raster rulings and OCR words; detector `ocr_layout`. Backends gain `PdfPageOcr::{render_page_gray, recognize_image_words}`. CLI `--ocr`, `--ocr-language`, `--ocr-dpi` (feature `table-ocr`, default on).
+- Tested on twelve new real PDFs (booktabs, rotated, clipped, mixed, shaded and scanned tables) through ignored, environment-driven regression tests.
+
+### PDF elements cleanup
+
+- Tables: one shared path scanner for all detectors and one text-to-cell converter for plain and merged-cell grids (previously duplicated). Discovered grids, Markdown and source sequences are unchanged on a 950-page old-vs-new comparison.
+- Tables API: candidates gain `detector` (`stroked_grid`, `filled_grid`, `open_rows`); `PdfTableGrid` and conversion results carry `cell_spans`; discovery schema is always `omniattach/pdf-table-discovery/0.2`. Shorter warnings and unified "text crosses grid boundary" errors. The low-level `pdf_tables::{Run, convert}` exports and the `pdf-ruled-table` example are removed (use the CLI).
+- PDF text: the image projection reuses the ordinary line builder instead of a copy. Source modules use a normal directory layout instead of `#[path]` attributes.
+- Tests: table end-to-end checks moved from Python into `cargo test`; real-sample regressions are `#[ignore]` tests driven by environment variables.
+- Docs and tooling: the step-by-step LFE notes are replaced by `crates/omniattach-documents/docs/PDF-ELEMENTS.md` and `scripts/README.md`; scripts are grouped into `tables/`, `equations/` and `images/`; the finished equation-recognition research scripts are removed; 14 workflows are reduced to `ci.yml`, `pdf-elements.yml` and `models.yml`.
+- Workspace: unused `[workspace.dependencies]` and the unused `mobi` crate dependency are removed; crates inherit workspace lints; formatting and Clippy warnings are fixed.
+
+### De-hyphenation
+
 - Move line-end de-hyphenation into omniattach-documents as a single structured-document post-extraction pass for paragraphs, list items and quotes, including OCR and cross-page PDF paragraphs. Code, headings and tables remain unchanged.
 - Add public dehyphenate_text and Stats { joined, skipped_long }; protect fenced code/table rows for direct text/Markdown helper calls.
 - Add Options::dehyphenate_max_tokens (default 6; 0 disables), facade JSON option validation in 0..=64 and CLI --dehyphenate-max-tokens. Duplicate CLI/JSON settings are errors.
 - Estimate joined words at four ASCII or three non-ASCII characters per token; preserve uppercase continuations, dashes, blank-line boundaries and over-budget candidates. Emit DEHYPHENATED when joined/skipped-long counts are nonzero.
 - Update emitted PDF_TEXT_ONLY scope information and separate raw-line PDF tests from default de-hyphenation tests. External-backend/portable-text postprocessing is deferred; see crates/omniattach-documents/docs/DEHYPHENATION.md.
-- No package/schema version bump, publication or completed validation is asserted.
 
 ## 0.3.0 - release preparation
 

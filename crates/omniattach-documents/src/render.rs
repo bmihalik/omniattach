@@ -1,12 +1,10 @@
 use crate::{BlockKind, Document, Result, Table};
 
-/// CSV null policy is explicit; an empty null marker collapses missing and empty.
 #[derive(Debug, Clone)]
 pub struct CsvOptions {
     pub delimiter: u8,
     pub include_headers: bool,
     pub null: String,
-    /// Optional spreadsheet-safe presentation; canonical values are unchanged.
     pub escape_formulas: bool,
 }
 impl Default for CsvOptions {
@@ -19,7 +17,6 @@ impl Default for CsvOptions {
         }
     }
 }
-
 fn escape(text: &str) -> String {
     let mut out = String::new();
     for c in text.chars() {
@@ -39,13 +36,50 @@ fn escape(text: &str) -> String {
 fn table_cell(text: &str) -> String {
     escape(text).replace('\n', "<br>").replace('\r', "")
 }
-
+fn image_markdown(doc: &Document, id: &str, label: &str) -> String {
+    use std::path::{Component, Path};
+    let label = label.split_whitespace().collect::<Vec<_>>().join(" ");
+    let label = if label.is_empty() { "Image" } else { &label };
+    let alt = escape(label);
+    let asset = doc
+        .assets
+        .iter()
+        .find(|a| a.id == id && a.media_type.starts_with("image/"));
+    let Some(asset) = asset else {
+        return format!("Image unavailable: {alt}");
+    };
+    let path = &asset.filename;
+    if !path.starts_with("images/")
+        || path.contains(['\\', ':'])
+        || path.chars().any(char::is_control)
+        || !Path::new(path)
+            .components()
+            .all(|c| matches!(c, Component::Normal(_)))
+    {
+        return format!("Image unavailable: {alt}");
+    }
+    const URL: &percent_encoding::AsciiSet = &percent_encoding::CONTROLS
+        .add(b' ')
+        .add(b'"')
+        .add(b'<')
+        .add(b'>')
+        .add(b'`')
+        .add(b'#')
+        .add(b'?')
+        .add(b'(')
+        .add(b')')
+        .add(b'[')
+        .add(b']')
+        .add(b'%');
+    let path = percent_encoding::utf8_percent_encode(path, URL);
+    format!("![{alt}]({path})")
+}
 impl Table {
     pub fn to_csv(&self) -> Result<String> {
         self.to_csv_with(&CsvOptions::default())
     }
     pub fn to_csv_with(&self, options: &CsvOptions) -> Result<String> {
-        if matches!(options.delimiter, 0 | b'"' | b'\n' | b'\r') {
+        if matches!(options.delimiter, 0 | b'\"' | b'\n' | b'\r') {
             return Err(crate::Error::InvalidInput("invalid CSV delimiter".into()));
         }
         let present = |s: &str| -> String {
@@ -114,13 +148,16 @@ impl Document {
                         })
                         .unwrap_or_default()
                 }
+                BlockKind::Image { .. } => format!(
+                    "[Image: {}]",
+                    b.text.split_whitespace().collect::<Vec<_>>().join(" ")
+                ),
                 BlockKind::ThematicBreak => "---".into(),
                 _ => b.text.clone(),
             })
             .collect::<Vec<_>>()
             .join("\n\n")
     }
-    /// Semantic projection, not a byte-preserving Markdown roundtrip.
     pub fn to_markdown(&self) -> String {
         let mut out = Vec::new();
         for b in &self.blocks {
@@ -153,6 +190,7 @@ impl Document {
                     .map(|s| format!("> {}", escape(s)))
                     .collect::<Vec<_>>()
                     .join("\n"),
+                BlockKind::Image { asset_id } => image_markdown(self, asset_id, &b.text),
                 BlockKind::ThematicBreak => "---".into(),
                 BlockKind::Table { table_id } => self
                     .tables

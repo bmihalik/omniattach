@@ -1,6 +1,6 @@
 [package]
 name = "omniattach-documents"
-version = "0.3.2"
+version = "0.4.0"
 edition = "2024"
 description = "Local document extraction with structured tables, source provenance and AI-friendly renderers"
 license = "Apache-2.0"
@@ -13,8 +13,8 @@ exclude = ["target/", ".git/"]
 [features]
 default = []
 office = ["dep:calamine", "dep:zip"]
-pdf = ["dep:lopdf"]
-mobi = ["dep:mobi"]
+pdf = ["dep:lopdf", "dep:deunicode", "dep:png"]
+mobi = []
 azw3 = ["mobi"]
 # EPUB currently shares the existing Office package reader.
 epub = ["office"]
@@ -22,7 +22,7 @@ ebooks = ["epub", "mobi", "azw3"]
 
 [dependencies]
 serde = { version = "1", features = ["derive"] }
-serde_json = "1"
+serde_json = { version = "1", features = ["float_roundtrip"] }
 thiserror = "2"
 sha2 = "0.10"
 encoding_rs = "0.8"
@@ -31,10 +31,14 @@ pulldown-cmark = { version = "0.13", default-features = false }
 roxmltree = "0.21"
 scraper = "0.29"
 percent-encoding = "2"
-zip = { version = "9.1", default-features = false, features = ["deflate"], optional = true }
+zip = { version = "9.1", default-features = false, features = ["deflate"] , optional = true }
 calamine = { version = "0.37", optional = true }
 lopdf = { version = "0.46", default-features = false, optional = true }
-mobi = { version = "0.8", default-features = false, optional = true }
+deunicode = { version = "1.6", optional = true }
+png = { version = "0.17", optional = true }
+
+[dev-dependencies]
+tempfile = "3"
 
 [[example]]
 name = "documents-convert"
@@ -44,3 +48,6 @@ path = "examples/convert.rs"
 name = "azw3-extract"
 path = "examples/azw3-extract.rs"
 required-features = ["azw3"]
+
+[lints]
+workspace = true

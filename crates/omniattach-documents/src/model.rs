@@ -1,7 +1,6 @@
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
-/// Schema-local types until a separate `omniattach-core` contract is published.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct Document {
     pub schema_version: String,
@@ -12,11 +11,9 @@ pub struct Document {
     pub blocks: Vec<Block>,
     pub tables: Vec<Table>,
     pub diagnostics: Vec<Diagnostic>,
-    /// Embedded raster images extracted from the source package. Empty for formats without media.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub assets: Vec<ExtractedAsset>,
 }
-
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct Source {
     pub name: String,
@@ -24,9 +21,7 @@ pub struct Source {
     pub byte_length: usize,
     pub encoding: Option<String>,
 }
-
-/// An embedded image copied out of the source container.
-/// `source.member` names the package member; `source.slide` is set when the owner slide is known.
+/// In-memory asset bytes remain serialized as before; binary-file export is separate.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 pub struct ExtractedAsset {
     pub id: String,
@@ -37,9 +32,7 @@ pub struct ExtractedAsset {
     pub bytes: Vec<u8>,
     pub source: SourceSpan,
 }
-
-/// Positions are one-based, except decoded UTF-8 offsets (zero-based, half-open).
-/// XML/HTML member positions refer to the decoded package member, not ZIP offsets.
+/// One-based positions except zero-based, half-open decoded UTF-8 offsets.
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq)]
 pub struct SourceSpan {
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -65,19 +58,29 @@ pub struct SourceSpan {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub path: Option<String>,
 }
-
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum BlockKind {
     Paragraph,
-    Heading { level: u8 },
-    Code { language: Option<String> },
-    ListItem { ordered: bool },
+    Heading {
+        level: u8,
+    },
+    Code {
+        language: Option<String>,
+    },
+    ListItem {
+        ordered: bool,
+    },
     Quote,
-    Table { table_id: String },
+    Table {
+        table_id: String,
+    },
+    /// Block.text is an alt label, not an inferred visual description.
+    Image {
+        asset_id: String,
+    },
     ThematicBreak,
 }
-
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 pub struct Block {
     pub id: String,
@@ -88,27 +91,22 @@ pub struct Block {
     pub source: SourceSpan,
     pub keep_together: bool,
 }
-
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(tag = "type", content = "value", rename_all = "snake_case")]
 pub enum CellValue {
     Text(String),
     Integer(i64),
     Number(f64),
+    Boolean(bool),
     SpreadsheetDate {
         serial: f64,
         calendar: Option<String>,
     },
-    Boolean(bool),
-    /// ISO string only when supplied by the parser; no locale guessing.
     DateTime(String),
     Error(String),
 }
-
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
 pub struct Cell {
-    /// Missing/null differs from an explicitly present empty string.
-    /// Lexical value where available; parser-normalized in the Calamine workbook adapter.
     pub raw: Option<String>,
     pub value: Option<CellValue>,
     pub formula: Option<String>,
@@ -127,39 +125,37 @@ impl Cell {
         self.raw.as_deref().unwrap_or("")
     }
 }
-
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct Table {
     pub id: String,
     pub name: Option<String>,
-    /// Column labels; `has_header` distinguishes source headers from generated labels.
     pub columns: Vec<String>,
     pub has_header: bool,
     pub rows: Vec<Vec<Cell>>,
     pub source: SourceSpan,
 }
-
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 pub struct Diagnostic {
     pub code: String,
     pub message: String,
     pub source: Option<SourceSpan>,
 }
-
 impl Document {
-    /// Blocks whose `parent_id` equals `block_id`, in document order.
     pub fn children_of<'a>(&'a self, block_id: &'a str) -> impl Iterator<Item = &'a Block> + 'a {
         self.blocks
             .iter()
             .filter(move |b| b.parent_id.as_deref() == Some(block_id))
     }
     pub(crate) fn push(&mut self, kind: BlockKind, text: String, source: SourceSpan) {
-        let (section_path, parent_id) = if let Some(last) = self.blocks.last() {
-            (last.section_path.clone(), last.parent_id.clone())
-        } else {
-            (Vec::new(), None)
-        };
-        let keep_together = matches!(kind, BlockKind::Code { .. } | BlockKind::Table { .. });
+        let (section_path, parent_id) = self
+            .blocks
+            .last()
+            .map(|b| (b.section_path.clone(), b.parent_id.clone()))
+            .unwrap_or_default();
+        let keep_together = matches!(
+            kind,
+            BlockKind::Code { .. } | BlockKind::Table { .. } | BlockKind::Image { .. }
+        );
         self.blocks.push(Block {
             id: format!("{}:b{}", self.source.sha256, self.blocks.len() + 1),
             parent_id,
@@ -175,7 +171,7 @@ impl Document {
             .blocks
             .iter()
             .rev()
-            .find(|b| matches!(b.kind, BlockKind::Heading { level: l } if l < level));
+            .find(|b| matches!(b.kind,BlockKind::Heading {level:l} if l<level));
         let (mut path, parent_id) = parent
             .map(|b| (b.section_path.clone(), Some(b.id.clone())))
             .unwrap_or_default();
@@ -198,8 +194,7 @@ impl Document {
             .find(|b| matches!(b.kind, BlockKind::Heading { .. }))
         {
             let parent = heading.id.clone();
-            let block = self.blocks.last_mut().unwrap();
-            block.parent_id = Some(parent);
+            self.blocks.last_mut().unwrap().parent_id = Some(parent);
         }
     }
     pub(crate) fn add_table(&mut self, mut table: Table) {

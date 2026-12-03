@@ -1,6 +1,6 @@
 # omniattach-cli
 
-Version 0.3.0. Machine-friendly CLI for local document and media conversion. The executable is named `omniattach`.
+Version 0.4.0. Machine-friendly CLI for local document and media conversion. The executable is named `omniattach`.
 
 ## Build
 
@@ -21,6 +21,10 @@ Default features include the facade and documents, including Office, PDF, EPUB, 
 | xml-probe INPUT | Namespace-aware XML structure, without text/attribute values |
 | plan INPUT | Advisory route selection; legacy permitted Office requests may probe LibreOffice |
 | convert INPUT --output NEW_DIR | Convert, durably export and print the result |
+| pdf-tables INPUT --page N | List table candidates on a PDF page (JSON) |
+| pdf-table INPUT --page N --candidate K | Convert one candidate (JSON, or `--output-format markdown`) |
+| pdf-tables-all INPUT [--pages A-B] [--no-join] | Convert every table, joining tables continued over page breaks and rows broken by them (JSON or Markdown); join rules via `--join-*`, `--split-rows`, `--join-config` |
+| pdf-equations INPUT [--page N] [--inline] [--recognize-images] | Native-text equations as LaTeX (JSON, or `--output-format markdown`); image equations through a worker |
 
 ```sh
 omniattach capabilities --pretty
@@ -32,6 +36,21 @@ omniattach convert renamed.bin --format azw3 --output explicit-export
 ```
 
 MOBI/AZW3 use the in-process documents route: no external flags or Calibre required. The library's HUFF/CDIC, trailer and FDST handling and its limitations remain unchanged. Inspect document.json diagnostics and manifest warnings. Successful text recovery is not full KF8 reconstruction. See [docs/EBOOKS.md](docs/EBOOKS.md).
+
+## PDF elements
+
+Tables, images and equations are opt-in; ordinary `--goal markdown` output is unchanged.
+
+```sh
+omniattach pdf-tables report.pdf --page 2 --pretty
+omniattach pdf-table report.pdf --page 2 --candidate 1 --output-format markdown
+omniattach pdf-table scan.pdf --page 1 --candidate 1 --ocr --output-format markdown
+omniattach pdf-tables-all report.pdf --pages 6-18 --output-format markdown
+omniattach pdf-equations paper.pdf --output-format markdown
+omniattach convert report.pdf --goal custom:pdf-images --output report-images
+```
+
+`pdf-tables`/`pdf-table` write only to stdout and accept `--max-input-bytes` and `--max-output-bytes`. They find ruled grids, rule-only (booktabs), open-sided, clipped and rotated tables; a page whose strict detectors decline now succeeds with `layout` candidates (or none) instead of failing. `--ocr` reads scanned pages by running `pdftoppm` and `tesseract` from PATH (`--ocr-language`, default `eng`; `--ocr-dpi`, default 300; Cargo feature `table-ocr`, on by default); missing or failing tools give `TOOL_UNAVAILABLE`/8. `pdf-equations` rebuilds equations typeset as text (TeX, Word, browser PDFs) as LaTeX with their numbers, all pages or `--page N`, with the same size caps; no model is involved. Display equations are printed by default; `--inline` adds math inside sentences (with `display: false` and the line as `context`). Equation images are reported with empty `latex` and an `image_sequence`; `--recognize-images --worker-config worker.json` (or `OMNIATTACH_PDF_EQUATION_WORKER_CONFIG`) runs the configured formula worker once on all of them (Cargo feature `equation-worker`, on by default; failures give `TOOL_UNAVAILABLE`/8). The facade route `custom:pdf-equations` (a `workspace` build, `--external-backends`, `--allow-external`) recognizes the detected images with `--options-json '{}'` or hand-picked `block_ids`. Work limits are flags on `convert`, `plan`, `pdf-tables`, `pdf-table`, `pdf-tables-all` and `pdf-equations`: `--max-pdf-forms`, `--max-pdf-path-segments`, `--max-archive-entries`, `--max-archive-bytes`, `--max-xml-nodes`, `--max-blocks`, `--max-cells` (unset flags keep the library defaults; for routes they become the `limits` option). A document that hits one fails with `LIMIT_EXCEEDED`/6 naming the flag to raise. See [PDF elements](../omniattach-documents/docs/PDF-ELEMENTS.md).
 
 ## External conversion
 
@@ -47,7 +66,7 @@ Default successful stdout is one compact JSON value plus newline; `--pretty` pro
 
 `--stdout text` prints extracted plain text while still exporting; `--stdout none` suppresses success output. Errors are JSON on stderr. With `--progress ndjson`, stderr contains progress records and, if needed, a final error record. Help/version use human-readable output.
 
-Package version 0.3.0 does not imply a schema bump: result/error/probe schema identifiers retain their existing versions. Diagnostics can contain sensitive text or paths. Limits and cooperative cancellation are not an OS sandbox.
+Package version 0.4.0 does not imply a schema bump: result/error/probe schema identifiers retain their existing versions. Diagnostics can contain sensitive text or paths. Limits and cooperative cancellation are not an OS sandbox.
 
 ## Exit codes
 

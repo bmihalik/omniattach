@@ -1,6 +1,6 @@
 [package]
 name = "omniattach-backends"
-version = "0.1.0"
+version = "0.2.0"
 edition = "2024"
 description = "Local external conversion backends for the omniattach document and media pipeline"
 license = "Apache-2.0"
@@ -23,3 +23,6 @@ libc = "0.2"
 [[example]]
 name = "backends-convert"
 path = "examples/convert.rs"
+
+[lints]
+workspace = true

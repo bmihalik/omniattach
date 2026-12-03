@@ -15,13 +15,29 @@ pub struct FacadeEngine {
 }
 impl FacadeEngine {
     pub fn new(config: &EngineConfig) -> Result<Self> {
+        let equation_config = std::env::var_os("OMNIATTACH_PDF_EQUATION_WORKER_CONFIG");
+        if equation_config.is_some() && !config.external_backends {
+            return Err(CliError::usage(
+                "equation worker registration requires --external-backends",
+            ));
+        }
+        #[cfg(not(feature = "documents"))]
+        if equation_config.is_some() {
+            return Err(CliError::unsupported(
+                "equation worker requires documents and backends features",
+            ));
+        }
         #[allow(unused_mut)]
         let mut builder = OmniAttach::builder()
             .with_portable_defaults()
             .map_err(map_error)?;
         #[cfg(feature = "documents")]
         {
-            builder = builder.with_document_defaults().map_err(map_error)?;
+            builder = builder
+                .with_document_defaults()
+                .map_err(map_error)?
+                .with_pdf_image_projection()
+                .map_err(map_error)?;
         }
         #[allow(unused_mut)]
         let mut legacy_routes = false;
@@ -33,6 +49,16 @@ impl FacadeEngine {
                 {
                     builder = builder.with_legacy_office_pipelines().map_err(map_error)?;
                     legacy_routes = true;
+                    if let Some(path) = &equation_config {
+                        let worker =
+                            omniattach::pdf_equations_adapter::EquationWorkerConfig::from_file(
+                                std::path::PathBuf::from(path),
+                            )
+                            .map_err(|e| map_error(e.into()))?;
+                        builder = builder
+                            .with_pdf_equation_worker(worker)
+                            .map_err(map_error)?;
+                    }
                 }
                 if let Some(model) = &config.whisper_model {
                     builder = builder
@@ -207,6 +233,10 @@ pub fn map_error(error: omniattach::Error) -> CliError {
         E::Cancelled => ("CANCELLED", 130),
         E::Deadline => ("TIMEOUT", 124),
         E::Limit(_) => ("LIMIT_EXCEEDED", 6),
+        #[cfg(feature = "documents")]
+        E::Document(omniattach::documents::Error::LimitExceeded(message)) => {
+            return CliError::limit(format!("resource limit exceeded: {message}"));
+        }
         E::Io(_) => ("IO_ERROR", 3),
         E::InvalidInput(_) => ("INVALID_INPUT", 3),
         E::Json(_) | E::InvalidOutput(_) | E::Converter { .. } => ("CONVERSION_FAILED", 1),
