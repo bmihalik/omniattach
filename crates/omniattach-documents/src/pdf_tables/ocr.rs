@@ -354,7 +354,7 @@ fn raster_rules(page: &PdfTableOcrPage) -> Result<Vec<Rule>> {
 
 /// Discover table candidates on a scanned page. `source` is the PDF the
 /// page was rendered from; only its SHA-256 is recorded.
-pub fn discover_ocr_tables(
+pub(crate) fn discover_ocr_tables(
     name: &str,
     source: &[u8],
     page: &PdfTableOcrPage,
@@ -409,7 +409,7 @@ pub fn discover_ocr_tables(
 }
 
 /// Convert candidate `candidate` (one-based) of a scanned page.
-pub fn convert_ocr_table(
+pub(crate) fn convert_ocr_table(
     name: &str,
     source: &[u8],
     page: &PdfTableOcrPage,

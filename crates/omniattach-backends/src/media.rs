@@ -6,13 +6,13 @@
 
 use crate::{
     ArtifactBundle, AssetKind, Backend, BackendContext, Capability, Error, Location, Manifest,
-    Result, Tool, parse_frame_times, workspace::Workspace,
+    Result, Tool, parse_frame_times, workspace::JobWorkspace,
 };
 use std::path::Path;
 
 /// The ffmpeg command prefix shared by the media backends: quiet, no stdin, input file from the
 /// workspace.
-fn input(tool: &Tool, ws: &Workspace, verbose: bool) -> crate::CommandSpec {
+fn input(tool: &Tool, ws: &JobWorkspace, verbose: bool) -> crate::CommandSpec {
     tool.command(ws.root())
         .args([
             "-hide_banner",
@@ -47,7 +47,7 @@ impl FfmpegAudio {
     /// Extracts the first audio track as 16 kHz mono WAV into the workspace.
     pub(crate) fn prepare(
         &self,
-        ws: &Workspace,
+        ws: &JobWorkspace,
         ctx: &BackendContext<'_>,
         manifest: &mut Manifest,
     ) -> Result<()> {
@@ -89,7 +89,7 @@ impl Backend for FfmpegAudio {
 
     /// Extracts the audio track and returns it as a WAV asset.
     fn convert(&self, source: &Path, ctx: &BackendContext<'_>) -> Result<ArtifactBundle> {
-        let ws = Workspace::new(source, ctx.scratch_parent.as_deref(), &ctx.limits)?;
+        let ws = JobWorkspace::new(source, ctx.scratch_parent.as_deref(), &ctx.limits)?;
         let mut manifest = Manifest::new(self.id(), ws.source.clone());
         self.prepare(&ws, ctx, &mut manifest)?;
         manifest.assets.push(ws.asset(
@@ -133,7 +133,7 @@ impl Backend for Ffprobe {
 
     /// Runs ffprobe and returns its JSON description of formats and streams.
     fn convert(&self, source: &Path, ctx: &BackendContext<'_>) -> Result<ArtifactBundle> {
-        let ws = Workspace::new(source, ctx.scratch_parent.as_deref(), &ctx.limits)?;
+        let ws = JobWorkspace::new(source, ctx.scratch_parent.as_deref(), &ctx.limits)?;
         let mut manifest = Manifest::new(self.id(), ws.source.clone());
         let command = self
             .tool
@@ -233,7 +233,7 @@ impl Backend for FfmpegFrames {
                 )
             }
         };
-        let ws = Workspace::new(source, ctx.scratch_parent.as_deref(), &ctx.limits)?;
+        let ws = JobWorkspace::new(source, ctx.scratch_parent.as_deref(), &ctx.limits)?;
         std::fs::create_dir(ws.root().join("frames"))?;
         let mut manifest = Manifest::new(self.id(), ws.source.clone());
         let filter = format!(

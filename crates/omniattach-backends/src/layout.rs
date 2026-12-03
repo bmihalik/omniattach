@@ -4,7 +4,7 @@
 //! Explicit MinerU/Marker command contracts and relocatable output packages.
 use crate::{
     ArtifactBundle, AssetKind, Backend, BackendContext, Capability, Error, Location, Manifest,
-    Result, TextKind, TextUnit, Tool, workspace::Workspace,
+    Result, TextKind, TextUnit, Tool, workspace::JobWorkspace,
 };
 use pulldown_cmark::{Event, Parser, Tag};
 use scraper::{Html, Selector};
@@ -193,9 +193,9 @@ fn check(ctx: &BackendContext<'_>) -> Result<()> {
 }
 
 /// Copies the source into a new workspace and checks that it starts like a PDF.
-fn prepare(source: &Path, ctx: &BackendContext<'_>) -> Result<Workspace> {
+fn prepare(source: &Path, ctx: &BackendContext<'_>) -> Result<JobWorkspace> {
     check(ctx)?;
-    let ws = Workspace::new(source, ctx.scratch_parent.as_deref(), &ctx.limits)?;
+    let ws = JobWorkspace::new(source, ctx.scratch_parent.as_deref(), &ctx.limits)?;
     let mut prefix = Vec::new();
     fs::File::open(&ws.input)?
         .take(5)
@@ -258,7 +258,7 @@ struct Scan {
 /// sizes. Symlinks and anything outside the workspace are rejected; entry and byte limits
 /// apply.
 fn scan(
-    ws: &Workspace,
+    ws: &JobWorkspace,
     relative: &str,
     depth: usize,
     result: &mut Scan,
@@ -454,7 +454,7 @@ fn validate_markdown(
 /// Finds the Markdown (configured path, or the only `.md` file), validates it and moves it with
 /// its referenced images into the result bundle.
 fn package(
-    ws: Workspace,
+    ws: JobWorkspace,
     mut manifest: Manifest,
     config: &LayoutOutputConfig,
     profile: &str,

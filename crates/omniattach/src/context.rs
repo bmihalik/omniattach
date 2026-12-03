@@ -128,7 +128,7 @@ impl ProgressObserver for NdjsonProgress {
 
 /// Policy, cancellation and progress reporting for conversions.
 #[derive(Clone)]
-pub struct FacadeContext {
+pub struct Context {
     /// The rules to follow.
     pub policy: Policy,
     /// Stops the conversion when set.
@@ -137,7 +137,7 @@ pub struct FacadeContext {
     pub progress: Arc<dyn ProgressObserver>,
 }
 
-impl Default for FacadeContext {
+impl Default for Context {
     /// Default policy, a fresh cancellation token and no progress output.
     fn default() -> Self {
         Self {
@@ -148,7 +148,7 @@ impl Default for FacadeContext {
     }
 }
 
-impl FacadeContext {
+impl Context {
     /// Allows or forbids external tool routes.
     pub fn with_external(mut self, allow: bool) -> Self {
         self.policy.allow_external = allow;
@@ -166,7 +166,7 @@ impl FacadeContext {
 #[derive(Clone)]
 pub struct JobContext {
     /// The shared context.
-    context: FacadeContext,
+    context: Context,
     /// When the conversion started.
     start: Instant,
     /// When it must stop, if there is a time limit.
@@ -177,7 +177,7 @@ pub struct JobContext {
 
 impl JobContext {
     /// Starts a job for `route`, fixing its deadline from the policy timeout.
-    pub(crate) fn new(context: &FacadeContext, route: &str) -> Result<Self> {
+    pub(crate) fn new(context: &Context, route: &str) -> Result<Self> {
         let start = Instant::now();
         let deadline = context
             .policy

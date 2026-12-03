@@ -6,7 +6,7 @@
 //! detects as display equations are recognized.
 use crate::*;
 use backends::formula_worker::hash_file;
-use backends::{FormulaImage, ProcessRunner, RunOptions, Runner, run_formula_worker};
+use backends::{FormulaImage, RunOptions, Runner, run_formula_worker};
 use documents::{Block, BlockKind, ExtractedAsset, pdf_equations::*};
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -17,27 +17,20 @@ use std::{
     sync::Arc,
 };
 
-/// Worker configuration (see [`backends::formula_worker`]).
-pub use backends::{
-    FormulaWorkerArtifact as EquationWorkerArtifact, FormulaWorkerConfig as EquationWorkerConfig,
-};
-
 impl OmniAttachBuilder {
-    /// Adds the `pdf-equations` route, running the configured formula worker as a local
-    /// process.
-    pub fn with_pdf_equation_worker(self, config: EquationWorkerConfig) -> Result<Self> {
-        self.with_pdf_equation_worker_runner(config, Arc::new(ProcessRunner))
-    }
-
-    /// Runner injection is for embedders/tests; implementations must honor limits.
-    pub fn with_pdf_equation_worker_runner(
-        self,
-        config: EquationWorkerConfig,
-        runner: Arc<dyn Runner>,
-    ) -> Result<Self> {
-        config.validate()?;
-        self.register(Route::new("pdf-equations", vec![Format::Pdf], vec![Goal::Custom("pdf-equations".into())], ExecutionKind::External)
-            .described("Explicit native PDF image equation recognition; configured local worker, image fallback; detected or explicit block selection"), EquationConverter { config, runner })
+    /// Adds the `pdf-equations` route, which recognizes PDF equation images with the worker set
+    /// by [`OmniAttachBuilder::formula_worker`]. Building fails when no worker is set.
+    pub fn pdf_equations(self) -> Self {
+        self.add(|setup| {
+            let config = setup.formula_worker.clone().ok_or_else(|| {
+                Error::Configuration("the pdf-equations route needs a formula worker".into())
+            })?;
+            Ok(vec![(
+                Route::new("pdf-equations", vec![Format::Pdf], vec![Goal::Custom("pdf-equations".into())], ExecutionKind::External)
+                    .with_description("Explicit native PDF image equation recognition; configured local worker, image fallback; detected or explicit block selection"),
+                Arc::new(EquationConverter { config, runner: setup.runner.clone() }),
+            )])
+        })
     }
 }
 
@@ -56,7 +49,7 @@ struct Selection {
 /// Recognizes PDF equation images with an external worker.
 struct EquationConverter {
     /// The worker settings.
-    config: EquationWorkerConfig,
+    config: backends::FormulaWorkerConfig,
     /// Runs the worker process.
     runner: Arc<dyn Runner>,
 }
@@ -103,7 +96,8 @@ impl Converter for EquationConverter {
             None => {
                 let bytes = fs::read(&input.path)?;
                 let name = input.source.name.as_str();
-                let scan = find_pdf_equations_bytes(name, &bytes, None, &doc_options)
+                let scan = omniattach_documents::Pdf::new(name, &bytes, &doc_options)
+                    .equations(None)
                     .map_err(Error::Document)?;
                 job.check()?;
                 image_equation_blocks(&doc, &scan)

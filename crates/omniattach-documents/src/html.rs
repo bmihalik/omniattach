@@ -253,7 +253,7 @@ pub(crate) fn extract(
             continue;
         }
         if doc.blocks.len() >= options.limits.blocks {
-            return Err(Error::LimitExceeded("HTML blocks".into()));
+            return Err(Error::Limit("HTML blocks".into()));
         }
         let span = SourceSpan {
             member: member.map(str::to_owned),
@@ -288,7 +288,7 @@ pub(crate) fn extract(
                         || td.value().attr("rowspan").is_some();
                     count += 1;
                     if count > options.limits.cells {
-                        return Err(Error::LimitExceeded("HTML table cells".into()));
+                        return Err(Error::Limit("HTML table cells".into()));
                     }
                     let mut cell = Cell::text(content(td, false));
                     cell.source = span.clone();
@@ -319,7 +319,7 @@ pub(crate) fn extract(
                     .push(format!("column_{}", table.columns.len() + 1));
             }
             if table.rows.len().saturating_mul(width) > options.limits.cells {
-                return Err(Error::LimitExceeded("padded HTML cells".into()));
+                return Err(Error::Limit("padded HTML cells".into()));
             }
             for row in &mut table.rows {
                 row.resize(width, Cell::default());

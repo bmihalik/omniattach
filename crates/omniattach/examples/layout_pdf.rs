@@ -25,20 +25,14 @@ fn main() -> omniattach::Result<()> {
             if let Some(program) = args.get(4) {
                 backend.tool = backends::Tool::new(program.clone());
             }
-            (
-                OmniAttach::builder().with_mineru(backend)?.build(),
-                "mineru",
-            )
+            (OmniAttach::builder().mineru(backend).build()?, "mineru")
         }
         "marker" => {
             let mut backend = backends::Marker::default();
             if let Some(program) = args.get(4) {
                 backend.tool = backends::Tool::new(program.clone());
             }
-            (
-                OmniAttach::builder().with_marker(backend)?.build(),
-                "marker",
-            )
+            (OmniAttach::builder().marker(backend).build()?, "marker")
         }
         _ => {
             return Err(Error::Configuration(
@@ -48,7 +42,7 @@ fn main() -> omniattach::Result<()> {
     };
     let bundle = engine.convert(
         &ConversionRequest::new(args[2].as_str(), Goal::Markdown).with_route(route),
-        &FacadeContext::default().with_external(true),
+        &Context::default().with_external(true),
     )?;
     bundle.export(args[3].as_str())?;
     println!("{}", bundle.manifest().to_json()?);

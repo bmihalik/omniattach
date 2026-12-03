@@ -18,7 +18,7 @@ flowchart TD
     External --> Payload
     Converter --> Assets[Declared output files]
     Assets --> Check[Containment/count/byte validation]
-    Payload --> Bundle[FacadeBundle owns scratch workspace]
+    Payload --> Bundle[Bundle owns scratch workspace]
     Check --> Bundle
     Bundle --> Read[Borrow payloads / access files]
     Bundle --> Export[Explicit export to new directory]
@@ -43,7 +43,7 @@ sequenceDiagram
         Facade->>Converter: staged input + options + job context
         Converter-->>Facade: original payloads + text + declared artifacts
         Facade->>Scratch: validate output paths/count/bytes
-        Facade-->>Caller: owned FacadeBundle
+        Facade-->>Caller: owned Bundle
         Caller->>Facade: export(optional new directory)
     end
 ```
@@ -58,7 +58,7 @@ flowchart LR
     Second --> Assets2[stage-2 declared artifacts]
     Original --> Edge[Pipeline relationship payload]
     Intermediate --> Edge
-    Assets1 --> Result[FacadeBundle]
+    Assets1 --> Result[Bundle]
     Assets2 --> Result
     Final --> Result
     Edge --> Result

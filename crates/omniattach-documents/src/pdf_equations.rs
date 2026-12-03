@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! PDF equations: native-text display equations rebuilt as LaTeX
-//! ([`find_pdf_equations`]) and opt-in recognition of selected image
+//! ([`crate::Pdf::equations`]) and opt-in recognition of selected image
 //! occurrences through an [`EquationRecognizer`].
 mod latex;
 
@@ -14,10 +14,8 @@ use crate::{
     Block, BlockKind, Diagnostic, Document, Error, ExtractedAsset, Options, Result, SourceSpan,
 };
 pub(crate) use native::equations_from_report;
-pub use native::{
-    NATIVE_EQUATION_SCHEMA, PdfEquation, PdfEquationScan, find_pdf_equations,
-    find_pdf_equations_bytes,
-};
+pub(crate) use native::find_pdf_equations_bytes;
+pub use native::{NATIVE_EQUATION_SCHEMA, PdfEquation, PdfEquationScan};
 use serde::Serialize;
 use std::collections::BTreeSet;
 
@@ -179,7 +177,7 @@ pub(crate) fn math_body(latex: &str) -> &str {
     text
 }
 
-/// Image occurrence blocks of `document` (from [`crate::extract_pdf_with_images`])
+/// Image occurrence blocks of `document` (from [`crate::Pdf::document_with_images`])
 /// that `scan` reports as image equations, as (equation index, block ID).
 pub fn image_equation_blocks(document: &Document, scan: &PdfEquationScan) -> Vec<(usize, String)> {
     scan.equations
@@ -197,7 +195,7 @@ pub fn image_equation_blocks(document: &Document, scan: &PdfEquationScan) -> Vec
 }
 
 /// Explicit opt-in convenience path; ordinary extraction and Options are unchanged.
-pub fn extract_pdf_with_equations(
+pub(crate) fn extract_pdf_with_equations(
     name: &str,
     bytes: &[u8],
     options: &Options,
@@ -206,7 +204,7 @@ pub fn extract_pdf_with_equations(
     limits: &EquationLimits,
 ) -> Result<EquationDocument> {
     recognize_image_equations(
-        crate::extract_pdf_with_images(name, bytes, options)?,
+        crate::pdf_images::extract_pdf_with_images(name, bytes, options)?,
         selected_block_ids,
         recognizer,
         limits,
@@ -227,7 +225,7 @@ pub fn recognize_image_equations(
         ));
     }
     if selected_block_ids.len() > limits.max_equations {
-        return Err(Error::LimitExceeded("equation occurrences".into()));
+        return Err(Error::Limit("equation occurrences".into()));
     }
     let selected: BTreeSet<_> = selected_block_ids.iter().map(String::as_str).collect();
     if selected.len() != selected_block_ids.len() {

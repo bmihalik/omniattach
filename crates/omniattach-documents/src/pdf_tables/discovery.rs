@@ -21,7 +21,6 @@ use crate::{Error, Options, PdfElementKind, PdfInspection, Result};
 use lopdf::content::Content;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
-use std::{io::Read, path::Path};
 
 /// Which detector produced a candidate.
 #[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq)]
@@ -123,7 +122,7 @@ pub struct PdfTableDiscovery {
 }
 
 /// Discover candidates on one page of a PDF held in memory. No OCR or model.
-pub fn discover_pdf_tables_bytes(
+pub(crate) fn discover_pdf_tables_bytes(
     name: &str,
     bytes: &[u8],
     page: u32,
@@ -182,7 +181,7 @@ pub(super) fn discover(
                 .map(|g| (detector, 0, g.x_boundaries, g.y_boundaries, g.cell_spans))
                 .collect::<Vec<_>>()
         }
-        Err(Error::LimitExceeded(m)) => return Err(Error::LimitExceeded(m)),
+        Err(Error::Limit(m)) => return Err(Error::Limit(m)),
         declined => {
             if let Err(e) = declined {
                 warnings.push(format!("Strict ruled-grid detectors declined: {e}"));
@@ -191,7 +190,7 @@ pub(super) fn discover(
             let report = match report {
                 Some(r) => r,
                 None => {
-                    owned = crate::inspect_pdf_bytes(name, bytes, options)?;
+                    owned = crate::pdf::inspect_pdf_bytes(name, bytes, options)?;
                     &owned
                 }
             };
@@ -307,24 +306,9 @@ fn layout_tables(
     Ok(out)
 }
 
-/// Path variant; reads the input once within the configured size limit.
-pub fn discover_pdf_tables(
-    path: impl AsRef<Path>,
-    page: u32,
-    options: &Options,
-) -> Result<PdfTableDiscovery> {
-    let path = path.as_ref();
-    discover_pdf_tables_bytes(
-        &path.to_string_lossy(),
-        &read(path, options)?,
-        page,
-        options,
-    )
-}
-
 /// Re-discover candidate `candidate` (one-based) and convert it from the
 /// same bytes.
-pub fn convert_pdf_table_bytes(
+pub(crate) fn convert_pdf_table_bytes(
     name: &str,
     bytes: &[u8],
     page: u32,
@@ -337,7 +321,7 @@ pub fn convert_pdf_table_bytes(
     if bytes.len() > options.limits.input_bytes {
         return Err(limit("input bytes"));
     }
-    let report = crate::inspect_pdf_bytes(name, bytes, options)?;
+    let report = crate::pdf::inspect_pdf_bytes(name, bytes, options)?;
     let discovery = discover(name, bytes, page, options, Some(&report), None)?;
     let selected = discovery
         .candidates
@@ -346,38 +330,6 @@ pub fn convert_pdf_table_bytes(
     let mut result = convert_inspection(&report, &selected.grid(), options)?;
     result.warnings.push(selected.detector.note().into());
     Ok(result)
-}
-
-/// Path variant of [`convert_pdf_table_bytes`]. Writes nothing.
-pub fn convert_pdf_table(
-    path: impl AsRef<Path>,
-    page: u32,
-    candidate: usize,
-    options: &Options,
-) -> Result<PdfTableConversion> {
-    let path = path.as_ref();
-    convert_pdf_table_bytes(
-        &path.to_string_lossy(),
-        &read(path, options)?,
-        page,
-        candidate,
-        options,
-    )
-}
-
-/// Reads a PDF file within the input limit.
-pub(super) fn read(path: &Path, options: &Options) -> Result<Vec<u8>> {
-    let file = std::fs::File::open(path)?;
-    if !file.metadata()?.is_file() {
-        return Err(invalid("PDF input is not a regular file"));
-    }
-    let mut bytes = Vec::new();
-    file.take(options.limits.input_bytes.saturating_add(1) as u64)
-        .read_to_end(&mut bytes)?;
-    if bytes.len() > options.limits.input_bytes {
-        return Err(limit("input bytes"));
-    }
-    Ok(bytes)
 }
 
 /// Decoded content of one page.
@@ -439,7 +391,7 @@ pub(crate) fn page_rules(
             Ok(rules) => {
                 out.insert(page, Some(rules));
             }
-            Err(Error::LimitExceeded(_)) => {
+            Err(Error::Limit(_)) => {
                 out.insert(page, None);
             }
             Err(e) => return Err(e),
@@ -678,7 +630,7 @@ mod tests {
         o.limits.input_bytes = 0;
         assert!(matches!(
             discover_pdf_tables_bytes("x", b"x", 1, &o),
-            Err(Error::LimitExceeded(_))
+            Err(Error::Limit(_))
         ));
     }
 

@@ -171,7 +171,7 @@ fn elapsed(start: Instant) -> u64 {
 }
 
 /// Fails when cancelled or the overall timeout passed.
-fn check(context: &FacadeContext, start: Instant) -> Result<()> {
+fn check(context: &Context, start: Instant) -> Result<()> {
     if context.cancellation.is_cancelled() {
         return Err(Error::Cancelled);
     }
@@ -242,7 +242,7 @@ fn retry_class(error: &Error, attempt_cap: bool) -> Option<FallbackRetry> {
 
 /// True when the result meets the acceptance rule (any success, non-empty text or a minimum
 /// number of characters).
-fn accepted(bundle: &FacadeBundle, rule: &FallbackAcceptance) -> bool {
+fn accepted(bundle: &Bundle, rule: &FallbackAcceptance) -> bool {
     let count = || {
         bundle
             .manifest()
@@ -279,7 +279,7 @@ fn attempt(
 /// Copies the input once into a private folder so every attempt reads the same bytes.
 fn snapshot(
     request: &ConversionRequest,
-    context: &FacadeContext,
+    context: &Context,
     start: Instant,
 ) -> Result<(tempfile::TempDir, PathBuf, SourceIdentity)> {
     check(context, start)?;
@@ -346,9 +346,9 @@ impl OmniAttach {
     pub fn convert_with_fallback(
         &self,
         request: &ConversionRequest,
-        context: &FacadeContext,
+        context: &Context,
         policy: &FallbackPolicy,
-    ) -> Result<FacadeBundle> {
+    ) -> Result<Bundle> {
         let start = Instant::now();
         let mut report = FallbackReport {
             schema_version: "omniattach/fallback/0.1".into(),
@@ -386,11 +386,11 @@ impl OmniAttach {
     fn run_fallback(
         &self,
         request: &ConversionRequest,
-        context: &FacadeContext,
+        context: &Context,
         policy: &FallbackPolicy,
         start: Instant,
         report: &mut FallbackReport,
-    ) -> Result<FacadeBundle> {
+    ) -> Result<Bundle> {
         check(context, start)?;
         validate(request, policy)?;
         let (_snapshot, path, source) = snapshot(request, context, start)?;

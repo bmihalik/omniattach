@@ -181,7 +181,7 @@ impl LfeNamingPlan {
             }
             index = index
                 .checked_add(1)
-                .ok_or_else(|| Error::LimitExceeded("LFE naming index overflow".into()))?;
+                .ok_or_else(|| Error::Limit("LFE naming index overflow".into()))?;
             elements.push(LfeElementName {
                 index,
                 element_sequence: element.sequence,

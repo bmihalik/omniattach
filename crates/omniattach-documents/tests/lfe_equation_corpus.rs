@@ -119,7 +119,9 @@ fn corpus_inspection_retains_source_pages_sequences_and_hint_references() {
     for entry in c.manifest["documents"].as_array().unwrap() {
         let name = entry["path"].as_str().unwrap();
         let bytes = c.bytes(name);
-        let report = inspect_pdf_bytes(name, &bytes, &no_ocr()).unwrap();
+        let report = omniattach_documents::Pdf::new(name, &bytes, &no_ocr())
+            .inspect()
+            .unwrap();
         assert_eq!(report.page_count as u64, entry["pages"].as_u64().unwrap());
         assert_eq!(report.source.byte_length, bytes.len());
         assert_eq!(
@@ -179,7 +181,9 @@ fn corpus_inspection_retains_source_pages_sequences_and_hint_references() {
 fn raster_equations_match_independent_pixels_bounds_and_prose_order() {
     let c = Corpus::load();
     let bytes = c.bytes("raster.pdf");
-    let report = inspect_pdf_bytes("raster.pdf", &bytes, &no_ocr()).unwrap();
+    let report = omniattach_documents::Pdf::new("raster.pdf", &bytes, &no_ocr())
+        .inspect()
+        .unwrap();
     let images: Vec<_> = report
         .elements
         .iter()
@@ -187,7 +191,9 @@ fn raster_equations_match_independent_pixels_bounds_and_prose_order() {
         .collect();
     let expected = c.occurrences("raster.pdf");
     assert_eq!(images.len(), expected.len());
-    let doc = extract_pdf_with_images("raster.pdf", &bytes, &no_ocr()).unwrap();
+    let doc = omniattach_documents::Pdf::new("raster.pdf", &bytes, &no_ocr())
+        .document_with_images()
+        .unwrap();
     assert_eq!(doc.assets.len(), expected.len());
     let blocks = image_blocks(&doc);
     assert_eq!(blocks.len(), expected.len());
@@ -242,7 +248,9 @@ fn reuse_and_transforms_keep_occurrences_distinct_without_rotating_asset_pixels(
     let c = Corpus::load();
     for name in ["repeated.pdf", "transformed.pdf", "page-transform.pdf"] {
         let bytes = c.bytes(name);
-        let report = inspect_pdf_bytes(name, &bytes, &no_ocr()).unwrap();
+        let report = omniattach_documents::Pdf::new(name, &bytes, &no_ocr())
+            .inspect()
+            .unwrap();
         let images: Vec<_> = report
             .elements
             .iter()
@@ -250,7 +258,9 @@ fn reuse_and_transforms_keep_occurrences_distinct_without_rotating_asset_pixels(
             .collect();
         let expected = c.occurrences(name);
         assert_eq!(images.len(), expected.len());
-        let doc = extract_pdf_with_images(name, &bytes, &no_ocr()).unwrap();
+        let doc = omniattach_documents::Pdf::new(name, &bytes, &no_ocr())
+            .document_with_images()
+            .unwrap();
         let blocks = image_blocks(&doc);
         assert_eq!(blocks.len(), expected.len());
         assert_eq!(doc.assets.len(), 1);
@@ -292,8 +302,12 @@ fn scans_are_page_images_and_outlines_are_not_fabricated_formula_assets() {
     let c = Corpus::load();
     for name in ["scanned.pdf", "outlines.pdf"] {
         let bytes = c.bytes(name);
-        let report = inspect_pdf_bytes(name, &bytes, &no_ocr()).unwrap();
-        let doc = extract_pdf_with_images(name, &bytes, &no_ocr()).unwrap();
+        let report = omniattach_documents::Pdf::new(name, &bytes, &no_ocr())
+            .inspect()
+            .unwrap();
+        let doc = omniattach_documents::Pdf::new(name, &bytes, &no_ocr())
+            .document_with_images()
+            .unwrap();
         assert!(
             !report
                 .elements
@@ -325,8 +339,12 @@ fn ordinary_extraction_stays_independent_and_corpus_pdf_bytes_are_preserved() {
         let bytes = c.bytes(name);
         let options = Options::default();
         let before = extract_as(name, &bytes, Format::Pdf, &options).unwrap();
-        inspect_pdf_bytes(name, &bytes, &no_ocr()).unwrap();
-        extract_pdf_with_images(name, &bytes, &no_ocr()).unwrap();
+        omniattach_documents::Pdf::new(name, &bytes, &no_ocr())
+            .inspect()
+            .unwrap();
+        omniattach_documents::Pdf::new(name, &bytes, &no_ocr())
+            .document_with_images()
+            .unwrap();
         let after = extract_as(name, &bytes, Format::Pdf, &options).unwrap();
         assert_eq!(before, after);
         assert!(before.assets.is_empty());

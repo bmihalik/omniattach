@@ -51,7 +51,9 @@ fn text_image_order_and_repeated_image_occurrences_are_retained() {
         ],
         None,
     );
-    let r = inspect_pdf_bytes("book.pdf", &bytes, &Options::default()).unwrap();
+    let r = omniattach_documents::Pdf::new("book.pdf", &bytes, &Options::default())
+        .inspect()
+        .unwrap();
     assert_eq!(
         r.elements.iter().map(|e| e.kind).collect::<Vec<_>>(),
         vec![
@@ -79,7 +81,9 @@ fn text_image_order_and_repeated_image_occurrences_are_retained() {
 #[test]
 fn forms_retain_occurrence_paths_and_cycles_fail() {
     let (bytes, image, form) = fixture(&["/Fm Do /Fm Do"], Some("q 20 0 0 10 0 0 cm /Im Do Q"));
-    let r = inspect_pdf_bytes("forms.pdf", &bytes, &Options::default()).unwrap();
+    let r = omniattach_documents::Pdf::new("forms.pdf", &bytes, &Options::default())
+        .inspect()
+        .unwrap();
     assert_eq!(r.elements.len(), 2);
     for e in &r.elements {
         assert_eq!(e.anchor.object_id, Some(image));
@@ -91,7 +95,7 @@ fn forms_retain_occurrence_paths_and_cycles_fail() {
     );
     let (bytes, _, _) = fixture(&["/Fm Do"], Some("/Fm Do"));
     assert!(matches!(
-        inspect_pdf_bytes("cycle.pdf", &bytes, &Options::default()),
+        omniattach_documents::Pdf::new("cycle.pdf", &bytes, &Options::default()).inspect(),
         Err(Error::InvalidInput(_))
     ));
 }
@@ -103,7 +107,9 @@ fn equations_and_direct_tags_are_hints_without_replacing_text() {
         &["/Formula BMC BT /F1 12 Tf 72 700 Td (x = y) Tj ET EMC /Table BMC 0 0 100 40 re S EMC"],
         None,
     );
-    let r = inspect_pdf_bytes("hints.pdf", &bytes, &Options::default()).unwrap();
+    let r = omniattach_documents::Pdf::new("hints.pdf", &bytes, &Options::default())
+        .inspect()
+        .unwrap();
     assert!(
         r.elements
             .iter()
@@ -133,7 +139,9 @@ fn only_stroked_grid_paths_produce_geometric_table_hints() {
     for (paint, count) in [("S", 1), ("n", 0), ("f", 0)] {
         let text = format!("{GRID} {paint}");
         let (bytes, _, _) = fixture(&[&text], None);
-        let r = inspect_pdf_bytes("grid.pdf", &bytes, &Options::default()).unwrap();
+        let r = omniattach_documents::Pdf::new("grid.pdf", &bytes, &Options::default())
+            .inspect()
+            .unwrap();
         assert_eq!(
             r.elements
                 .iter()
@@ -144,7 +152,8 @@ fn only_stroked_grid_paths_produce_geometric_table_hints() {
     }
     let (bytes, _, _) = fixture(&["0 0 100 40 re S"], None);
     assert!(
-        inspect_pdf_bytes("box.pdf", &bytes, &Options::default())
+        omniattach_documents::Pdf::new("box.pdf", &bytes, &Options::default())
+            .inspect()
             .unwrap()
             .elements
             .is_empty()
@@ -158,7 +167,9 @@ fn sequence_and_hint_references_are_global_across_pages() {
         &["BT /F1 12 Tf (x = y) Tj ET", "BT /F1 12 Tf (a = b) Tj ET"],
         None,
     );
-    let r = inspect_pdf_bytes("pages.pdf", &bytes, &Options::default()).unwrap();
+    let r = omniattach_documents::Pdf::new("pages.pdf", &bytes, &Options::default())
+        .inspect()
+        .unwrap();
     assert_eq!(r.page_count, 2);
     assert_eq!(
         r.elements.iter().map(|e| e.sequence).collect::<Vec<_>>(),
@@ -185,7 +196,9 @@ fn inspection_does_not_change_native_text_or_invoke_ocr() {
         ..Default::default()
     };
     let before = extract_bytes("a.pdf", &bytes, &raw).unwrap();
-    let inspection = inspect_pdf_bytes("a.pdf", &bytes, &raw).unwrap();
+    let inspection = omniattach_documents::Pdf::new("a.pdf", &bytes, &raw)
+        .inspect()
+        .unwrap();
     let after = extract_bytes("a.pdf", &bytes, &raw).unwrap();
     assert_eq!(before, after);
     assert_eq!(after.to_text(), "A szamito-\ngep mukodik.");
@@ -199,7 +212,8 @@ fn inspection_does_not_change_native_text_or_invoke_ocr() {
     };
     let (empty, _, _) = fixture(&[""], None);
     assert!(
-        inspect_pdf_bytes("empty.pdf", &empty, &ocr)
+        omniattach_documents::Pdf::new("empty.pdf", &empty, &ocr)
+            .inspect()
             .unwrap()
             .elements
             .is_empty()
@@ -213,34 +227,40 @@ fn budgets_and_undecodable_text_are_explicit() {
     let mut options = Options::default();
     options.limits.blocks = 1;
     assert!(matches!(
-        inspect_pdf_bytes("limit.pdf", &bytes, &options),
-        Err(Error::LimitExceeded(_))
+        omniattach_documents::Pdf::new("limit.pdf", &bytes, &options).inspect(),
+        Err(Error::Limit(_))
     ));
     options = Options::default();
     options.limits.input_bytes = 1;
     assert!(matches!(
-        inspect_pdf_bytes("limit.pdf", &bytes, &options),
-        Err(Error::LimitExceeded(_))
+        omniattach_documents::Pdf::new("limit.pdf", &bytes, &options).inspect(),
+        Err(Error::Limit(_))
     ));
     options = Options::default();
     options.limits.xml_nodes = 1;
     assert!(matches!(
-        inspect_pdf_bytes("limit.pdf", &bytes, &options),
-        Err(Error::LimitExceeded(_))
+        omniattach_documents::Pdf::new("limit.pdf", &bytes, &options).inspect(),
+        Err(Error::Limit(_))
     ));
     let text = format!("{GRID} S");
     let (grid, _, _) = fixture(&[&text], None);
     options = Options::default();
     options.limits.pdf_path_segments = 1;
     assert!(matches!(
-        inspect_pdf_bytes("limit.pdf", &grid, &options),
-        Err(Error::LimitExceeded(_))
+        omniattach_documents::Pdf::new("limit.pdf", &grid, &options).inspect(),
+        Err(Error::Limit(_))
     ));
     let (bytes, _, _) = fixture(&["BT /Missing 12 Tf (unknown) Tj ET"], None);
-    let r = inspect_pdf_bytes("font.pdf", &bytes, &Options::default()).unwrap();
+    let r = omniattach_documents::Pdf::new("font.pdf", &bytes, &Options::default())
+        .inspect()
+        .unwrap();
     assert!(r.elements[0].text.is_none());
     assert!(r.diagnostics.iter().any(|d| d.code == "PDF_UNDECODED_TEXT"));
-    assert!(inspect_pdf_bytes("bad.pdf", b"not PDF", &Options::default()).is_err());
+    assert!(
+        omniattach_documents::Pdf::new("bad.pdf", b"not PDF", &Options::default())
+            .inspect()
+            .is_err()
+    );
 }
 
 /// The file API keeps the source identity and writes nothing.
@@ -251,7 +271,11 @@ fn local_file_api_preserves_source_identity_without_sidecars() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("book.pdf");
     std::fs::write(&path, &bytes).unwrap();
-    let r = inspect_pdf(&path, &Options::default()).unwrap();
+    let options = Options::default();
+    let name = path.to_string_lossy();
+    let r = omniattach_documents::Pdf::new(&name, &read_file(&path, &options).unwrap(), &options)
+        .inspect()
+        .unwrap();
     assert_eq!(r.source.name, path.to_string_lossy());
     assert_eq!(r.source.sha256, format!("{:x}", Sha256::digest(&bytes)));
     assert_eq!(r.source.byte_length, bytes.len());

@@ -23,7 +23,7 @@ pub(super) fn first_flow<'a>(
         return Err(invalid("FDST flow count differs from KF8 header"));
     }
     if count > max_flows {
-        return Err(Error::LimitExceeded("KF8 flows".into()));
+        return Err(Error::Limit("KF8 flows".into()));
     }
     let end = count
         .checked_mul(8)

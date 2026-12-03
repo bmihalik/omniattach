@@ -3,9 +3,7 @@
 
 //! Example: reads the bundled measurements XML with a column mapping and prints it as CSV.
 
-use omniattach_documents::{
-    CsvOptions, Options, Repeated, XmlColumn, XmlTableSpec, extract_xml_table,
-};
+use omniattach_documents::{CsvOptions, Options, Repeated, XmlColumn, XmlTableSpec, extract_bytes};
 
 /// Maps the sample records to a table and prints it as CSV, with `\N` for missing values.
 fn main() -> omniattach_documents::Result<()> {
@@ -20,11 +18,14 @@ fn main() -> omniattach_documents::Result<()> {
         ],
     )
     .namespace("m", "urn:measurement");
-    let document = extract_xml_table(
+    let options = Options {
+        xml_table: Some(spec),
+        ..Options::default()
+    };
+    let document = extract_bytes(
         "measurements.xml",
         include_bytes!("../tests/data/measurements.xml"),
-        spec,
-        &Options::default(),
+        &options,
     )?;
     print!(
         "{}",

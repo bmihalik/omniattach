@@ -7,7 +7,6 @@ Version 0.4.0. Explicit local conversion orchestration for the omniattach worksp
 | Feature | Purpose |
 |---|---|
 | Default: none | Portable facade, without optional sibling integrations |
-| core | Re-export shared core types |
 | documents | Enable Office/PDF/EPUB/MOBI/AZW3 extraction and document defaults |
 | backends | Enable adapters for installed subprocess tools |
 | workspace | All optional integrations |
@@ -22,22 +21,37 @@ omniattach = { version = "0.4.0", features = ["documents"] }
 ## Document conversion
 
 ```rust,no_run
-use omniattach::{ConversionRequest, FacadeContext, Goal, OmniAttach};
+use omniattach::{ConversionRequest, Context, Goal, OmniAttach};
 fn main() -> omniattach::Result<()> {
-    let engine = OmniAttach::builder()
-        .with_portable_defaults()?
-        .with_document_defaults()?
-        .build();
+    let engine = OmniAttach::builder().portable().documents().build()?;
     let bundle = engine.convert(
         &ConversionRequest::new("book.azw3", Goal::Markdown),
-        &FacadeContext::default(),
+        &Context::default(),
     )?;
     bundle.export("new-book-export")?;
     Ok(())
 }
 ```
 
-This example requires the documents feature. Without that feature, use `OmniAttach::new()` for portable text/Markdown conversion. The builder starts empty; explicitly add defaults or custom converters.
+This example requires the documents feature. Without that feature, use `OmniAttach::new()` for portable text/Markdown conversion.
+
+## Builder
+
+The builder starts empty. Each method adds a group of routes and returns the builder; `build()` makes the routes and reports every error (a duplicate id, a missing worker) in one place.
+
+| Method | Feature | Routes |
+|---|---|---|
+| `portable()` | none | `portable-text`: exact plain text and Markdown |
+| `register(route, converter)` | none | Your own route |
+| `documents()` | documents | `documents`: Office, ODF, ebooks, PDF, HTML, CSV, JSON, XML |
+| `pdf_images()` | documents | `pdf-images`: Markdown with exported page images |
+| `external_tools()` | backends | Poppler, Tesseract, FFmpeg, ffprobe, LibreOffice |
+| `whisper_cpp(model, language)` | backends | `whisper-cpp` transcription |
+| `mineru(backend)`, `marker(backend)` | backends | Model-based PDF layout |
+| `legacy_office()` | documents + backends | `.doc`, `.rtf`, `.ppt` through LibreOffice |
+| `pdf_equations()` | documents + backends | `pdf-equations`; needs `formula_worker` |
+
+Two settings apply to all built-in routes, in any order: `runner(runner)` runs external tools through your runner (tests, sandboxes), and `formula_worker(config)` sets the equation image worker used by `documents` (the `pdf_image_equations` option) and `pdf_equations`.
 
 Routes declare formats, goals and execution kind. Ambiguity is an error; insertion order does not select a winner. Explicit routes must match the request and policy. No fallback is attempted after conversion failure. Capabilities describe registered contracts, not installed-tool health. Planning is advisory; conversion stages and checks actual input bytes.
 
@@ -65,4 +79,4 @@ cargo test -p omniattach --features workspace
 cargo clippy -p omniattach --all-features --all-targets -- -D warnings
 ```
 
-The excluded verification manifest is a standalone portable harness with its own version and lockfile; it is not a release package. It does not certify optional integrations. Earlier archive-delivery notes and fixed historical test counts are not evidence of validation for the current tree. Apache-2.0.
+Apache-2.0.

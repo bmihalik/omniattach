@@ -21,8 +21,9 @@ fn main() -> omniattach_documents::Result<()> {
     if args.next().is_some() {
         return Err(usage());
     }
-    let report =
-        omniattach_documents::inspect_pdf(path, &omniattach_documents::Options::default())?;
+    let options = omniattach_documents::Options::default();
+    let bytes = omniattach_documents::read_file(&path, &options)?;
+    let report = omniattach_documents::Pdf::new(&path, &bytes, &options).inspect()?;
     let json = if names {
         report.naming_plan()?.to_json()?
     } else {

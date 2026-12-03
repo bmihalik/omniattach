@@ -28,11 +28,11 @@ fn main() -> Result<()> {
                 ExecutionKind::InProcess,
             ),
             adapter,
-        )?
-        .build();
+        )
+        .build()?;
     let result = engine.convert(
         &ConversionRequest::new(path, Goal::Extract),
-        &FacadeContext::default(),
+        &Context::default(),
     )?;
     println!("{}", result.manifest().to_json()?);
     Ok(())

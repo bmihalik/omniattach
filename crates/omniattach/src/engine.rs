@@ -80,10 +80,31 @@ pub struct OmniAttach {
     entries: BTreeMap<String, Entry>,
 }
 
-/// Builds an engine by registering routes.
+/// Settings shared by the built-in routes, read when the engine is built.
+pub(crate) struct Setup {
+    /// Runs the external tools of every built-in route.
+    #[cfg(feature = "backends")]
+    pub runner: Arc<dyn omniattach_backends::Runner>,
+    /// The equation image worker, if configured.
+    #[cfg(feature = "backends")]
+    pub formula_worker: Option<omniattach_backends::FormulaWorkerConfig>,
+}
+
+/// A deferred route registration: makes the routes once the settings are final.
+type Registration = Box<dyn FnOnce(&Setup) -> Result<Vec<(Route, Arc<dyn Converter>)>> + Send>;
+
+/// Builds an engine. Route methods only record what to add; [`Self::build`] makes the routes
+/// with the final settings and reports any error, such as a duplicate route id.
+///
+/// ```
+/// let engine = omniattach::OmniAttach::builder().portable().build().unwrap();
+/// assert!(!engine.capabilities().is_empty());
+/// ```
 pub struct OmniAttachBuilder {
-    /// Routes registered so far, by id.
-    entries: BTreeMap<String, Entry>,
+    /// Settings for the built-in routes.
+    setup: Setup,
+    /// Routes to make, in order.
+    registrations: Vec<Registration>,
 }
 
 impl Default for OmniAttachBuilder {
@@ -97,43 +118,79 @@ impl OmniAttachBuilder {
     /// An empty builder with no routes.
     pub fn new() -> Self {
         Self {
-            entries: BTreeMap::new(),
-        }
-    }
-
-    /// Adds a route with its converter; ids must be unique and formats and goals non-empty.
-    pub fn register(mut self, route: Route, converter: impl Converter + 'static) -> Result<Self> {
-        if route.id.trim().is_empty() || route.formats.is_empty() || route.goals.is_empty() {
-            return Err(Error::Configuration(
-                "nonempty route id, formats and goals required".into(),
-            ));
-        }
-        if self.entries.contains_key(&route.id) {
-            return Err(Error::Configuration(format!(
-                "duplicate route {}",
-                route.id
-            )));
-        }
-        self.entries.insert(
-            route.id.clone(),
-            Entry {
-                route,
-                converter: Arc::new(converter),
+            setup: Setup {
+                #[cfg(feature = "backends")]
+                runner: Arc::new(omniattach_backends::ProcessRunner),
+                #[cfg(feature = "backends")]
+                formula_worker: None,
             },
-        );
-        Ok(self)
+            registrations: Vec::new(),
+        }
     }
 
-    /// Default is deliberately limited to actually implemented portable text routes.
-    pub fn with_portable_defaults(self) -> Result<Self> {
+    /// Adds a route with its converter. Ids must be unique and formats and goals non-empty;
+    /// [`Self::build`] checks this.
+    pub fn register(self, route: Route, converter: impl Converter + 'static) -> Self {
+        let converter: Arc<dyn Converter> = Arc::new(converter);
+        self.add(move |_| Ok(vec![(route, converter)]))
+    }
+
+    /// Records a registration that makes its routes from the final settings.
+    pub(crate) fn add(
+        mut self,
+        registration: impl FnOnce(&Setup) -> Result<Vec<(Route, Arc<dyn Converter>)>> + Send + 'static,
+    ) -> Self {
+        self.registrations.push(Box::new(registration));
+        self
+    }
+
+    /// Adds the portable text routes: exact plain text and Markdown, no external tools.
+    pub fn portable(self) -> Self {
         crate::portable::register(self)
     }
 
-    /// The engine with the registered routes.
-    pub fn build(self) -> OmniAttach {
-        OmniAttach {
-            entries: self.entries,
+    /// Runs the external tools of all built-in routes through `runner` instead of local
+    /// processes (for tests and sandboxes).
+    #[cfg(feature = "backends")]
+    pub fn runner(mut self, runner: Arc<dyn omniattach_backends::Runner>) -> Self {
+        self.setup.runner = runner;
+        self
+    }
+
+    /// Configures the equation image worker. The `documents` route then recognizes equation
+    /// images when a request sets `pdf_image_equations`, and [`Self::pdf_equations`] can be used.
+    #[cfg(feature = "backends")]
+    pub fn formula_worker(mut self, config: omniattach_backends::FormulaWorkerConfig) -> Self {
+        self.setup.formula_worker = Some(config);
+        self
+    }
+
+    /// Makes the recorded routes and checks them: unique ids, non-empty formats and goals,
+    /// and a valid worker configuration.
+    pub fn build(self) -> Result<OmniAttach> {
+        #[cfg(feature = "backends")]
+        if let Some(config) = &self.setup.formula_worker {
+            config.validate()?;
         }
+        let mut entries = BTreeMap::new();
+        for registration in self.registrations {
+            for (route, converter) in registration(&self.setup)? {
+                if route.id.trim().is_empty() || route.formats.is_empty() || route.goals.is_empty()
+                {
+                    return Err(Error::Configuration(
+                        "nonempty route id, formats and goals required".into(),
+                    ));
+                }
+                if entries.contains_key(&route.id) {
+                    return Err(Error::Configuration(format!(
+                        "duplicate route {}",
+                        route.id
+                    )));
+                }
+                entries.insert(route.id.clone(), Entry { route, converter });
+            }
+        }
+        Ok(OmniAttach { entries })
     }
 }
 
@@ -148,9 +205,9 @@ impl OmniAttach {
     /// The engine with the portable default routes (plain text and Markdown).
     pub fn new() -> Self {
         OmniAttachBuilder::new()
-            .with_portable_defaults()
-            .expect("unique static routes")
+            .portable()
             .build()
+            .expect("unique static routes")
     }
 
     /// A builder for an engine with custom routes.
@@ -169,7 +226,7 @@ impl OmniAttach {
         &self,
         format: Format,
         request: &ConversionRequest,
-        context: &FacadeContext,
+        context: &Context,
     ) -> Result<&Entry> {
         if let Some(id) = &request.route {
             let entry = self
@@ -214,7 +271,7 @@ impl OmniAttach {
     }
 
     /// Advisory plan from current file prefix. Conversion redetects the staged bytes.
-    pub fn plan(&self, request: &ConversionRequest, context: &FacadeContext) -> Result<Plan> {
+    pub fn plan(&self, request: &ConversionRequest, context: &Context) -> Result<Plan> {
         if context.cancellation.is_cancelled() {
             return Err(Error::Cancelled);
         }
@@ -234,7 +291,7 @@ impl OmniAttach {
     fn make_plan(
         &self,
         request: &ConversionRequest,
-        context: &FacadeContext,
+        context: &Context,
         detection: Detection,
     ) -> Result<Plan> {
         let format = request.format.unwrap_or(detection.format);
@@ -261,11 +318,7 @@ impl OmniAttach {
 
     /// Copies the input into a job folder, detects its format again, runs the selected route
     /// and returns the bundle with its manifest and artifacts.
-    pub fn convert(
-        &self,
-        request: &ConversionRequest,
-        context: &FacadeContext,
-    ) -> Result<FacadeBundle> {
+    pub fn convert(&self, request: &ConversionRequest, context: &Context) -> Result<Bundle> {
         // Reserve a context before staging, so the cooperative deadline includes copying.
         let initial = JobContext::new(context, request.route.as_deref().unwrap_or("planning"))?;
         initial.check()?;
@@ -296,7 +349,7 @@ impl OmniAttach {
                 .unwrap_or_else(|| "input".into()),
         );
         initial.report(Stage::Staging, None);
-        let result: Result<FacadeManifest> = (|| {
+        let result: Result<Manifest> = (|| {
             let source = stage(&request.path, &input_path, &initial)?;
             initial.check()?;
             let detection = detect(&input_path)?;
@@ -319,7 +372,7 @@ impl OmniAttach {
             for warning in plan.warnings {
                 data.warn("DETECTION", warning);
             }
-            let manifest = FacadeManifest {
+            let manifest = Manifest {
                 schema_version: "omniattach/facade/0.1".into(),
                 route: plan.route,
                 source,
@@ -336,7 +389,7 @@ impl OmniAttach {
             Ok(manifest)
         })();
         match result {
-            Ok(manifest) => Ok(FacadeBundle::new(manifest, directory)),
+            Ok(manifest) => Ok(Bundle::new(manifest, directory)),
             Err(error) => {
                 initial.report(Stage::Failed, Some(error.to_string()));
                 Err(error)

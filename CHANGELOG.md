@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+### API simplification (breaking)
+
+- Removed the unused `omniattach-core` crate (its contracts duplicated the facade and backend models), the facade `core` feature, and the two standalone verification harnesses.
+- Facade builder: route methods return the builder and `build()` returns `Result<OmniAttach>`, so every registration error surfaces in one place. Methods are named after their routes: `portable`, `documents`, `pdf_images`, `pdf_equations`, `external_tools`, `whisper_cpp`, `legacy_office`, `mineru`, `marker`, `register`. The `with_*`/`*_runner` pairs are gone: `runner(runner)` applies to every built-in route, and `formula_worker(config)` serves both the `documents` route and `pdf_equations`. `ExternalAdapter::new(backend, runner)` takes its runner.
+- Facade names: `FacadeContext` → `Context`, `FacadeManifest` → `Manifest`, `FacadeBundle` → `Bundle`, `Route::described` → `Route::with_description`. Removed `ConversionRequest::path()` (the field is public), the `EquationWorkerConfig`/`EquationWorkerArtifact` aliases (use `backends::FormulaWorkerConfig`/`FormulaWorkerArtifact`) and the public `pdf_equations_adapter` and `model_progress` modules (progress types are in `model_store`).
+- Documents: one `Pdf` handle (`Pdf::new(name, &bytes, &options)`) replaces the path/bytes function pairs: `inspect`, `table_candidates`, `table`, `tables`, `ocr_table_candidates`, `ocr_table`, `equations`, `document`, `document_with_images`, `document_with_equations`. `read_file(path, &options)` reads within the input limit. `extract_xml_table` is removed; set `Options::xml_table`. `Error::LimitExceeded` is now `Error::Limit`, as in the facade and backends.
+- Backends: the job workspace is exported as `JobWorkspace` directly (no rename alias).
+
 ### Office, ODF, ebook and spreadsheet conversion
 
 - Content that was lost or corrupted:
@@ -32,7 +40,7 @@
 ### PDF conversion: inline math, image equations, OCR tables, form tables
 
 - Inline math: PDF paragraphs carry `Block.math` (`InlineMath { start, end, latex }`, byte ranges of `Block.text`, omitted from JSON when empty). Markdown writes `$latex$` there and escapes the rest of such paragraphs, `$` as `\$`; `to_text` and `Block.text` are unchanged. De-hyphenation keeps the ranges on their text. `Options::pdf_inline_math` (on), route option `pdf_inline_math`, CLI `--no-pdf-inline-math`. DDPM: 206 inline items; the 12 table samples: 8.
-- Image equations: `Options::pdf_formula` (`PdfFormula`, a batch callback over `PdfFormulaImage` PNG/JPEG bytes) recognizes the detected display images during conversion; recognized ones become `Equation` blocks where the image was drawn, with their number. Facade: `OmniAttachBuilder::with_document_defaults_and_formula_worker(_runner)` and route option `pdf_image_equations` (needs external execution); CLI `convert --pdf-image-equations` with `OMNIATTACH_PDF_EQUATION_WORKER_CONFIG`. `image-equations.pdf`: 20 of 20 with TexTeller.
+- Image equations: `Options::pdf_formula` (`PdfFormula`, a batch callback over `PdfFormulaImage` PNG/JPEG bytes) recognizes the detected display images during conversion; recognized ones become `Equation` blocks where the image was drawn, with their number. Facade: `OmniAttachBuilder::formula_worker(config).documents()` and route option `pdf_image_equations` (needs external execution); CLI `convert --pdf-image-equations` with `OMNIATTACH_PDF_EQUATION_WORKER_CONFIG`. `image-equations.pdf`: 20 of 20 with TexTeller.
 - OCR pages: `Options::pdf_ocr_page` (`PdfOcrPage`, returns `pdf_tables::ocr::PdfTableOcrPage`) takes precedence over `pdf_ocr`; lines follow the word boxes and `ocr_layout` tables become `Table` blocks with `source.path: "ocr"`. The facade's `ocr: true` uses it (`pdftoppm -gray` plus Tesseract on `GrayRaster::for_ocr`). `PdfTableConversion::plain_cells()` added.
 - Tables: Form XObjects without curves, diagonal lines, images or nested forms are read as page content by table discovery. Rectangular clips are no longer capped at 128 (the cap is `pdf_path_segments`), which made pages 2–7 of the WHO situation report fail; vertical rule pieces at one x add up, so section rows no longer cut column rules; between rules, shared whitespace still splits columns when most lines have text on both sides. WHO report: 0 → 2 tables (7×36, and 5×68 over two pages); Attention p9 splits PPL/BLEU/params into 3 columns; Word AIP template gains its 3-column table; DDIM table 1 loses its empty first column (the η label joins the S column). No other change on the 618-page corpus.
 - Breaking: `Block` has a new `math` field (struct literals need it); `Options` has new fields (`pdf_inline_math`, `pdf_formula`, `pdf_ocr_page`).

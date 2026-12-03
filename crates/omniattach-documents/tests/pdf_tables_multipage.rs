@@ -9,7 +9,7 @@
 use lopdf::{Object, Stream, dictionary};
 use omniattach_documents::Options;
 use omniattach_documents::pdf_tables::{
-    JoinBetween, PdfTableJoin, PdfTableSet, SplitRows, TABLE_SET_SCHEMA, extract_pdf_tables_bytes,
+    JoinBetween, PdfTableJoin, PdfTableSet, SplitRows, TABLE_SET_SCHEMA,
 };
 
 /// Ruled table with its top edge at `top`; one 30 pt row per entry, columns
@@ -79,7 +79,9 @@ const HEADER: &[&str] = &["Name", "Value"];
 
 /// All tables of the generated pages with the given join settings.
 fn extract_with(pages: &[String], join: &PdfTableJoin) -> PdfTableSet {
-    extract_pdf_tables_bytes("multi.pdf", &pdf(pages), None, join, &Options::default()).unwrap()
+    omniattach_documents::Pdf::new("multi.pdf", &pdf(pages), &Options::default())
+        .tables(None, join)
+        .unwrap()
 }
 
 /// All tables of the generated pages, joined or not.
@@ -200,25 +202,15 @@ fn chains_over_three_pages_and_honours_page_range() {
     );
 
     let bytes = pdf(&pages);
-    let part = extract_pdf_tables_bytes(
-        "m",
-        &bytes,
-        Some((2, 3)),
-        &PdfTableJoin::default(),
-        &Options::default(),
-    )
-    .unwrap();
+    let part = omniattach_documents::Pdf::new("m", &bytes, &Options::default())
+        .tables(Some((2, 3)), &PdfTableJoin::default())
+        .unwrap();
     assert_eq!(part.pages, vec![2, 3]);
     assert_eq!((part.tables[0].page, part.tables[0].end_page), (2, 3));
     assert!(
-        extract_pdf_tables_bytes(
-            "m",
-            &bytes,
-            Some((2, 9)),
-            &PdfTableJoin::default(),
-            &Options::default()
-        )
-        .is_err()
+        omniattach_documents::Pdf::new("m", &bytes, &Options::default())
+            .tables(Some((2, 9)), &PdfTableJoin::default())
+            .is_err()
     );
 }
 
@@ -380,7 +372,11 @@ fn join_settings_serialize_and_validate() {
             ..PdfTableJoin::default()
         },
     ] {
-        assert!(extract_pdf_tables_bytes("m", &bytes, None, &bad, &Options::default()).is_err());
+        assert!(
+            omniattach_documents::Pdf::new("m", &bytes, &Options::default())
+                .tables(None, &bad)
+                .is_err()
+        );
     }
 }
 
@@ -395,13 +391,11 @@ mod samples {
             std::env::var("OMNIATTACH_TABLE_SAMPLES").expect("set OMNIATTACH_TABLE_SAMPLES"),
         );
         let run = |file: &str| {
-            omniattach_documents::pdf_tables::extract_pdf_tables(
-                dir.join(file),
-                None,
-                &PdfTableJoin::default(),
-                &Options::default(),
-            )
-            .unwrap()
+            let options = Options::default();
+            let bytes = omniattach_documents::read_file(dir.join(file), &options).unwrap();
+            omniattach_documents::Pdf::new(file, &bytes, &options)
+                .tables(None, &PdfTableJoin::default())
+                .unwrap()
         };
         let spans = |set: &PdfTableSet| -> Vec<(u32, u32, usize)> {
             set.tables

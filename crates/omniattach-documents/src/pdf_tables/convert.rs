@@ -564,7 +564,7 @@ mod tests {
         options.limits.cells = 0;
         assert!(matches!(
             convert_inspection(&report, &g, &options),
-            Err(Error::LimitExceeded(_))
+            Err(Error::Limit(_))
         ));
     }
 

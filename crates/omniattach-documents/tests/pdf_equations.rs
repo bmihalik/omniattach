@@ -27,7 +27,9 @@ fn pdf() -> Vec<u8> {
 
 /// The image projection of the fixture.
 fn images() -> Document {
-    extract_pdf_with_images("math.pdf", &pdf(), &Options::default()).unwrap()
+    omniattach_documents::Pdf::new("math.pdf", &pdf(), &Options::default())
+        .document_with_images()
+        .unwrap()
 }
 
 /// The ids of the image blocks.
@@ -176,7 +178,7 @@ fn image_and_output_limits_have_safe_fallbacks() {
     };
     assert!(matches!(
         recognize_image_equations(doc, &selected, &mut never, &limits),
-        Err(Error::LimitExceeded(_))
+        Err(Error::Limit(_))
     ));
 }
 
@@ -213,15 +215,9 @@ fn empty_selection_and_ordinary_extraction_are_unchanged_and_no_ocr_runs() {
         ..Default::default()
     };
     let mut never = |_: &Block, _: &ExtractedAsset| -> Result<String> { panic!("not selected") };
-    let result = extract_pdf_with_equations(
-        "math.pdf",
-        &bytes,
-        &options,
-        &[],
-        &mut never,
-        &EquationLimits::default(),
-    )
-    .unwrap();
+    let result = omniattach_documents::Pdf::new("math.pdf", &bytes, &options)
+        .document_with_equations(&[], &mut never, &EquationLimits::default())
+        .unwrap();
     assert_eq!(result.document().to_markdown(), result.to_markdown());
     assert!(result.equations().is_empty());
     assert_eq!(

@@ -12,12 +12,12 @@ use std::{
 };
 
 impl OmniAttachBuilder {
-    /// Register the experimental `pdf-images` route for Goal::Custom("pdf-images").
-    /// Registration does not alter ordinary Extract/Markdown route selection.
-    pub fn with_pdf_image_projection(self) -> Result<Self> {
+    /// Adds the experimental `pdf-images` route for `Goal::Custom("pdf-images")`: Markdown with
+    /// the PDF images exported as files. It does not change Extract or Markdown route selection.
+    pub fn pdf_images(self) -> Self {
         self.register(
             Route::new("pdf-images", vec![Format::Pdf], vec![Goal::Custom("pdf-images".into())], ExecutionKind::InProcess)
-                .described("Experimental native PDF text-run/image projection with relocatable Markdown and JPEG/JP2/PNG assets; no OCR or visual reading-order reconstruction"),
+                .with_description("Experimental native PDF text-run/image projection with relocatable Markdown and JPEG/JP2/PNG assets; no OCR or visual reading-order reconstruction"),
             PdfImageConverter,
         )
     }
@@ -67,7 +67,8 @@ impl Converter for PdfImageConverter {
             return Err(Error::Limit("PDF input bytes".into()));
         }
         job.check()?;
-        let document = documents::extract_pdf_with_images(&input.source.name, &bytes, &options)
+        let document = omniattach_documents::Pdf::new(&input.source.name, &bytes, &options)
+            .document_with_images()
             .map_err(Error::Document)?;
         job.check()?;
         let markdown = document.to_markdown();

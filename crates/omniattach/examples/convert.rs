@@ -15,7 +15,7 @@ fn main() -> Result<()> {
         ));
     }
     let engine = OmniAttach::new();
-    let context = FacadeContext::default().with_progress(NdjsonProgress);
+    let context = Context::default().with_progress(NdjsonProgress);
     let result = engine.convert(&ConversionRequest::new(&args[0], Goal::Markdown), &context)?;
     if let Some(path) = args.get(1) {
         result.export(path)?;

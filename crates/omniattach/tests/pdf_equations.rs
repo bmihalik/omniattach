@@ -5,7 +5,6 @@
 #![cfg(all(feature = "documents", feature = "backends"))]
 use omniattach::{
     backends::{CommandSpec, ProcessOutput, RunOptions, Runner},
-    pdf_equations_adapter::*,
     *,
 };
 use serde_json::{Value, json};
@@ -106,11 +105,11 @@ fn setup_with(
     fs::write(&pdf, &bytes).unwrap();
     let executable = temp.path().join("worker");
     fs::write(&executable, b"fake").unwrap();
-    let config = EquationWorkerConfig {
+    let config = backends::FormulaWorkerConfig {
         argv: vec![executable.to_string_lossy().into_owned()],
         env: Default::default(),
         timeout_ms: 1000,
-        artifacts: vec![EquationWorkerArtifact {
+        artifacts: vec![backends::FormulaWorkerArtifact {
             path: executable.to_string_lossy().into_owned(),
             sha256: format!("{:x}", Sha256::digest(b"fake")),
         }],
@@ -120,11 +119,12 @@ fn setup_with(
         mode,
     });
     let engine = OmniAttach::builder()
-        .with_document_defaults()
-        .unwrap()
-        .with_pdf_equation_worker_runner(config, runner.clone())
-        .unwrap()
-        .build();
+        .documents()
+        .runner(runner.clone())
+        .formula_worker(config)
+        .pdf_equations()
+        .build()
+        .unwrap();
     let hash = format!("{:x}", Sha256::digest(&bytes));
     let request = ConversionRequest::new(pdf, Goal::Custom("pdf-equations".into()))
         .with_options(json!({"block_ids":[format!("{hash}:b1"),format!("{hash}:b2")]}));
@@ -136,11 +136,11 @@ fn setup_with(
 fn permission_and_default_isolation() {
     let (_temp, engine, request, runner) = setup(0);
     assert!(matches!(
-        engine.convert(&request, &FacadeContext::default()),
+        engine.convert(&request, &Context::default()),
         Err(Error::ExternalDisabled)
     ));
     let normal = ConversionRequest::new(&request.path, Goal::Markdown);
-    let _ = engine.convert(&normal, &FacadeContext::default());
+    let _ = engine.convert(&normal, &Context::default());
     assert_eq!(runner.calls.load(Ordering::SeqCst), 0);
 }
 
@@ -149,7 +149,7 @@ fn permission_and_default_isolation() {
 fn batch_results_and_durable_exports() {
     let (temp, engine, request, runner) = setup(0);
     let bundle = engine
-        .convert(&request, &FacadeContext::default().with_external(true))
+        .convert(&request, &Context::default().with_external(true))
         .unwrap();
     assert_eq!(runner.calls.load(Ordering::SeqCst), 1);
     assert_eq!(bundle.manifest().route.id, "pdf-equations");
@@ -175,7 +175,7 @@ fn malformed_response_and_timeout_fail() {
     for mode in [1, 2] {
         let (_temp, engine, request, _) = setup(mode);
         let error = engine
-            .convert(&request, &FacadeContext::default().with_external(true))
+            .convert(&request, &Context::default().with_external(true))
             .unwrap_err();
         if mode == 2 {
             assert!(matches!(error, Error::Deadline));
@@ -191,7 +191,7 @@ fn options_are_not_executable_configuration() {
     let (_temp, engine, mut request, runner) = setup(0);
     request.options = json!({"block_ids":[],"argv":["malicious"]});
     assert!(matches!(
-        engine.convert(&request, &FacadeContext::default().with_external(true)),
+        engine.convert(&request, &Context::default().with_external(true)),
         Err(Error::Configuration(_))
     ));
     assert_eq!(runner.calls.load(Ordering::SeqCst), 0);
@@ -204,14 +204,14 @@ fn empty_and_duplicate_selections_do_not_spawn() {
     request.options = json!({"block_ids":[]});
     assert!(
         engine
-            .convert(&request, &FacadeContext::default().with_external(true))
+            .convert(&request, &Context::default().with_external(true))
             .is_ok()
     );
     assert_eq!(runner.calls.load(Ordering::SeqCst), 0);
     request.options = json!({"block_ids":["same","same"]});
     assert!(
         engine
-            .convert(&request, &FacadeContext::default().with_external(true))
+            .convert(&request, &Context::default().with_external(true))
             .is_err()
     );
     assert_eq!(runner.calls.load(Ordering::SeqCst), 0);
@@ -224,7 +224,7 @@ fn omitted_selection_recognizes_detected_equation_images() {
         let (_temp, engine, mut request, runner) = setup_with(0, wide);
         request.options = json!({});
         let bundle = engine
-            .convert(&request, &FacadeContext::default().with_external(true))
+            .convert(&request, &Context::default().with_external(true))
             .unwrap();
         assert_eq!(runner.calls.load(Ordering::SeqCst), calls);
         assert_eq!(bundle.plain_text().matches("x=1").count(), 2 * calls);
@@ -240,11 +240,11 @@ fn document_conversion_recognizes_image_equations() {
     fs::write(&pdf, fixture(true)).unwrap();
     let executable = temp.path().join("worker");
     fs::write(&executable, b"fake").unwrap();
-    let config = EquationWorkerConfig {
+    let config = backends::FormulaWorkerConfig {
         argv: vec![executable.to_string_lossy().into_owned()],
         env: Default::default(),
         timeout_ms: 1000,
-        artifacts: vec![EquationWorkerArtifact {
+        artifacts: vec![backends::FormulaWorkerArtifact {
             path: executable.to_string_lossy().into_owned(),
             sha256: format!("{:x}", Sha256::digest(b"fake")),
         }],
@@ -254,18 +254,20 @@ fn document_conversion_recognizes_image_equations() {
         mode: 0,
     });
     let engine = OmniAttach::builder()
-        .with_document_defaults_and_formula_worker_runner(config, runner.clone())
-        .unwrap()
-        .build();
+        .runner(runner.clone())
+        .formula_worker(config)
+        .documents()
+        .build()
+        .unwrap();
     let request = ConversionRequest::new(&pdf, Goal::Markdown)
         .with_route("documents")
         .with_options(json!({"pdf_image_equations": true}));
     assert!(matches!(
-        engine.convert(&request, &FacadeContext::default()),
+        engine.convert(&request, &Context::default()),
         Err(Error::ExternalDisabled)
     ));
     let bundle = engine
-        .convert(&request, &FacadeContext::default().with_external(true))
+        .convert(&request, &Context::default().with_external(true))
         .unwrap();
     assert_eq!(runner.calls.load(Ordering::SeqCst), 1);
     assert_eq!(bundle.plain_text().matches("x=1").count(), 2);
@@ -279,16 +281,13 @@ fn document_conversion_recognizes_image_equations() {
     // Without the option the worker does not run.
     let plain = ConversionRequest::new(&pdf, Goal::Markdown).with_route("documents");
     engine
-        .convert(&plain, &FacadeContext::default().with_external(true))
+        .convert(&plain, &Context::default().with_external(true))
         .unwrap();
     assert_eq!(runner.calls.load(Ordering::SeqCst), 1);
     // A documents route without a worker rejects the option.
-    let bare = OmniAttach::builder()
-        .with_document_defaults()
-        .unwrap()
-        .build();
+    let bare = OmniAttach::builder().documents().build().unwrap();
     assert!(matches!(
-        bare.convert(&request, &FacadeContext::default().with_external(true)),
+        bare.convert(&request, &Context::default().with_external(true)),
         Err(Error::Configuration(_))
     ));
 }

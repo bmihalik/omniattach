@@ -61,7 +61,7 @@ pub(crate) fn extract(doc: &mut Document, bytes: &[u8], options: &Options) -> Re
             let width = (end.1 - start.1) as usize + 1;
             total = total.saturating_add(height.saturating_mul(width));
             if total > options.limits.cells {
-                return Err(Error::LimitExceeded("workbook cells".into()));
+                return Err(Error::Limit("workbook cells".into()));
             }
             table.columns = (start.1..=end.1).map(column_name).collect();
             table.source.row = Some(start.0 + 1);
@@ -236,10 +236,10 @@ pub(crate) fn ods(doc: &mut Document, bytes: &[u8], options: &Options) -> Result
                 };
                 let next_col = colnum
                     .checked_add(repeat_cols)
-                    .ok_or_else(|| Error::LimitExceeded("ODS column overflow".into()))?;
+                    .ok_or_else(|| Error::Limit("ODS column overflow".into()))?;
                 if raw.is_some() || formula.is_some() {
                     if next_col > options.limits.cells {
-                        return Err(Error::LimitExceeded("ODS repeated columns".into()));
+                        return Err(Error::Limit("ODS repeated columns".into()));
                     }
                     cells.resize(colnum, Cell::default());
                     for offset in 0..repeat_cols {
@@ -259,14 +259,14 @@ pub(crate) fn ods(doc: &mut Document, bytes: &[u8], options: &Options) -> Result
             }
             let next_row = rownum
                 .checked_add(repeats)
-                .ok_or_else(|| Error::LimitExceeded("ODS row overflow".into()))?;
+                .ok_or_else(|| Error::Limit("ODS row overflow".into()))?;
             if !cells.is_empty() {
                 let width = table.columns.len().max(cells.len());
                 total = total.saturating_add(
                     width.saturating_mul(next_row.saturating_sub(table.rows.len())),
                 );
                 if next_row > options.limits.cells || total > options.limits.cells {
-                    return Err(Error::LimitExceeded("ODS repeated rows/cells".into()));
+                    return Err(Error::Limit("ODS repeated rows/cells".into()));
                 }
                 table.rows.resize(rownum, Vec::new());
                 for offset in 0..repeats {
@@ -281,7 +281,7 @@ pub(crate) fn ods(doc: &mut Document, bytes: &[u8], options: &Options) -> Result
             rownum = next_row;
         }
         if table.rows.len().saturating_mul(table.columns.len()) > options.limits.cells {
-            return Err(Error::LimitExceeded("ODS padded cells".into()));
+            return Err(Error::Limit("ODS padded cells".into()));
         }
         for row in &mut table.rows {
             row.resize(table.columns.len(), Cell::default());
@@ -289,7 +289,7 @@ pub(crate) fn ods(doc: &mut Document, bytes: &[u8], options: &Options) -> Result
         promote_header(&mut table);
         doc.add_table(table);
         if doc.blocks.len() > options.limits.blocks {
-            return Err(Error::LimitExceeded("ODS sheets".into()));
+            return Err(Error::Limit("ODS sheets".into()));
         }
     }
     doc.warn("ODS_VALUES", "Lexical typed values and cached formula results retained; a first row of distinct text cells becomes the header, otherwise columns are named by letter; no formula evaluation. Styles, currency units, formatted display, merges/visibility and assets omitted. Trailing blank ranges trimmed; repetitions expanded within cell budget");

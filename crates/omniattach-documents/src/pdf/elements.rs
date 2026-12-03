@@ -54,7 +54,7 @@ impl Elements {
         if !options.pdf_tables && !options.pdf_equations {
             return None;
         }
-        let report = match crate::inspect_pdf_bytes(&doc.source.name, bytes, options) {
+        let report = match crate::pdf::inspect_pdf_bytes(&doc.source.name, bytes, options) {
             Ok(r) => r,
             Err(e) => {
                 doc.warn(
@@ -440,7 +440,7 @@ impl Elements {
     /// Add element `index` to the document at the current position.
     pub fn emit(&self, doc: &mut Document, index: usize, options: &Options) -> crate::Result<()> {
         if doc.blocks.len() >= options.limits.blocks {
-            return Err(crate::Error::LimitExceeded("PDF blocks".into()));
+            return Err(crate::Error::Limit("PDF blocks".into()));
         }
         match &self.items[index] {
             Element::Table(table) => table_block(
@@ -490,7 +490,7 @@ fn table_block(
         None
     };
     if (cells.len() + 1).saturating_mul(width) > options.limits.cells {
-        return Err(crate::Error::LimitExceeded("PDF table cells".into()));
+        return Err(crate::Error::Limit("PDF table cells".into()));
     }
     let columns = match head {
         Some(h) => h,
@@ -526,7 +526,7 @@ pub(super) fn add_table(
     options: &Options,
 ) -> crate::Result<()> {
     if doc.blocks.len() >= options.limits.blocks {
-        return Err(crate::Error::LimitExceeded("PDF blocks".into()));
+        return Err(crate::Error::Limit("PDF blocks".into()));
     }
     let cells = table.plain_cells();
     let width = table.grid.x_boundaries.len().saturating_sub(1);

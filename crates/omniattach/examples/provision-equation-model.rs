@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! Explicit Hub provisioning. Omit CACHE to use ModelStore::from_env().
-use omniattach::{model_progress::*, model_store::*};
+use omniattach::model_store::*;
 use std::{
     io::{self, IsTerminal, Write},
     time::Duration,

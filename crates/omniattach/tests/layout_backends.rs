@@ -67,19 +67,23 @@ fn both_layout_backends_export_intact_relative_images_after_backend_bundle_drops
         });
         let builder = OmniAttach::builder();
         let engine = if marker {
-            builder.with_marker_runner(backends::Marker::default(), runner.clone())
+            builder
+                .runner(runner.clone())
+                .marker(backends::Marker::default())
         } else {
-            builder.with_mineru_runner(backends::MinerU::default(), runner.clone())
+            builder
+                .runner(runner.clone())
+                .mineru(backends::MinerU::default())
         }
-        .unwrap()
-        .build();
+        .build()
+        .unwrap();
         assert_eq!(runner.calls.load(Ordering::SeqCst), 0);
         let (_dir, path) = input();
         let id = if marker { "marker" } else { "mineru" };
         let bundle = engine
             .convert(
                 &ConversionRequest::new(&path, Goal::Markdown).with_route(id),
-                &FacadeContext::default().with_external(true),
+                &Context::default().with_external(true),
             )
             .unwrap();
         assert_eq!(runner.calls.load(Ordering::SeqCst), 1);
@@ -123,27 +127,28 @@ fn requires_external_permission_rejects_request_options_and_honors_budgets() {
         calls: AtomicUsize::new(0),
     });
     let engine = OmniAttach::builder()
-        .with_marker_runner(backends::Marker::default(), runner.clone())
-        .unwrap()
-        .build();
+        .runner(runner.clone())
+        .marker(backends::Marker::default())
+        .build()
+        .unwrap();
     let (_dir, path) = input();
     let request = ConversionRequest::new(&path, Goal::Markdown).with_route("marker");
     assert!(matches!(
-        engine.convert(&request, &FacadeContext::default()),
+        engine.convert(&request, &Context::default()),
         Err(Error::ExternalDisabled)
     ));
     let options = ConversionRequest::new(&path, Goal::Markdown)
         .with_route("marker")
         .with_options(serde_json::json!({"dehyphenate_max_tokens":6}));
     assert!(matches!(
-        engine.convert(&options, &FacadeContext::default().with_external(true)),
+        engine.convert(&options, &Context::default().with_external(true)),
         Err(Error::Configuration(_))
     ));
     assert_eq!(runner.calls.load(Ordering::SeqCst), 0);
-    let mut context = FacadeContext::default().with_external(true);
+    let mut context = Context::default().with_external(true);
     context.policy.max_export_files = 1;
     assert!(engine.convert(&request, &context).is_err());
-    let context = FacadeContext::default().with_external(true);
+    let context = Context::default().with_external(true);
     context.cancellation.cancel();
     assert!(matches!(
         engine.convert(&request, &context),
@@ -154,10 +159,7 @@ fn requires_external_permission_rejects_request_options_and_honors_budgets() {
 /// With two layout routes the request must name one; the defaults add none.
 #[test]
 fn multiple_layout_routes_require_explicit_selection_and_defaults_do_not_add_them() {
-    let engine = OmniAttach::builder()
-        .with_external_defaults()
-        .unwrap()
-        .build();
+    let engine = OmniAttach::builder().external_tools().build().unwrap();
     assert!(
         !engine
             .capabilities()
@@ -169,16 +171,16 @@ fn multiple_layout_routes_require_explicit_selection_and_defaults_do_not_add_the
         calls: AtomicUsize::new(0),
     });
     let engine = OmniAttach::builder()
-        .with_mineru_runner(backends::MinerU::default(), runner.clone())
-        .unwrap()
-        .with_marker_runner(backends::Marker::default(), runner.clone())
-        .unwrap()
-        .build();
+        .runner(runner.clone())
+        .mineru(backends::MinerU::default())
+        .marker(backends::Marker::default())
+        .build()
+        .unwrap();
     let (_dir, path) = input();
     assert!(matches!(
         engine.plan(
             &ConversionRequest::new(&path, Goal::Markdown),
-            &FacadeContext::default().with_external(true)
+            &Context::default().with_external(true)
         ),
         Err(Error::AmbiguousRoute(_))
     ));
@@ -190,17 +192,16 @@ fn multiple_layout_routes_require_explicit_selection_and_defaults_do_not_add_the
 #[test]
 fn native_document_route_remains_available_without_external_permission() {
     let engine = OmniAttach::builder()
-        .with_document_defaults()
-        .unwrap()
-        .with_marker(backends::Marker::default())
-        .unwrap()
-        .build();
+        .documents()
+        .marker(backends::Marker::default())
+        .build()
+        .unwrap();
     let (_dir, path) = input();
     assert_eq!(
         engine
             .plan(
                 &ConversionRequest::new(&path, Goal::Markdown),
-                &FacadeContext::default()
+                &Context::default()
             )
             .unwrap()
             .route

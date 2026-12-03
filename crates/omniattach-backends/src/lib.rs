@@ -43,4 +43,4 @@ pub use parsers::*;
 pub use pdf_ocr::*;
 pub use process::*;
 pub use transcription::*;
-pub use workspace::{ArtifactBundle, Limits, Workspace as JobWorkspace};
+pub use workspace::{ArtifactBundle, JobWorkspace, Limits};

@@ -18,10 +18,9 @@
 #![cfg(feature = "pdf")]
 use lopdf::{Object, Stream, dictionary};
 use omniattach_documents::pdf_tables::{
-    PdfTableDetector, PdfTableGrid, PdfTableSpan, convert_inspection, convert_pdf_table_bytes,
-    discover_pdf_tables_bytes,
+    PdfTableDetector, PdfTableGrid, PdfTableSpan, convert_inspection,
 };
-use omniattach_documents::{Error, Options, inspect_pdf_bytes};
+use omniattach_documents::{Error, Options};
 
 const GRID: &str = "50 100 m 250 100 l 50 130 m 250 130 l 50 160 m 250 160 l \
                     50 100 m 50 160 l 150 100 m 150 160 l 250 100 m 250 160 l S\n";
@@ -74,13 +73,15 @@ fn pdf(content: &str, page_extra: &[(&str, Object)]) -> Vec<u8> {
 
 /// The table grids found on page 1.
 fn discover(bytes: &[u8]) -> omniattach_documents::Result<Vec<PdfTableGrid>> {
-    let found = discover_pdf_tables_bytes("fixture.pdf", bytes, 1, &Options::default())?;
+    let found = omniattach_documents::Pdf::new("fixture.pdf", bytes, &Options::default())
+        .table_candidates(1)?;
     Ok(found.candidates.iter().map(|c| c.grid()).collect())
 }
 
 /// Candidate `candidate` of page 1 as Markdown.
 fn markdown(bytes: &[u8], candidate: usize) -> omniattach_documents::Result<String> {
-    convert_pdf_table_bytes("fixture.pdf", bytes, 1, candidate, &Options::default())
+    omniattach_documents::Pdf::new("fixture.pdf", bytes, &Options::default())
+        .table(1, candidate)
         .map(|r| r.markdown)
 }
 
@@ -97,7 +98,9 @@ fn rejected(result: omniattach_documents::Result<impl std::fmt::Debug>, needle: 
 
 /// The strict detectors declined with `needle`; only layout candidates remain.
 fn strict_declined(bytes: &[u8], needle: &str) {
-    let found = discover_pdf_tables_bytes("x", bytes, 1, &Options::default()).unwrap();
+    let found = omniattach_documents::Pdf::new("x", bytes, &Options::default())
+        .table_candidates(1)
+        .unwrap();
     assert!(
         found
             .warnings
@@ -160,8 +163,9 @@ mod stroked {
     #[test]
     fn lists_and_converts_exact_markdown_with_provenance() {
         let bytes = pdf(&format!("{GRID}{TEXT}"), &[]);
-        let found =
-            discover_pdf_tables_bytes("fixture.pdf", &bytes, 1, &Options::default()).unwrap();
+        let found = omniattach_documents::Pdf::new("fixture.pdf", &bytes, &Options::default())
+            .table_candidates(1)
+            .unwrap();
         assert_eq!(found.candidates.len(), 1);
         let c = &found.candidates[0];
         assert_eq!(
@@ -170,8 +174,9 @@ mod stroked {
         );
         assert_eq!(c.x_boundaries, vec![50., 150., 250.]);
         assert_eq!(c.y_boundaries, vec![100., 130., 160.]);
-        let result =
-            convert_pdf_table_bytes("fixture.pdf", &bytes, 1, 1, &Options::default()).unwrap();
+        let result = omniattach_documents::Pdf::new("fixture.pdf", &bytes, &Options::default())
+            .table(1, 1)
+            .unwrap();
         assert_eq!(result.markdown, EXPECTED);
         assert_eq!(result.source_sha256, found.source_sha256);
         assert_eq!(result.source_sequences.len(), 4);
@@ -182,7 +187,9 @@ mod stroked {
     fn manual_and_discovered_grids_agree() {
         let bytes = pdf(&format!("{GRID}{TEXT}"), &[]);
         let options = Options::default();
-        let report = inspect_pdf_bytes("fixture.pdf", &bytes, &options).unwrap();
+        let report = omniattach_documents::Pdf::new("fixture.pdf", &bytes, &options)
+            .inspect()
+            .unwrap();
         let manual = PdfTableGrid {
             page: 1,
             x_boundaries: vec![50., 150., 250.],
@@ -243,7 +250,7 @@ mod stroked {
     fn invalid_selections_are_rejected() {
         let bytes = pdf(&format!("{GRID}{TEXT}"), &[]);
         rejected(
-            discover_pdf_tables_bytes("x", &bytes, 0, &Options::default()),
+            omniattach_documents::Pdf::new("x", &bytes, &Options::default()).table_candidates(0),
             "page not found",
         );
         rejected(markdown(&bytes, 0), "one-based");
@@ -258,7 +265,9 @@ mod stroked {
             pdf(&format!("{GRID}{TEXT}"), &[("Rotate", 90.into())]),
             pdf(&format!("{GRID}{TEXT}"), &[("UserUnit", 2.into())]),
         ] {
-            let found = discover_pdf_tables_bytes("x", &bytes, 1, &Options::default()).unwrap();
+            let found = omniattach_documents::Pdf::new("x", &bytes, &Options::default())
+                .table_candidates(1)
+                .unwrap();
             assert!(found.warnings.iter().any(|w| w.contains("declined")));
             assert_eq!(found.candidates.len(), 1);
             assert_eq!(found.candidates[0].detector, PdfTableDetector::Layout);
@@ -273,8 +282,8 @@ mod stroked {
         let mut options = Options::default();
         options.limits.input_bytes = 10;
         assert!(matches!(
-            discover_pdf_tables_bytes("x", &bytes, 1, &options),
-            Err(Error::LimitExceeded(_))
+            omniattach_documents::Pdf::new("x", &bytes, &options).table_candidates(1),
+            Err(Error::Limit(_))
         ));
     }
 }
@@ -300,7 +309,9 @@ mod filled {
     #[test]
     fn section_heading_and_data_are_separate_candidates() {
         let bytes = pdf(&content(), &[]);
-        let found = discover_pdf_tables_bytes("x", &bytes, 1, &Options::default()).unwrap();
+        let found = omniattach_documents::Pdf::new("x", &bytes, &Options::default())
+            .table_candidates(1)
+            .unwrap();
         let columns: Vec<usize> = found
             .candidates
             .iter()
@@ -366,7 +377,9 @@ mod open_rows {
     #[test]
     fn spanning_label_is_extracted_once() {
         let bytes = pdf(&content(), &[]);
-        let found = discover_pdf_tables_bytes("x", &bytes, 1, &Options::default()).unwrap();
+        let found = omniattach_documents::Pdf::new("x", &bytes, &Options::default())
+            .table_candidates(1)
+            .unwrap();
         assert_eq!(found.candidates.len(), 1);
         let c = &found.candidates[0];
         assert_eq!(c.detector, PdfTableDetector::OpenRows);
@@ -376,7 +389,9 @@ mod open_rows {
             row_span: 2,
             column_span: 1
         }));
-        let result = convert_pdf_table_bytes("x", &bytes, 1, 1, &Options::default()).unwrap();
+        let result = omniattach_documents::Pdf::new("x", &bytes, &Options::default())
+            .table(1, 1)
+            .unwrap();
         assert_eq!(
             rows(&result.markdown),
             [
@@ -396,7 +411,9 @@ mod open_rows {
             &content().replace("230 100 0.5 120.5", "230 100 0.5 60"),
             &[],
         );
-        let found = discover_pdf_tables_bytes("x", &bytes, 1, &Options::default()).unwrap();
+        let found = omniattach_documents::Pdf::new("x", &bytes, &Options::default())
+            .table_candidates(1)
+            .unwrap();
         assert!(
             found
                 .candidates
@@ -429,7 +446,9 @@ mod layout {
 
     /// The single candidate of a page, which must come from the layout detector.
     fn only_layout(bytes: &[u8]) -> omniattach_documents::pdf_tables::PdfTableCandidate {
-        let found = discover_pdf_tables_bytes("x", bytes, 1, &Options::default()).unwrap();
+        let found = omniattach_documents::Pdf::new("x", bytes, &Options::default())
+            .table_candidates(1)
+            .unwrap();
         assert_eq!(found.candidates.len(), 1, "{found:?}");
         assert_eq!(found.candidates[0].detector, PdfTableDetector::Layout);
         found.candidates[0].clone()
@@ -440,7 +459,9 @@ mod layout {
     fn rule_only_table_on_a_page_with_images() {
         let bytes = pdf(BOOKTABS, &[]);
         only_layout(&bytes);
-        let result = convert_pdf_table_bytes("x", &bytes, 1, 1, &Options::default()).unwrap();
+        let result = omniattach_documents::Pdf::new("x", &bytes, &Options::default())
+            .table(1, 1)
+            .unwrap();
         assert_eq!(result.markdown, BOOKTABS_MD);
         assert_eq!(
             result.grid.text_assignment,
@@ -488,7 +509,9 @@ mod layout {
     #[test]
     fn scanned_page_hints_at_ocr() {
         let bytes = pdf("q 600 0 0 800 0 0 cm /Im1 Do Q\n", &[]);
-        let found = discover_pdf_tables_bytes("x", &bytes, 1, &Options::default()).unwrap();
+        let found = omniattach_documents::Pdf::new("x", &bytes, &Options::default())
+            .table_candidates(1)
+            .unwrap();
         assert!(found.candidates.is_empty());
         assert!(found.warnings.iter().any(|w| w.contains("OCR")));
     }
@@ -512,12 +535,16 @@ mod samples {
         page: u32,
     ) -> Vec<omniattach_documents::pdf_tables::PdfTableConversion> {
         let options = Options::default();
-        let found = discover_pdf_tables_bytes("sample.pdf", bytes, page, &options).unwrap();
+        let found = omniattach_documents::Pdf::new("sample.pdf", bytes, &options)
+            .table_candidates(page)
+            .unwrap();
         found
             .candidates
             .iter()
             .map(|c| {
-                convert_pdf_table_bytes("sample.pdf", bytes, page, c.candidate, &options).unwrap()
+                omniattach_documents::Pdf::new("sample.pdf", bytes, &options)
+                    .table(page, c.candidate)
+                    .unwrap()
             })
             .collect()
     }
@@ -618,8 +645,9 @@ mod samples {
         for (page, expected_rows, expected_spans) in
             [(2, 21, vec![1, 5, 5, 10]), (3, 14, vec![1, 7, 6])]
         {
-            let found =
-                discover_pdf_tables_bytes("sample.pdf", &bytes, page, &Options::default()).unwrap();
+            let found = omniattach_documents::Pdf::new("sample.pdf", &bytes, &Options::default())
+                .table_candidates(page)
+                .unwrap();
             assert_eq!(found.candidates.len(), 1, "page {page}");
             let c = &found.candidates[0];
             assert_eq!(c.x_boundaries.len(), 5);
@@ -779,30 +807,36 @@ mod samples {
         } in LAYOUT
         {
             let bytes = std::fs::read(dir.join(file)).unwrap();
-            let found = discover_pdf_tables_bytes(file, &bytes, page, &Options::default()).unwrap();
+            let found = omniattach_documents::Pdf::new(file, &bytes, &Options::default())
+                .table_candidates(page)
+                .unwrap();
             assert_eq!(found.candidates.len(), count, "{file} p{page}");
             let c = &found.candidates[candidate - 1];
             assert_eq!(c.detector, PdfTableDetector::Layout, "{file}");
             assert_eq!(c.rotation, rotation, "{file}");
             assert_eq!(c.x_boundaries.len() - 1, columns, "{file}");
             assert_eq!(c.y_boundaries.len() - 1, rows_expected, "{file}");
-            let result =
-                convert_pdf_table_bytes(file, &bytes, page, candidate, &Options::default())
-                    .unwrap();
+            let result = omniattach_documents::Pdf::new(file, &bytes, &Options::default())
+                .table(page, candidate)
+                .unwrap();
             let table = rows(&result.markdown);
             assert_eq!(&table[0][..header.len()], header, "{file}");
         }
         // Every rotated page of the chapter's Table 5.1 is found.
         let bytes = std::fs::read(dir.join("06-cyberbullying.pdf")).unwrap();
         for page in 6..=18 {
-            let found = discover_pdf_tables_bytes("06", &bytes, page, &Options::default()).unwrap();
+            let found = omniattach_documents::Pdf::new("06", &bytes, &Options::default())
+                .table_candidates(page)
+                .unwrap();
             assert_eq!(found.candidates.len(), 1, "page {page}");
             assert_eq!(found.candidates[0].rotation, 90, "page {page}");
         }
         // Scanned pages yield nothing natively and point at the OCR path.
         for file in ["05-bluetoothlow.pdf", "11-starcraft.pdf", "12-tarot.pdf"] {
             let bytes = std::fs::read(dir.join(file)).unwrap();
-            let found = discover_pdf_tables_bytes(file, &bytes, 1, &Options::default()).unwrap();
+            let found = omniattach_documents::Pdf::new(file, &bytes, &Options::default())
+                .table_candidates(1)
+                .unwrap();
             assert!(found.candidates.is_empty(), "{file}");
             assert!(found.warnings.iter().any(|w| w.contains("OCR")), "{file}");
         }
@@ -859,7 +893,9 @@ fn plot_form_xobject_rules_are_not_read_as_a_table() {
     // rules, so the form is not inlined and only text alignment remains.
     let curve = "50 100 m 100 200 150 50 250 160 c S\n";
     let bytes = pdf_with_form(&format!("{GRID}{curve}{TEXT}"));
-    let found = discover_pdf_tables_bytes("fixture.pdf", &bytes, 1, &Options::default()).unwrap();
+    let found = omniattach_documents::Pdf::new("fixture.pdf", &bytes, &Options::default())
+        .table_candidates(1)
+        .unwrap();
     // Strict detectors see the unexpanded `Do` and decline; layout sees
     // no rules, so any table it reports comes from text alone.
     assert!(
@@ -869,12 +905,12 @@ fn plot_form_xobject_rules_are_not_read_as_a_table() {
             .all(|c| c.detector == PdfTableDetector::Layout),
         "{found:?}"
     );
-    let ruled_form = discover_pdf_tables_bytes(
+    let ruled_form = omniattach_documents::Pdf::new(
         "fixture.pdf",
         &pdf_with_form(&format!("{GRID}{TEXT}")),
-        1,
         &Options::default(),
     )
+    .table_candidates(1)
     .unwrap();
     assert!(
         ruled_form

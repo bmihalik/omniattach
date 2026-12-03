@@ -10,10 +10,9 @@
 use super::latex::{self, Style};
 use super::layout::{self, Bar, Glyph};
 use crate::pdf_tables::rules::Rule;
-use crate::{Error, Options, PdfBounds, PdfElementKind, Result, inspect_pdf_bytes};
+use crate::{Error, Options, PdfBounds, PdfElementKind, Result, pdf::inspect_pdf_bytes};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
-use std::path::Path;
 
 /// Output schema of [`PdfEquationScan`].
 pub const NATIVE_EQUATION_SCHEMA: &str = "omniattach/pdf-native-equations/0.2";
@@ -72,25 +71,8 @@ fn display_default() -> bool {
     true
 }
 
-/// Find display equations in `page` (all pages when `None`) of a PDF file.
-pub fn find_pdf_equations(
-    path: &Path,
-    page: Option<u32>,
-    options: &Options,
-) -> Result<PdfEquationScan> {
-    let length = std::fs::metadata(path)?.len();
-    if length > options.limits.input_bytes as u64 {
-        return Err(Error::LimitExceeded("input bytes".into()));
-    }
-    let bytes = std::fs::read(path)?;
-    let name = path
-        .file_name()
-        .map_or_else(|| "input.pdf".into(), |n| n.to_string_lossy().into_owned());
-    find_pdf_equations_bytes(&name, &bytes, page, options)
-}
-
 /// Find display equations in `page` (all pages when `None`) of PDF bytes.
-pub fn find_pdf_equations_bytes(
+pub(crate) fn find_pdf_equations_bytes(
     name: &str,
     bytes: &[u8],
     page: Option<u32>,

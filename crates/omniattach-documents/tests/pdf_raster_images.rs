@@ -74,7 +74,9 @@ fn raw_and_flate_gray_rgb_round_trip_pixels_and_reuse_asset() {
                 None,
                 false,
             );
-            let doc = extract_pdf_with_images("raster.pdf", &pdf, &Options::default()).unwrap();
+            let doc = omniattach_documents::Pdf::new("raster.pdf", &pdf, &Options::default())
+                .document_with_images()
+                .unwrap();
             assert_eq!(doc.assets.len(), 1);
             assert_eq!(doc.blocks.len(), 2);
             let asset = &doc.assets[0];
@@ -116,7 +118,9 @@ fn malformed_or_unsupported_rasters_are_diagnosed_without_links() {
         fixture("DeviceRGB", None, &[0; 6], 2, 1, Some("DecodeParms"), false),
         fixture("DeviceRGB", None, &[0; 6], 2, 1, Some("SMask"), false),
     ] {
-        let doc = extract_pdf_with_images("unsupported.pdf", &pdf, &Options::default()).unwrap();
+        let doc = omniattach_documents::Pdf::new("unsupported.pdf", &pdf, &Options::default())
+            .document_with_images()
+            .unwrap();
         assert!(doc.assets.is_empty());
         assert!(!doc.to_markdown().contains("!["));
         assert!(
@@ -134,15 +138,19 @@ fn dimensions_and_cumulative_decoded_bytes_are_bounded() {
     options.limits.archive_bytes = 128;
     let huge = fixture("DeviceRGB", None, &[], 100000, 100000, None, false);
     assert!(matches!(
-        extract_pdf_with_images("huge.pdf", &huge, &options),
-        Err(Error::LimitExceeded(_))
+        omniattach_documents::Pdf::new("huge.pdf", &huge, &options).document_with_images(),
+        Err(Error::Limit(_))
     ));
     options.limits.archive_bytes = 4096;
     let raw = vec![0; 3000];
     let shared = fixture("DeviceRGB", None, &raw, 1000, 1, None, false);
-    assert!(extract_pdf_with_images("shared.pdf", &shared, &options).is_ok());
+    assert!(
+        omniattach_documents::Pdf::new("shared.pdf", &shared, &options)
+            .document_with_images()
+            .is_ok()
+    );
     let distinct = fixture("DeviceRGB", None, &raw, 1000, 1, None, true);
     assert!(
-        matches!(extract_pdf_with_images("distinct.pdf", &distinct, &options), Err(Error::LimitExceeded(message)) if message.contains("decoded raster"))
+        matches!(omniattach_documents::Pdf::new("distinct.pdf", &distinct, &options).document_with_images(), Err(Error::Limit(message)) if message.contains("decoded raster"))
     );
 }

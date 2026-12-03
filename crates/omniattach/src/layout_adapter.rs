@@ -177,42 +177,26 @@ impl<B: Backend + 'static> Converter for LayoutConverter<B> {
 }
 
 impl OmniAttachBuilder {
-    /// Register the configured MinerU profile without starting a process.
-    pub fn with_mineru(self, backend: backends::MinerU) -> Result<Self> {
-        self.with_mineru_runner(backend, Arc::new(backends::ProcessRunner))
+    /// Adds MinerU as a PDF layout route. No process is started.
+    pub fn mineru(self, backend: backends::MinerU) -> Self {
+        self.layout_backend(backend)
     }
 
-    /// Adds MinerU as a PDF layout route, running through `runner`.
-    pub fn with_mineru_runner(
-        self,
-        backend: backends::MinerU,
-        runner: Arc<dyn Runner>,
-    ) -> Result<Self> {
-        self.with_layout_backend(backend, runner)
+    /// Adds Marker as a PDF layout route. No process is started.
+    pub fn marker(self, backend: backends::Marker) -> Self {
+        self.layout_backend(backend)
     }
 
-    /// Register the configured Marker adapter without starting a process.
-    pub fn with_marker(self, backend: backends::Marker) -> Result<Self> {
-        self.with_marker_runner(backend, Arc::new(backends::ProcessRunner))
-    }
-
-    /// Adds Marker as a PDF layout route, running through `runner`.
-    pub fn with_marker_runner(
-        self,
-        backend: backends::Marker,
-        runner: Arc<dyn Runner>,
-    ) -> Result<Self> {
-        self.with_layout_backend(backend, runner)
-    }
-
-    /// Registers a layout backend as an external PDF route for extraction, Markdown and layout
+    /// Adds a layout backend as an external PDF route for extraction, Markdown and layout
     /// goals.
-    fn with_layout_backend<B: Backend + 'static>(
-        self,
-        backend: B,
-        runner: Arc<dyn Runner>,
-    ) -> Result<Self> {
-        let id = backend.id().to_owned();
-        self.register(Route::new(id, vec![Format::Pdf], vec![Goal::Extract, Goal::Markdown, Goal::PdfLayout, Goal::PdfScientific], ExecutionKind::External).described("Explicit model-based PDF conversion with a relocatable Markdown/image/JSON package; no automatic fallback"), LayoutConverter { backend, runner })
+    fn layout_backend<B: Backend + 'static>(self, backend: B) -> Self {
+        self.add(move |setup| {
+            let id = backend.id().to_owned();
+            Ok(vec![(
+                Route::new(id, vec![Format::Pdf], vec![Goal::Extract, Goal::Markdown, Goal::PdfLayout, Goal::PdfScientific], ExecutionKind::External)
+                    .with_description("Explicit model-based PDF conversion with a relocatable Markdown/image/JSON package; no automatic fallback"),
+                Arc::new(LayoutConverter { backend, runner: setup.runner.clone() }),
+            )])
+        })
     }
 }

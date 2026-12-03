@@ -330,9 +330,6 @@ mod tests {
     fn honors_limits() {
         let mut o = Options::default();
         o.limits.cells = 0;
-        assert!(matches!(
-            find(&filled(), &o),
-            Err(crate::Error::LimitExceeded(_))
-        ));
+        assert!(matches!(find(&filled(), &o), Err(crate::Error::Limit(_))));
     }
 }

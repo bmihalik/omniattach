@@ -98,7 +98,9 @@ fn predictor15_pdf_round_trips_gray_rgb_pixels_and_reuses_asset() {
         ),
     ] {
         let bytes = fixture(image);
-        let doc = extract_pdf_with_images("predictor.pdf", &bytes, &Options::default()).unwrap();
+        let doc = omniattach_documents::Pdf::new("predictor.pdf", &bytes, &Options::default())
+            .document_with_images()
+            .unwrap();
         assert_eq!(paragraph_text(&doc), vec!["before", "between", "after"]);
         assert_eq!(doc.assets.len(), 1);
         assert_eq!(doc.blocks.len(), 5);
@@ -168,7 +170,9 @@ fn rejected_predictor_images_keep_text_boundaries_without_dangling_links() {
         array_params,
     ] {
         let doc =
-            extract_pdf_with_images("rejected.pdf", &fixture(image), &Options::default()).unwrap();
+            omniattach_documents::Pdf::new("rejected.pdf", &fixture(image), &Options::default())
+                .document_with_images()
+                .unwrap();
         assert_eq!(paragraph_text(&doc), vec!["before", "between", "after"]);
         assert_eq!(doc.blocks.len(), 3);
         assert!(doc.assets.is_empty());

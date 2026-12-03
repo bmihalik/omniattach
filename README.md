@@ -20,7 +20,6 @@ Default CLI builds include document, PDF, EPUB, MOBI and experimental AZW3 extra
 
 | Package | Version | Role |
 |---|---|---|
-| omniattach-core | 0.1.0 | Shared contracts |
 | omniattach-documents | 0.4.0 | Local parsing and semantic projections |
 | omniattach-backends | 0.2.0 | Installed subprocess-tool adapters |
 | omniattach | 0.4.0 | Route planning, staging and export facade |

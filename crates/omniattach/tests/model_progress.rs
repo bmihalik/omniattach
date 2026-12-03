@@ -3,7 +3,7 @@
 
 //! Tests for model download progress events.
 #![cfg(feature = "backends")]
-use omniattach::{model_progress::*, model_store::*};
+use omniattach::model_store::*;
 use std::sync::Mutex;
 
 /// An offline miss ends with one structured failure event.

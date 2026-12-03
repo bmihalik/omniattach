@@ -84,7 +84,7 @@ pub(crate) fn plain(
             let content = line.trim_end_matches(['\n', '\r']);
             if !content.trim().is_empty() {
                 if doc.blocks.len() >= options.limits.blocks {
-                    return Err(Error::LimitExceeded("text blocks".into()));
+                    return Err(Error::Limit("text blocks".into()));
                 }
                 doc.paragraph(
                     BlockKind::Paragraph,
@@ -126,7 +126,7 @@ pub(crate) fn delimited(
         let record = result?;
         count += record.len();
         if count > options.limits.cells {
-            return Err(Error::LimitExceeded("CSV cells".into()));
+            return Err(Error::Limit("CSV cells".into()));
         }
         if index == 0 && options.csv_has_headers {
             table.columns = record.iter().map(str::to_owned).collect();
@@ -156,7 +156,7 @@ pub(crate) fn delimited(
         );
     }
     if table.rows.len().saturating_mul(table.columns.len()) > options.limits.cells {
-        return Err(Error::LimitExceeded("padded CSV cells".into()));
+        return Err(Error::Limit("padded CSV cells".into()));
     }
     for row in &mut table.rows {
         row.resize(table.columns.len(), Cell::default());
@@ -216,7 +216,7 @@ pub(crate) fn markdown(doc: &mut Document, text: &str, options: &Options) -> Res
     let mut stripped_html = false;
     for (event, range) in Parser::new_ext(text, flags).into_offset_iter() {
         if doc.blocks.len() >= options.limits.blocks {
-            return Err(Error::LimitExceeded("Markdown blocks".into()));
+            return Err(Error::Limit("Markdown blocks".into()));
         }
         if let Some(p) = &mut pending {
             p.end = range.end;
@@ -242,7 +242,7 @@ pub(crate) fn markdown(doc: &mut Document, text: &str, options: &Options) -> Res
                 cell = Some(String::new());
                 cell_count += 1;
                 if cell_count > options.limits.cells {
-                    return Err(Error::LimitExceeded("Markdown cells".into()));
+                    return Err(Error::Limit("Markdown cells".into()));
                 }
             }
             Event::End(TagEnd::TableCell) => row.push(Cell::text(cell.take().unwrap_or_default())),

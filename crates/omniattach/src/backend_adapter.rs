@@ -16,18 +16,10 @@ pub struct ExternalAdapter<B> {
 }
 
 impl<B> ExternalAdapter<B> {
-    /// Wraps a backend that runs its tools as local processes.
-    pub fn new(backend: B) -> Self {
-        Self {
-            backend,
-            runner: Arc::new(omniattach_backends::ProcessRunner),
-        }
-    }
-
-    /// Uses another command runner (for tests or sandboxes).
-    pub fn with_runner(mut self, runner: Arc<dyn Runner>) -> Self {
-        self.runner = runner;
-        self
+    /// Wraps a backend whose tools run through `runner`, usually
+    /// [`omniattach_backends::ProcessRunner`].
+    pub fn new(backend: B, runner: Arc<dyn Runner>) -> Self {
+        Self { backend, runner }
     }
 }
 
@@ -104,147 +96,132 @@ impl<B: Backend + 'static> Converter for ExternalAdapter<B> {
 }
 
 impl OmniAttachBuilder {
-    /// Adds installed-tool contracts, WITHOUT probing or starting any tool.
-    /// Model-dependent ASR registration is deliberately separate.
-    pub fn with_external_defaults(self) -> Result<Self> {
-        use omniattach_backends::*;
-        let b = self.register(
-            Route::new(
-                "poppler",
-                vec![Format::Pdf],
-                vec![Goal::Extract],
-                ExecutionKind::External,
-            ),
-            ExternalAdapter::new(Poppler::default()),
-        )?;
-        let b = b.register(
-            Route::new(
-                "tesseract",
-                vec![Format::Image],
-                vec![Goal::Ocr],
-                ExecutionKind::External,
-            ),
-            ExternalAdapter::new(Tesseract::default()),
-        )?;
-        let b = b.register(
-            Route::new(
-                "ffmpeg-audio",
-                vec![Format::Audio, Format::Video],
-                vec![Goal::Normalize],
-                ExecutionKind::External,
-            ),
-            ExternalAdapter::new(FfmpegAudio::default()),
-        )?;
-        let b = b.register(
-            Route::new(
-                "ffmpeg-frames",
-                vec![Format::Video],
-                vec![Goal::VideoFrames],
-                ExecutionKind::External,
-            ),
-            ExternalAdapter::new(FfmpegFrames::default()),
-        )?;
-        let b = b.register(
-            Route::new(
-                "ffprobe",
-                vec![Format::Audio, Format::Video],
-                vec![Goal::MediaProbe],
-                ExecutionKind::External,
-            ),
-            ExternalAdapter::new(Ffprobe::default()),
-        )?;
-        let b = b.register(
-            Route::new(
-                "office-to-docx",
-                vec![Format::Doc, Format::Rtf],
-                vec![Goal::Normalize],
-                ExecutionKind::External,
-            ),
-            ExternalAdapter::new(LibreOffice::new(OfficeFormat::Docx)),
-        )?;
-        let b = b.register(
-            Route::new(
-                "office-to-pptx",
-                vec![Format::Ppt],
-                vec![Goal::Normalize],
-                ExecutionKind::External,
-            ),
-            ExternalAdapter::new(LibreOffice::new(OfficeFormat::Pptx)),
-        )?;
-        b.register(
-            Route::new(
-                "office-to-xlsx",
-                vec![Format::Xls],
-                vec![Goal::Normalize],
-                ExecutionKind::External,
-            ),
-            ExternalAdapter::new(LibreOffice::new(OfficeFormat::Xlsx)),
-        )
+    /// Adds routes for installed local tools: Poppler, Tesseract, FFmpeg, ffprobe and
+    /// LibreOffice. No tool is probed or started. Transcription is separate
+    /// ([`Self::whisper_cpp`]) because it needs a model.
+    pub fn external_tools(self) -> Self {
+        use omniattach_backends::{
+            FfmpegAudio, FfmpegFrames, Ffprobe, LibreOffice, OfficeFormat, Poppler, Tesseract,
+        };
+        self.add(|setup| {
+            let route = |id: &str, formats: Vec<Format>, goal: Goal| {
+                Route::new(id, formats, vec![goal], ExecutionKind::External)
+            };
+            /// The backend as a converter running through the builder's runner.
+            fn adapter<B: Backend + 'static>(
+                backend: B,
+                runner: &Arc<dyn Runner>,
+            ) -> Arc<dyn Converter> {
+                Arc::new(ExternalAdapter::new(backend, runner.clone()))
+            }
+            let r = &setup.runner;
+            Ok(vec![
+                (
+                    route("poppler", vec![Format::Pdf], Goal::Extract),
+                    adapter(Poppler::default(), r),
+                ),
+                (
+                    route("tesseract", vec![Format::Image], Goal::Ocr),
+                    adapter(Tesseract::default(), r),
+                ),
+                (
+                    route(
+                        "ffmpeg-audio",
+                        vec![Format::Audio, Format::Video],
+                        Goal::Normalize,
+                    ),
+                    adapter(FfmpegAudio::default(), r),
+                ),
+                (
+                    route("ffmpeg-frames", vec![Format::Video], Goal::VideoFrames),
+                    adapter(FfmpegFrames::default(), r),
+                ),
+                (
+                    route(
+                        "ffprobe",
+                        vec![Format::Audio, Format::Video],
+                        Goal::MediaProbe,
+                    ),
+                    adapter(Ffprobe::default(), r),
+                ),
+                (
+                    route(
+                        "office-to-docx",
+                        vec![Format::Doc, Format::Rtf],
+                        Goal::Normalize,
+                    ),
+                    adapter(LibreOffice::new(OfficeFormat::Docx), r),
+                ),
+                (
+                    route("office-to-pptx", vec![Format::Ppt], Goal::Normalize),
+                    adapter(LibreOffice::new(OfficeFormat::Pptx), r),
+                ),
+                (
+                    route("office-to-xlsx", vec![Format::Xls], Goal::Normalize),
+                    adapter(LibreOffice::new(OfficeFormat::Xlsx), r),
+                ),
+            ])
+        })
     }
 
     /// Adds a transcription route for audio and video using whisper.cpp with `model` and
     /// `language`.
-    pub fn with_whisper_cpp(
-        self,
-        model: impl Into<PathBuf>,
-        language: impl Into<String>,
-    ) -> Result<Self> {
+    pub fn whisper_cpp(self, model: impl Into<PathBuf>, language: impl Into<String>) -> Self {
         let mut backend = omniattach_backends::WhisperCpp::new(model);
         backend.language = language.into();
-        self.register(
-            Route::new(
-                "whisper-cpp",
-                vec![Format::Audio, Format::Video],
-                vec![Goal::Transcribe],
-                ExecutionKind::External,
-            ),
-            ExternalAdapter::new(backend),
-        )
+        self.add(move |setup| {
+            Ok(vec![(
+                Route::new(
+                    "whisper-cpp",
+                    vec![Format::Audio, Format::Video],
+                    vec![Goal::Transcribe],
+                    ExecutionKind::External,
+                ),
+                Arc::new(ExternalAdapter::new(backend, setup.runner.clone())),
+            )])
+        })
     }
 }
 
 #[cfg(feature = "documents")]
 impl OmniAttachBuilder {
-    /// Legacy Office extraction: LibreOffice converts to OOXML, then omniattach-documents extracts it.
-    /// Registration does not probe LibreOffice.
-    pub fn with_legacy_office_pipelines(self) -> Result<Self> {
-        self.with_legacy_office_pipelines_runner(Arc::new(omniattach_backends::ProcessRunner))
-    }
-
-    /// Registers legacy Office extraction pipelines with an injected [`Runner`].
-    pub fn with_legacy_office_pipelines_runner(self, runner: Arc<dyn Runner>) -> Result<Self> {
+    /// Adds legacy Office extraction: LibreOffice converts `.doc`, `.rtf` and `.ppt` to OOXML,
+    /// then the document readers extract it. Registration does not probe LibreOffice.
+    pub fn legacy_office(self) -> Self {
+        use crate::documents_defaults::DocumentConverter;
         use omniattach_backends::{LibreOffice, OfficeFormat};
-        let goals = vec![Goal::Extract, Goal::Markdown, Goal::Tables];
-        let b = self.register(
-            Route::new(
-                "legacy-doc-rtf",
-                vec![Format::Doc, Format::Rtf],
-                goals.clone(),
-                ExecutionKind::External,
-            )
-            .described("LibreOffice .doc/.rtf to DOCX, then omniattach-documents"),
-            ArtifactPipeline::new(
-                ExternalAdapter::new(LibreOffice::new(OfficeFormat::Docx))
-                    .with_runner(runner.clone()),
-                crate::documents_defaults::DocumentConverter::new(),
-                Goal::Normalize,
-                Format::Docx,
-            ),
-        )?;
-        b.register(
-            Route::new(
-                "legacy-ppt",
-                vec![Format::Ppt],
-                goals,
-                ExecutionKind::External,
-            )
-            .described("LibreOffice .ppt to PPTX, then omniattach-documents"),
-            ArtifactPipeline::new(
-                ExternalAdapter::new(LibreOffice::new(OfficeFormat::Pptx)).with_runner(runner),
-                crate::documents_defaults::DocumentConverter::new(),
-                Goal::Normalize,
-                Format::Pptx,
-            ),
-        )
+        self.add(|setup| {
+            let goals = vec![Goal::Extract, Goal::Markdown, Goal::Tables];
+            let pipeline = |target: OfficeFormat, format: Format| -> Arc<dyn Converter> {
+                Arc::new(ArtifactPipeline::new(
+                    ExternalAdapter::new(LibreOffice::new(target), setup.runner.clone()),
+                    DocumentConverter::new(setup),
+                    Goal::Normalize,
+                    format,
+                ))
+            };
+            Ok(vec![
+                (
+                    Route::new(
+                        "legacy-doc-rtf",
+                        vec![Format::Doc, Format::Rtf],
+                        goals.clone(),
+                        ExecutionKind::External,
+                    )
+                    .with_description("LibreOffice .doc/.rtf to DOCX, then omniattach-documents"),
+                    pipeline(OfficeFormat::Docx, Format::Docx),
+                ),
+                (
+                    Route::new(
+                        "legacy-ppt",
+                        vec![Format::Ppt],
+                        goals,
+                        ExecutionKind::External,
+                    )
+                    .with_description("LibreOffice .ppt to PPTX, then omniattach-documents"),
+                    pipeline(OfficeFormat::Pptx, Format::Pptx),
+                ),
+            ])
+        })
     }
 }

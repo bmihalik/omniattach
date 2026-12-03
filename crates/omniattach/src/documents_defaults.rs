@@ -16,22 +16,14 @@ pub(crate) struct DocumentConverter {
 }
 
 impl DocumentConverter {
-    /// A document converter running OCR tools as local processes.
-    pub(crate) fn new() -> Self {
+    /// A document converter using the builder's runner and equation worker.
+    #[allow(unused_variables)]
+    pub(crate) fn new(setup: &crate::engine::Setup) -> Self {
         Self {
             #[cfg(feature = "backends")]
-            runner: std::sync::Arc::new(omniattach_backends::ProcessRunner),
+            runner: setup.runner.clone(),
             #[cfg(feature = "backends")]
-            formula: None,
-        }
-    }
-
-    /// A document converter running OCR tools through `runner`.
-    #[cfg(feature = "backends")]
-    pub(crate) fn with_runner(runner: std::sync::Arc<dyn omniattach_backends::Runner>) -> Self {
-        Self {
-            runner,
-            formula: None,
+            formula: setup.formula_worker.clone(),
         }
     }
 }
@@ -479,50 +471,15 @@ impl DocumentConverter {
 }
 
 impl OmniAttachBuilder {
-    /// Document routes whose PDF conversion can recognize equation images
-    /// with `config` when a request sets `pdf_image_equations` (and the job
-    /// allows external execution). Use instead of [`Self::with_document_defaults`].
-    #[cfg(feature = "backends")]
-    pub fn with_document_defaults_and_formula_worker(
-        self,
-        config: omniattach_backends::FormulaWorkerConfig,
-    ) -> Result<Self> {
-        config.validate()?;
-        let mut converter = DocumentConverter::new();
-        converter.formula = Some(config);
-        self.with_document_converter(converter)
-    }
-
-    /// [`Self::with_document_defaults_and_formula_worker`] with an injected runner.
-    #[cfg(feature = "backends")]
-    pub fn with_document_defaults_and_formula_worker_runner(
-        self,
-        config: omniattach_backends::FormulaWorkerConfig,
-        runner: std::sync::Arc<dyn omniattach_backends::Runner>,
-    ) -> Result<Self> {
-        config.validate()?;
-        let mut converter = DocumentConverter::with_runner(runner);
-        converter.formula = Some(config);
-        self.with_document_converter(converter)
-    }
-
-    /// Adds the `documents` route with local OCR tools.
-    pub fn with_document_defaults(self) -> Result<Self> {
-        self.with_document_converter(DocumentConverter::new())
-    }
-
-    /// Adds the `documents` route, running OCR tools through `runner`.
-    #[cfg(feature = "backends")]
-    pub fn with_document_defaults_runner(
-        self,
-        runner: std::sync::Arc<dyn omniattach_backends::Runner>,
-    ) -> Result<Self> {
-        self.with_document_converter(DocumentConverter::with_runner(runner))
-    }
-
-    /// Registers `converter` as the `documents` route.
-    fn with_document_converter(self, converter: DocumentConverter) -> Result<Self> {
-        self.register(Route::new("documents",vec![Format::Docx,Format::Pptx,Format::Odt,Format::Odp,Format::Xlsx,Format::Xls,Format::Ods,Format::Epub,Format::Mobi,Format::Azw3,Format::Pdf,Format::Html,Format::Csv,Format::Tsv,Format::Json,Format::JsonLines,Format::Xml],vec![Goal::Extract,Goal::Markdown,Goal::Tables],ExecutionKind::InProcess).described("omniattach-documents: Office (DOCX, PPTX, XLSX, XLS), ODF, EPUB, MOBI, experimental AZW3, PDF, HTML, CSV, JSON; XML with the xml_table mapping option"),converter)
+    /// Adds the `documents` route: Office, ODF, ebooks, PDF, HTML, CSV, JSON and XML read in
+    /// process. OCR and equation recognition run only when a request asks for them.
+    pub fn documents(self) -> Self {
+        self.add(|setup| {
+            Ok(vec![(
+                Route::new("documents",vec![Format::Docx,Format::Pptx,Format::Odt,Format::Odp,Format::Xlsx,Format::Xls,Format::Ods,Format::Epub,Format::Mobi,Format::Azw3,Format::Pdf,Format::Html,Format::Csv,Format::Tsv,Format::Json,Format::JsonLines,Format::Xml],vec![Goal::Extract,Goal::Markdown,Goal::Tables],ExecutionKind::InProcess).with_description("omniattach-documents: Office (DOCX, PPTX, XLSX, XLS), ODF, EPUB, MOBI, experimental AZW3, PDF, HTML, CSV, JSON; XML with the xml_table mapping option"),
+                std::sync::Arc::new(DocumentConverter::new(setup)),
+            )])
+        })
     }
 }
 
@@ -639,8 +596,8 @@ mod option_tests {
     #[test]
     fn native_errors_are_not_flattened() {
         assert!(matches!(
-            document_error(omniattach_documents::Error::LimitExceeded("fixture".into())),
-            Error::Document(omniattach_documents::Error::LimitExceeded(_))
+            document_error(omniattach_documents::Error::Limit("fixture".into())),
+            Error::Document(omniattach_documents::Error::Limit(_))
         ));
         assert!(matches!(
             document_error(omniattach_documents::Error::InvalidInput("fixture".into())),

@@ -57,6 +57,6 @@ fn input_limit_applies_before_ebook_parsing() {
     options.limits.input_bytes = 1;
     assert!(matches!(
         extract_bytes("book.mobi", b"too big", &options),
-        Err(Error::LimitExceeded(_))
+        Err(Error::Limit(_))
     ));
 }

@@ -95,7 +95,7 @@ impl Converter for TextConverter {
 }
 
 /// Registers the `portable-text` route.
-pub(crate) fn register(builder: OmniAttachBuilder) -> Result<OmniAttachBuilder> {
+pub(crate) fn register(builder: OmniAttachBuilder) -> OmniAttachBuilder {
     builder.register(
         Route::new(
             "portable-text",
@@ -103,7 +103,7 @@ pub(crate) fn register(builder: OmniAttachBuilder) -> Result<OmniAttachBuilder> 
             vec![Goal::Extract, Goal::Markdown],
             ExecutionKind::InProcess,
         )
-        .described("Strict UTF-8/UTF-16 text; optional Markdown artifact"),
+        .with_description("Strict UTF-8/UTF-16 text; optional Markdown artifact"),
         TextConverter,
     )
 }

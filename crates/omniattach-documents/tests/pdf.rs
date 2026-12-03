@@ -155,7 +155,7 @@ fn form_cycles_and_invocation_budget_fail_explicitly() {
     options.limits.pdf_form_invocations = 1;
     assert!(matches!(
         extract_bytes("forms.pdf", &bytes, &options),
-        Err(Error::LimitExceeded(m)) if m.contains("pdf_form_invocations")
+        Err(Error::Limit(m)) if m.contains("pdf_form_invocations")
     ));
     options.limits.pdf_form_invocations = 2;
     assert!(extract_bytes("forms.pdf", &bytes, &options).is_ok());
@@ -200,7 +200,7 @@ fn missing_font_is_counted_and_limits_are_not_silent() {
     options.limits.xml_nodes = 1;
     assert!(matches!(
         extract_bytes("limited.pdf", &bytes, &options),
-        Err(Error::LimitExceeded(_))
+        Err(Error::Limit(_))
     ));
 }
 

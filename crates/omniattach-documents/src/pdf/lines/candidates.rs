@@ -167,7 +167,7 @@ impl Collector {
     /// Adds an element with the next sequence number, within the limit.
     fn push(&mut self, mut element: PdfElement) -> Result<usize> {
         if self.elements.len() >= self.max {
-            return Err(Error::LimitExceeded("PDF inspection elements".into()));
+            return Err(Error::Limit("PDF inspection elements".into()));
         }
         element.sequence = self.elements.len() + 1;
         let sequence = element.sequence;
@@ -331,7 +331,7 @@ impl PathTrace {
         Self::valid(point)?;
         if let Some(previous) = self.current {
             if self.segments.len() >= self.max {
-                return Err(Error::LimitExceeded("PDF inspection path segments".into()));
+                return Err(Error::Limit("PDF inspection path segments".into()));
             }
             self.segments.push((previous, point));
         }

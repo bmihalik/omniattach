@@ -4,7 +4,7 @@
 //! Tests for the `ocr` option of the documents route on scanned PDFs, with fake pdftoppm and
 //! tesseract.
 #![cfg(all(feature = "documents", feature = "backends"))]
-use omniattach::{ConversionRequest, Error, FacadeContext, Goal, OmniAttach};
+use omniattach::{Context, ConversionRequest, Error, Goal, OmniAttach};
 use std::{path::PathBuf, sync::Arc, time::Duration};
 
 /// A one-page PDF without text.
@@ -81,12 +81,12 @@ fn pdf_without_ocr_option_yields_no_text_and_page_without_text_warning() {
     let pdf = dir.path().join("scan.pdf");
     std::fs::write(&pdf, blank_pdf()).expect("write blank pdf");
     let engine = OmniAttach::builder()
-        .with_document_defaults()
-        .expect("document routes register")
-        .build();
+        .documents()
+        .build()
+        .expect("document routes register");
     let request = ConversionRequest::new(&pdf, Goal::Extract).with_route("documents");
     let bundle = engine
-        .convert(&request, &FacadeContext::default())
+        .convert(&request, &Context::default())
         .expect("default conversion succeeds");
     assert!(bundle.plain_text().trim().is_empty());
     assert!(
@@ -105,14 +105,15 @@ fn pdf_ocr_route_with_fake_runner_recognizes_words_without_tools() {
     let pdf = dir.path().join("scan.pdf");
     std::fs::write(&pdf, blank_pdf()).expect("write blank pdf");
     let engine = OmniAttach::builder()
-        .with_document_defaults_runner(Arc::new(FakeOcrRunner))
-        .expect("document routes register")
-        .build();
+        .runner(Arc::new(FakeOcrRunner))
+        .documents()
+        .build()
+        .expect("document routes register");
     let request = ConversionRequest::new(&pdf, Goal::Extract)
         .with_route("documents")
         .with_options(serde_json::json!({"ocr": true}));
     let bundle = engine
-        .convert(&request, &FacadeContext::default())
+        .convert(&request, &Context::default())
         .expect("fake OCR conversion succeeds");
     assert!(bundle.plain_text().contains("Scanned words"));
     assert!(
@@ -153,9 +154,9 @@ fn pdf_ocr_validates_language_and_dpi_options() {
     let pdf = dir.path().join("scan.pdf");
     std::fs::write(&pdf, blank_pdf()).expect("write blank pdf");
     let engine = OmniAttach::builder()
-        .with_document_defaults()
-        .expect("document routes register")
-        .build();
+        .documents()
+        .build()
+        .expect("document routes register");
     for bad in [
         serde_json::json!({"ocr_dpi": 200}),
         serde_json::json!({"ocr": true, "ocr_dpi": 10}),
@@ -168,7 +169,7 @@ fn pdf_ocr_validates_language_and_dpi_options() {
             .with_options(bad.clone());
         assert!(
             matches!(
-                engine.convert(&req, &FacadeContext::default()),
+                engine.convert(&req, &Context::default()),
                 Err(Error::Configuration(_))
             ),
             "expected Configuration error for {bad}"
@@ -187,12 +188,12 @@ fn pdf_ocr_option_recognizes_scanned_pages() {
     let expected =
         std::env::var("OMNIATTACH_EXPECTED_OCR_TEXT").expect("set OMNIATTACH_EXPECTED_OCR_TEXT");
     let engine = OmniAttach::builder()
-        .with_document_defaults()
-        .expect("document routes register")
-        .build();
+        .documents()
+        .build()
+        .expect("document routes register");
     let without_ocr = ConversionRequest::new(&pdf, Goal::Extract).with_route("documents");
     let unocrd = engine
-        .convert(&without_ocr, &FacadeContext::default())
+        .convert(&without_ocr, &Context::default())
         .expect("non-OCR conversion succeeds");
     assert!(
         unocrd.plain_text().trim().is_empty(),
@@ -212,7 +213,7 @@ fn pdf_ocr_option_recognizes_scanned_pages() {
         .with_route("documents")
         .with_options(serde_json::json!({"ocr": true, "ocr_language": "eng", "ocr_dpi": 300}));
     let bundle = engine
-        .convert(&request, &FacadeContext::default())
+        .convert(&request, &Context::default())
         .expect("OCR conversion succeeds");
     let text = bundle.plain_text().to_lowercase();
     assert!(

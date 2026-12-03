@@ -487,7 +487,7 @@ impl Reader {
             self.output_left = self
                 .output_left
                 .checked_sub(text.len())
-                .ok_or_else(|| Error::LimitExceeded("PDF decoded text bytes".into()))?;
+                .ok_or_else(|| Error::Limit("PDF decoded text bytes".into()))?;
             if !text.is_empty() {
                 if let Some(c) = &mut self.collector {
                     c.text(
@@ -546,7 +546,7 @@ impl Reader {
         self.content_left = self
             .content_left
             .checked_sub(bytes.len())
-            .ok_or_else(|| Error::LimitExceeded("PDF page and Form content bytes".into()))?;
+            .ok_or_else(|| Error::Limit("PDF page and Form content bytes".into()))?;
         let content =
             Content::decode(bytes).map_err(|e| Error::Parse(format!("PDF content: {e}")))?;
         let mut stack = Vec::new();
@@ -559,7 +559,7 @@ impl Reader {
             self.ops_left = self
                 .ops_left
                 .checked_sub(1)
-                .ok_or_else(|| Error::LimitExceeded("PDF content operations".into()))?;
+                .ok_or_else(|| Error::Limit("PDF content operations".into()))?;
             if self.collector.is_some() {
                 self.operation += 1;
             }
@@ -568,7 +568,7 @@ impl Reader {
             match op.operator.as_str() {
                 "q" => {
                     if stack.len() >= 128 {
-                        return Err(Error::LimitExceeded("PDF graphics stack".into()));
+                        return Err(Error::Limit("PDF graphics stack".into()));
                     }
                     stack.push(state.clone());
                 }
@@ -641,7 +641,7 @@ impl Reader {
                         self.ops_left = self
                             .ops_left
                             .checked_sub(1)
-                            .ok_or_else(|| Error::LimitExceeded("PDF text operations".into()))?;
+                            .ok_or_else(|| Error::Limit("PDF text operations".into()))?;
                         match item {
                             Object::String(b, _) => self.show(b, &state, &mut tm, active)?,
                             _ => {
@@ -785,10 +785,10 @@ impl Reader {
                         continue;
                     }
                     if depth >= 32 {
-                        return Err(Error::LimitExceeded("PDF Form depth".into()));
+                        return Err(Error::Limit("PDF Form depth".into()));
                     }
                     self.forms_left = self.forms_left.checked_sub(1).ok_or_else(|| {
-                        Error::LimitExceeded("PDF Form invocations (pdf_form_invocations)".into())
+                        Error::Limit("PDF Form invocations (pdf_form_invocations)".into())
                     })?;
                     let id = if let Object::Reference(id) = o {
                         Some(*id)

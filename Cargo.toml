@@ -4,22 +4,16 @@
 [workspace]
 resolver = "3"
 members = [
-    "crates/omniattach-core",
     "crates/omniattach-documents",
     "crates/omniattach-backends",
     "crates/omniattach",
     "crates/omniattach-cli",
 ]
 default-members = [
-    "crates/omniattach-core",
     "crates/omniattach-documents",
     "crates/omniattach-backends",
     "crates/omniattach",
     "crates/omniattach-cli",
-]
-exclude = [
-    "crates/omniattach/verification",
-    "crates/omniattach-cli/verification",
 ]
 
 [workspace.package]

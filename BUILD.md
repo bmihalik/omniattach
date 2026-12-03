@@ -26,7 +26,7 @@ cargo build -p omniattach-cli
 cargo build -p omniattach-cli --release --features workspace
 ```
 
-Default CLI features enable document, PDF, EPUB, MOBI and experimental AZW3 routes. workspace also compiles external backend adapters and core integration. Binaries are under target/debug or target/release.
+Default CLI features enable document, PDF, EPUB, MOBI and experimental AZW3 routes. workspace also compiles the external backend adapters. Binaries are under target/debug or target/release.
 
 ## Feature matrix
 
@@ -98,17 +98,6 @@ OMNIATTACH_SCANNED_PDF=/path/to/scan.pdf OMNIATTACH_EXPECTED_OCR_TEXT=word \
 ```
 
 scripts/smoke-net.sh downloads public samples and requires network and its selected converters. Review scripts before running. Native converter tests may require --ignored and installed filters/data; unit-test success does not establish real-tool quality.
-
-## Excluded verification harnesses
-
-crates/omniattach/verification and crates/omniattach-cli/verification are independent portable/inspection harnesses, not release workspace packages. Run each script in a separate subshell:
-
-```sh
-(cd crates/omniattach && ./verification/check.sh)
-(cd crates/omniattach-cli && ./verification/check.sh)
-```
-
-They have separate manifests/lockfiles. Do not enable integration features on the isolated harnesses. Their package versions need not match release packages.
 
 ## Release checks and cleanup
 

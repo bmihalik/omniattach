@@ -94,9 +94,9 @@ impl<'a> Assembler<'a> {
             .output_bytes
             .checked_add(text.len() as u64)
             .filter(|n| *n <= options.limits.archive_bytes)
-            .ok_or_else(|| Error::LimitExceeded("PDF assembled text bytes".into()))?;
+            .ok_or_else(|| Error::Limit("PDF assembled text bytes".into()))?;
         if doc.blocks.len() >= options.limits.blocks {
-            return Err(Error::LimitExceeded("PDF image projection blocks".into()));
+            return Err(Error::Limit("PDF image projection blocks".into()));
         }
         doc.paragraph(BlockKind::Paragraph, text, source);
         Ok(())
@@ -281,7 +281,7 @@ mod tests {
             assembler.append(&mut doc, &e, &options).unwrap();
             assert!(matches!(
                 assembler.flush(&mut doc, &options),
-                Err(Error::LimitExceeded(_))
+                Err(Error::Limit(_))
             ));
         }
     }

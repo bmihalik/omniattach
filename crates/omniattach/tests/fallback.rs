@@ -115,18 +115,16 @@ fn route(id: &str) -> Route {
 fn engine(steps: &[(&'static str, Step)], calls: &Arc<Mutex<Vec<String>>>) -> OmniAttach {
     let mut b = OmniAttach::builder();
     for (id, step) in steps {
-        b = b
-            .register(
-                route(id),
-                Script {
-                    id,
-                    step: *step,
-                    calls: calls.clone(),
-                },
-            )
-            .unwrap();
+        b = b.register(
+            route(id),
+            Script {
+                id,
+                step: *step,
+                calls: calls.clone(),
+            },
+        );
     }
-    b.build()
+    b.build().unwrap()
 }
 
 /// A temporary text input and a Markdown request for it.
@@ -147,7 +145,7 @@ fn unpack(error: Error) -> (Box<FallbackReport>, Box<Error>) {
 }
 
 /// The fallback report payload of a successful bundle.
-fn report(bundle: &FacadeBundle) -> FallbackReport {
+fn report(bundle: &Bundle) -> FallbackReport {
     serde_json::from_value(bundle.payload("omniattach/fallback/0.1").unwrap().clone()).unwrap()
 }
 
@@ -162,22 +160,16 @@ fn order_first_success_and_ordinary_ambiguity_are_distinct() {
     );
     let (_dir, r) = input();
     assert!(matches!(
-        e.convert(&r, &FacadeContext::default()),
+        e.convert(&r, &Context::default()),
         Err(Error::AmbiguousRoute(_))
     ));
     let b = e
-        .convert_with_fallback(
-            &r,
-            &FacadeContext::default(),
-            &FallbackPolicy::new(["b", "a"]),
-        )
+        .convert_with_fallback(&r, &Context::default(), &FallbackPolicy::new(["b", "a"]))
         .unwrap();
     assert_eq!(calls.lock().unwrap().join(","), "b");
     assert_eq!(b.manifest().route.id, "b");
     assert_eq!(report(&b).attempts.len(), 1);
-    let direct = e
-        .convert(&r.with_route("a"), &FacadeContext::default())
-        .unwrap();
+    let direct = e.convert(&r.with_route("a"), &Context::default()).unwrap();
     assert!(direct.payload("omniattach/fallback/0.1").is_none());
 }
 
@@ -194,19 +186,19 @@ fn acceptance_handles_empty_unicode_and_artifact_only_results() {
     let p = FallbackPolicy::new(["a", "b"])
         .with_acceptance(FallbackAcceptance::MinTextChars { min: 3 });
     let b = e
-        .convert_with_fallback(&r, &FacadeContext::default(), &p)
+        .convert_with_fallback(&r, &Context::default(), &p)
         .unwrap();
     assert_eq!(report(&b).attempts[0].outcome, FallbackOutcome::Rejected);
     assert_eq!(b.plain_text(), "abcd");
     let e = engine(&[("a", Step::Artifact)], &calls);
     assert!(
-        e.convert_with_fallback(&r, &FacadeContext::default(), &FallbackPolicy::new(["a"]))
+        e.convert_with_fallback(&r, &Context::default(), &FallbackPolicy::new(["a"]))
             .is_ok()
     );
     let (trace, err) = unpack(
         e.convert_with_fallback(
             &r,
-            &FacadeContext::default(),
+            &Context::default(),
             &FallbackPolicy::new(["a"]).with_acceptance(FallbackAcceptance::NonEmptyText),
         )
         .unwrap_err(),
@@ -227,7 +219,7 @@ fn preflight_checks_entire_chain_before_any_converter() {
         FallbackPolicy::new(["a", "missing"]),
     ] {
         let (trace, _) = unpack(
-            e.convert_with_fallback(&r, &FacadeContext::default(), &policy)
+            e.convert_with_fallback(&r, &Context::default(), &policy)
                 .unwrap_err(),
         );
         assert!(trace.attempts.is_empty());
@@ -241,7 +233,6 @@ fn preflight_checks_entire_chain_before_any_converter() {
                 calls: calls.clone(),
             },
         )
-        .unwrap()
         .register(
             Route::new(
                 "blocked",
@@ -255,12 +246,12 @@ fn preflight_checks_entire_chain_before_any_converter() {
                 calls: calls.clone(),
             },
         )
-        .unwrap()
-        .build();
+        .build()
+        .unwrap();
     let (_, err) = unpack(
         e.convert_with_fallback(
             &r,
-            &FacadeContext::default(),
+            &Context::default(),
             &FallbackPolicy::new(["a", "blocked"]),
         )
         .unwrap_err(),
@@ -270,7 +261,7 @@ fn preflight_checks_entire_chain_before_any_converter() {
     let (_, err) = unpack(
         e.convert_with_fallback(
             &r.clone().with_route("a"),
-            &FacadeContext::default(),
+            &Context::default(),
             &FallbackPolicy::new(["a"]),
         )
         .unwrap_err(),
@@ -296,7 +287,7 @@ fn unsafe_output_limits_opaque_errors_and_cancellation_never_retry() {
         let (_dir, r) = input();
         let p = FallbackPolicy::new(["a", "b"]).with_acceptance(FallbackAcceptance::NonEmptyText);
         let (trace, _) = unpack(
-            e.convert_with_fallback(&r, &FacadeContext::default(), &p)
+            e.convert_with_fallback(&r, &Context::default(), &p)
                 .unwrap_err(),
         );
         assert_eq!(calls.lock().unwrap().join(","), "a");
@@ -313,21 +304,16 @@ fn snapshot_options_rejected_cleanup_and_selected_export_are_preserved() {
     let original = r.path.clone();
     let remembered = Arc::new(Mutex::new(None::<std::path::PathBuf>));
     let first_path = remembered.clone();
-    let b = OmniAttach::builder()
-        .register(
-            route("a"),
-            move |i: &StagedInput,
-                  q: &ConversionRequest,
-                  _: &JobContext|
-                  -> Result<ConversionData> {
-                assert_eq!(q.options, serde_json::json!({"native":true}));
-                *first_path.lock().unwrap() = Some(i.output_dir.clone());
-                fs::write(&original, b"changed original")?;
-                fs::write(&i.path, b"changed attempt input")?;
-                output(i, " ")
-            },
-        )
-        .unwrap();
+    let b = OmniAttach::builder().register(
+        route("a"),
+        move |i: &StagedInput, q: &ConversionRequest, _: &JobContext| -> Result<ConversionData> {
+            assert_eq!(q.options, serde_json::json!({"native":true}));
+            *first_path.lock().unwrap() = Some(i.output_dir.clone());
+            fs::write(&original, b"changed original")?;
+            fs::write(&i.path, b"changed attempt input")?;
+            output(i, " ")
+        },
+    );
     let previous = remembered.clone();
     let e = b
         .register(
@@ -342,8 +328,8 @@ fn snapshot_options_rejected_cleanup_and_selected_export_are_preserved() {
                 output(i, "accepted")
             },
         )
-        .unwrap()
-        .build();
+        .build()
+        .unwrap();
     let p = FallbackPolicy {
         candidates: vec![
             FallbackCandidate::new("a"),
@@ -354,7 +340,7 @@ fn snapshot_options_rejected_cleanup_and_selected_export_are_preserved() {
     };
     let r = r.with_options(serde_json::json!({"native":true}));
     let bundle = e
-        .convert_with_fallback(&r, &FacadeContext::default(), &p)
+        .convert_with_fallback(&r, &Context::default(), &p)
         .unwrap();
     assert_eq!(bundle.manifest().source.name, r.path.to_string_lossy());
     assert_eq!(
@@ -385,17 +371,17 @@ fn deadlines_and_input_export_limits_are_terminal() {
     );
     let (_dir, r) = input();
     let p = FallbackPolicy::new(["a", "b"]);
-    let mut ctx = FacadeContext::default();
+    let mut ctx = Context::default();
     ctx.policy.timeout = Some(Duration::ZERO);
     let (trace, err) = unpack(e.convert_with_fallback(&r, &ctx, &p).unwrap_err());
     assert!(matches!(*err, Error::Deadline));
     assert!(trace.attempts.is_empty());
-    let mut ctx = FacadeContext::default();
+    let mut ctx = Context::default();
     ctx.policy.max_input_bytes = 1;
     let (_, err) = unpack(e.convert_with_fallback(&r, &ctx, &p).unwrap_err());
     assert!(matches!(*err, Error::Limit(_)));
     assert!(calls.lock().unwrap().is_empty());
-    let mut ctx = FacadeContext::default();
+    let mut ctx = Context::default();
     ctx.policy.max_export_bytes = 2;
     let (_, err) = unpack(e.convert_with_fallback(&r, &ctx, &p).unwrap_err());
     assert!(matches!(*err, Error::Limit(_)));
@@ -411,14 +397,14 @@ fn attempt_timeout_requires_explicit_retry_and_progress_has_one_final_event() {
     let mut p = FallbackPolicy::new(["a", "b"]);
     p.per_attempt_timeout_ms = Some(30000);
     assert!(
-        e.convert_with_fallback(&r, &FacadeContext::default(), &p)
+        e.convert_with_fallback(&r, &Context::default(), &p)
             .is_err()
     );
     calls.lock().unwrap().clear();
     p.retry_on.push(FallbackRetry::AttemptTimeout);
     let events = Arc::new(Mutex::new(Vec::new()));
     let copy = events.clone();
-    let ctx = FacadeContext::default()
+    let ctx = Context::default()
         .with_progress(move |e: &ProgressEvent| copy.lock().unwrap().push(e.clone()));
     let b = e.convert_with_fallback(&r, &ctx, &p).unwrap();
     assert_eq!(
@@ -497,12 +483,11 @@ mod external {
                     calls,
                 },
             )
-            .unwrap()
-            .with_marker_runner(backends::Marker::default(), runner.clone())
-            .unwrap()
-            .with_mineru_runner(backends::MinerU::default(), runner.clone())
-            .unwrap()
-            .build();
+            .runner(runner.clone())
+            .marker(backends::Marker::default())
+            .mineru(backends::MinerU::default())
+            .build()
+            .unwrap();
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("a.pdf");
         fs::write(&path, b"%PDF-1.7\nfixture").unwrap();
@@ -511,7 +496,7 @@ mod external {
         let b = e
             .convert_with_fallback(
                 &ConversionRequest::new(&path, Goal::Markdown),
-                &FacadeContext::default().with_external(true),
+                &Context::default().with_external(true),
                 &p,
             )
             .unwrap();
@@ -542,26 +527,24 @@ mod external {
         for limited in [false, true] {
             let calls = Arc::new(Mutex::new(Vec::new()));
             let seen = calls.clone();
-            let b = OmniAttach::builder()
-                .register(
-                    route("a"),
-                    move |_: &StagedInput,
-                          _: &ConversionRequest,
-                          _: &JobContext|
-                          -> Result<ConversionData> {
-                        seen.lock().unwrap().push("a".into());
-                        Err(if limited {
-                            backends::Error::Limit("fixture".into())
-                        } else {
-                            backends::Error::ProcessFailed {
-                                code: Some(2),
-                                stderr: "x".repeat(4096),
-                            }
+            let b = OmniAttach::builder().register(
+                route("a"),
+                move |_: &StagedInput,
+                      _: &ConversionRequest,
+                      _: &JobContext|
+                      -> Result<ConversionData> {
+                    seen.lock().unwrap().push("a".into());
+                    Err(if limited {
+                        backends::Error::Limit("fixture".into())
+                    } else {
+                        backends::Error::ProcessFailed {
+                            code: Some(2),
+                            stderr: "x".repeat(4096),
                         }
-                        .into())
-                    },
-                )
-                .unwrap();
+                    }
+                    .into())
+                },
+            );
             let e = b
                 .register(
                     route("b"),
@@ -571,14 +554,11 @@ mod external {
                         calls: calls.clone(),
                     },
                 )
-                .unwrap()
-                .build();
+                .build()
+                .unwrap();
             let (_dir, r) = input();
-            let result = e.convert_with_fallback(
-                &r,
-                &FacadeContext::default(),
-                &FallbackPolicy::new(["a", "b"]),
-            );
+            let result =
+                e.convert_with_fallback(&r, &Context::default(), &FallbackPolicy::new(["a", "b"]));
             if limited {
                 let (_, err) = unpack(result.unwrap_err());
                 assert!(matches!(*err, Error::Backend(backends::Error::Limit(_))));
@@ -606,8 +586,7 @@ mod external {
 fn native_parse_errors_remain_typed_and_terminal() {
     let calls = Arc::new(Mutex::new(Vec::new()));
     let e = OmniAttach::builder()
-        .with_document_defaults()
-        .unwrap()
+        .documents()
         .register(
             route("b"),
             Script {
@@ -616,15 +595,15 @@ fn native_parse_errors_remain_typed_and_terminal() {
                 calls: calls.clone(),
             },
         )
-        .unwrap()
-        .build();
+        .build()
+        .unwrap();
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("broken.pdf");
     fs::write(&path, b"%PDF-broken").unwrap();
     let (_, err) = unpack(
         e.convert_with_fallback(
             &ConversionRequest::new(path, Goal::Markdown),
-            &FacadeContext::default(),
+            &Context::default(),
             &FallbackPolicy::new(["documents", "b"]),
         )
         .unwrap_err(),

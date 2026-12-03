@@ -26,13 +26,13 @@ mod format;
 mod layout_adapter;
 
 #[cfg(feature = "backends")]
-pub mod model_progress;
+mod model_progress;
 
 #[cfg(feature = "backends")]
 pub mod model_store;
 
 #[cfg(all(feature = "documents", feature = "backends"))]
-pub mod pdf_equations_adapter;
+mod pdf_equations_adapter;
 
 #[cfg(feature = "documents")]
 mod pdf_images_adapter;
@@ -54,8 +54,6 @@ pub use fallback::*;
 pub use format::*;
 #[cfg(feature = "backends")]
 pub use omniattach_backends as backends;
-#[cfg(feature = "core")]
-pub use omniattach_core as core;
 #[cfg(feature = "documents")]
 pub use omniattach_documents as documents;
 pub use pipeline::*;

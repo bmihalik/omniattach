@@ -19,9 +19,9 @@ pub enum Error {
     InvalidInput(String),
     /// A size or count limit was exceeded.
     #[error("resource limit exceeded: {0}")]
-    LimitExceeded(String),
+    Limit(String),
     /// XML input needs a table mapping.
-    #[error("XML table mapping required; use extract_xml_table or Options::xml_table")]
+    #[error("XML table mapping required; set Options::xml_table")]
     MappingRequired,
     /// The file could not be read.
     #[error("conversion failed: {0}")]

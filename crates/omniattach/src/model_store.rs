@@ -2,7 +2,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! Hugging Face Hub is the only provisioning source. Inference paths stay local.
-use crate::{Error, Result, backends::CancellationToken, model_progress::*};
+pub use crate::model_progress::{ModelProgressEvent, ModelProgressObserver, ModelProvisionStage};
+use crate::{Error, Result, backends::CancellationToken};
 use hf_hub::{Cache, Repo, RepoType, api::tokio::ApiBuilder};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};

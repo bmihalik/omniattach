@@ -2,9 +2,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! Targets the omniattach facade public API.
-//! This module is compiled by the real workspace, not by the no-sibling verification harness.
 use crate::{CliError, Result, Runtime, args::ProgressMode, service::*};
-use omniattach::{ConversionRequest, FacadeContext, Format, Goal, NdjsonProgress, OmniAttach};
+use omniattach::{Context, ConversionRequest, Format, Goal, NdjsonProgress, OmniAttach};
 use serde_json::{Value, json};
 use std::{path::Path, time::Duration};
 
@@ -16,7 +15,7 @@ pub struct FacadeEngine {
     /// The conversion engine with its routes.
     engine: OmniAttach,
     /// Policy and progress settings shared by all requests.
-    base_context: FacadeContext,
+    base_context: Context,
     /// True when the legacy Office routes are registered, so LibreOffice is checked before
     /// staging.
     legacy_routes: bool,
@@ -39,57 +38,36 @@ impl FacadeEngine {
             ));
         }
         #[allow(unused_mut)]
-        let mut builder = OmniAttach::builder()
-            .with_portable_defaults()
-            .map_err(map_error)?;
+        let mut builder = OmniAttach::builder().portable();
         // With a worker config, PDF conversion can also recognize equation
         // images (the `pdf_image_equations` option).
         #[cfg(all(feature = "documents", feature = "backends"))]
-        let worker = match &equation_config {
-            Some(path) if config.external_backends => Some(
-                omniattach::pdf_equations_adapter::EquationWorkerConfig::from_file(
-                    std::path::PathBuf::from(path),
-                )
-                .map_err(|e| map_error(e.into()))?,
-            ),
-            _ => None,
-        };
+        if let Some(path) = &equation_config
+            && config.external_backends
+        {
+            let worker = omniattach::backends::FormulaWorkerConfig::from_file(
+                std::path::PathBuf::from(path),
+            )
+            .map_err(|e| map_error(e.into()))?;
+            builder = builder.formula_worker(worker).pdf_equations();
+        }
         #[cfg(feature = "documents")]
         {
-            #[cfg(feature = "backends")]
-            {
-                builder = match &worker {
-                    Some(w) => builder.with_document_defaults_and_formula_worker(w.clone()),
-                    None => builder.with_document_defaults(),
-                }
-                .map_err(map_error)?;
-            }
-            #[cfg(not(feature = "backends"))]
-            {
-                builder = builder.with_document_defaults().map_err(map_error)?;
-            }
-            builder = builder.with_pdf_image_projection().map_err(map_error)?;
+            builder = builder.documents().pdf_images();
         }
         #[allow(unused_mut)]
         let mut legacy_routes = false;
         if config.external_backends {
             #[cfg(feature = "backends")]
             {
-                builder = builder.with_external_defaults().map_err(map_error)?;
+                builder = builder.external_tools();
                 #[cfg(feature = "documents")]
                 {
-                    builder = builder.with_legacy_office_pipelines().map_err(map_error)?;
+                    builder = builder.legacy_office();
                     legacy_routes = true;
-                    if let Some(worker) = worker {
-                        builder = builder
-                            .with_pdf_equation_worker(worker)
-                            .map_err(map_error)?;
-                    }
                 }
                 if let Some(model) = &config.whisper_model {
-                    builder = builder
-                        .with_whisper_cpp(model, &config.language)
-                        .map_err(map_error)?;
+                    builder = builder.whisper_cpp(model, &config.language);
                 }
             }
             #[cfg(not(feature = "backends"))]
@@ -100,8 +78,8 @@ impl FacadeEngine {
             }
         }
         Ok(Self {
-            engine: builder.build(),
-            base_context: FacadeContext::default(),
+            engine: builder.build().map_err(map_error)?,
+            base_context: Context::default(),
             legacy_routes,
         })
     }
@@ -110,7 +88,7 @@ impl FacadeEngine {
     pub fn from_engine(engine: OmniAttach) -> Self {
         Self {
             engine,
-            base_context: FacadeContext::default(),
+            base_context: Context::default(),
             legacy_routes: false,
         }
     }
@@ -123,7 +101,7 @@ impl FacadeEngine {
 
     /// The facade context of one request: permissions, size limits, timeout and progress
     /// output.
-    fn context(&self, request: &EngineRequest, progress: ProgressMode) -> FacadeContext {
+    fn context(&self, request: &EngineRequest, progress: ProgressMode) -> Context {
         let mut context = self.base_context.clone();
         context.policy.allow_external = request.allow_external;
         context.policy.max_input_bytes = request.max_input_bytes;
@@ -284,7 +262,7 @@ pub fn map_error(error: omniattach::Error) -> CliError {
         E::Deadline => ("TIMEOUT", 124),
         E::Limit(_) => ("LIMIT_EXCEEDED", 6),
         #[cfg(feature = "documents")]
-        E::Document(omniattach::documents::Error::LimitExceeded(message)) => {
+        E::Document(omniattach::documents::Error::Limit(message)) => {
             return CliError::limit(format!("resource limit exceeded: {message}"));
         }
         E::Io(_) => ("IO_ERROR", 3),

@@ -77,7 +77,7 @@ pub(crate) fn extract(
         _ => None,
     } {
         if stream.content.len() as u64 > output_limit {
-            return Err(Error::LimitExceeded("PDF image bytes".into()));
+            return Err(Error::Limit("PDF image bytes".into()));
         }
         return Ok(ImageData::Encoded(EncodedImage {
             bytes: stream.content.clone(),
@@ -138,17 +138,15 @@ pub(crate) fn extract(
     let expected = u64::from(width)
         .checked_mul(u64::from(height))
         .and_then(|n| n.checked_mul(channels))
-        .ok_or_else(|| Error::LimitExceeded("PDF decoded raster size overflow".into()))?;
+        .ok_or_else(|| Error::Limit("PDF decoded raster size overflow".into()))?;
     let inflated = expected
         .checked_add(if predicted { u64::from(height) } else { 0 })
-        .ok_or_else(|| Error::LimitExceeded("PDF predictor row size overflow".into()))?;
+        .ok_or_else(|| Error::Limit("PDF predictor row size overflow".into()))?;
     let charge = inflated
         .checked_add(if predicted { expected } else { 0 })
-        .ok_or_else(|| Error::LimitExceeded("PDF predictor byte budget overflow".into()))?;
+        .ok_or_else(|| Error::Limit("PDF predictor byte budget overflow".into()))?;
     if charge > *decoded_left || usize::try_from(inflated).is_err() {
-        return Err(Error::LimitExceeded(
-            "PDF decoded raster byte budget".into(),
-        ));
+        return Err(Error::Limit("PDF decoded raster byte budget".into()));
     }
     *decoded_left -= charge;
     let expected = expected as usize;
@@ -213,7 +211,7 @@ pub(crate) fn extract(
         writer.finish()
     })();
     if output.exceeded {
-        return Err(Error::LimitExceeded("PDF PNG image byte budget".into()));
+        return Err(Error::Limit("PDF PNG image byte budget".into()));
     }
     result.map_err(|e| Error::Parse(format!("PDF raster PNG encoding: {e}")))?;
     Ok(ImageData::Encoded(EncodedImage {
@@ -293,12 +291,9 @@ mod tests {
         let stream = predicted_stream();
         assert!(matches!(
             extract(&stream, &mut 9, 4096),
-            Err(Error::LimitExceeded(_))
+            Err(Error::Limit(_))
         ));
-        assert!(matches!(
-            extract(&stream, &mut 10, 0),
-            Err(Error::LimitExceeded(_))
-        ));
+        assert!(matches!(extract(&stream, &mut 10, 0), Err(Error::Limit(_))));
         let mut left = 20;
         for _ in 0..2 {
             assert!(matches!(
@@ -308,7 +303,7 @@ mod tests {
         }
         assert!(matches!(
             extract(&stream, &mut left, 4096),
-            Err(Error::LimitExceeded(_))
+            Err(Error::Limit(_))
         ));
         for key in ["Mask", "SMask", "Decode"] {
             let mut bad = stream.clone();

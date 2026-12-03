@@ -6,6 +6,20 @@
 
 use omniattach_documents::*;
 
+/// Reads XML bytes as one table with `spec` as the mapping.
+fn extract_xml_table(
+    name: &str,
+    bytes: &[u8],
+    spec: XmlTableSpec,
+    options: &Options,
+) -> Result<Document> {
+    let options = Options {
+        xml_table: Some(spec),
+        ..options.clone()
+    };
+    extract_bytes(name, bytes, &options)
+}
+
 /// Extracts `text` as a file named `name`.
 fn read(name: &str, text: &str) -> Document {
     extract_bytes(name, text.as_bytes(), &Options::default()).unwrap()
@@ -269,7 +283,7 @@ fn limits_and_unsupported() {
     options.limits.input_bytes = 2;
     assert!(matches!(
         extract_bytes("a.txt", b"long", &options),
-        Err(Error::LimitExceeded(_))
+        Err(Error::Limit(_))
     ));
     options.limits.input_bytes = 100;
     options.limits.cells = 1;
@@ -336,7 +350,7 @@ fn ragged_table_padding_is_bounded() {
     options.limits.cells = 8;
     assert!(matches!(
         extract_bytes("a.csv", b"a\n1\n2\n3\n4,5,6", &options),
-        Err(Error::LimitExceeded(_))
+        Err(Error::Limit(_))
     ));
 }
 

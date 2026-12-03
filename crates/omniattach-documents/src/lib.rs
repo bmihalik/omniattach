@@ -30,6 +30,9 @@ mod package;
 mod pdf;
 
 #[cfg(feature = "pdf")]
+mod pdf_api;
+
+#[cfg(feature = "pdf")]
 pub mod pdf_equations;
 
 #[cfg(feature = "pdf")]
@@ -58,12 +61,9 @@ pub use options::{
 #[cfg(feature = "pdf")]
 pub use options::{PdfOcrPage, PdfOcrPageFn};
 #[cfg(feature = "pdf")]
-pub use pdf::{
-    PdfBounds, PdfElement, PdfElementAnchor, PdfElementKind, PdfInspection, inspect_pdf,
-    inspect_pdf_bytes,
-};
+pub use pdf::{PdfBounds, PdfElement, PdfElementAnchor, PdfElementKind, PdfInspection};
 #[cfg(feature = "pdf")]
-pub use pdf_images::extract_pdf_with_images;
+pub use pdf_api::Pdf;
 pub use render::CsvOptions;
 use sha2::{Digest, Sha256};
 use std::{fs::File, io::Read, path::Path};
@@ -149,15 +149,26 @@ pub fn detect_format(name: &str) -> Result<Format> {
     })
 }
 
+/// Reads a regular file, failing when it is larger than the input size limit.
+pub fn read_file(path: impl AsRef<Path>, options: &Options) -> Result<Vec<u8>> {
+    let file = File::open(path)?;
+    if !file.metadata()?.is_file() {
+        return Err(Error::InvalidInput("input is not a regular file".into()));
+    }
+    let mut bytes = Vec::new();
+    file.take(options.limits.input_bytes.saturating_add(1) as u64)
+        .read_to_end(&mut bytes)?;
+    if bytes.len() > options.limits.input_bytes {
+        return Err(Error::Limit("input bytes".into()));
+    }
+    Ok(bytes)
+}
+
 /// Reads a file (within the input size limit) and extracts it, detecting the format from its
 /// name.
 pub fn extract(path: impl AsRef<Path>, options: &Options) -> Result<Document> {
     let path = path.as_ref();
-    let mut bytes = Vec::new();
-    File::open(path)?
-        .take(options.limits.input_bytes.saturating_add(1) as u64)
-        .read_to_end(&mut bytes)?;
-    extract_bytes(&path.to_string_lossy(), &bytes, options)
+    extract_bytes(&path.to_string_lossy(), &read_file(path, options)?, options)
 }
 
 /// Extracts in-memory bytes, detecting the format from `name`.
@@ -168,7 +179,7 @@ pub fn extract_bytes(name: &str, bytes: &[u8], options: &Options) -> Result<Docu
 /// Explicit format override; never writes beside the input.
 pub fn extract_as(name: &str, bytes: &[u8], format: Format, options: &Options) -> Result<Document> {
     if bytes.len() > options.limits.input_bytes {
-        return Err(Error::LimitExceeded("input bytes".into()));
+        return Err(Error::Limit("input bytes".into()));
     }
     let mut doc = Document {
         schema_version: "omniattach-documents/0.1".into(),
@@ -277,29 +288,17 @@ pub fn extract_as(name: &str, bytes: &[u8], format: Format, options: &Options) -
         }
     }
     if doc.blocks.len() > options.limits.blocks {
-        return Err(Error::LimitExceeded("blocks".into()));
+        return Err(Error::Limit("blocks".into()));
     }
     let cells = doc
         .tables
         .iter()
         .flat_map(|t| &t.rows)
         .try_fold(0usize, |sum, row| sum.checked_add(row.len()))
-        .ok_or_else(|| Error::LimitExceeded("cell count overflow".into()))?;
+        .ok_or_else(|| Error::Limit("cell count overflow".into()))?;
     if cells > options.limits.cells {
-        return Err(Error::LimitExceeded("total cells".into()));
+        return Err(Error::Limit("total cells".into()));
     }
     dehyphenate::apply_document(&mut doc, options.dehyphenate_max_tokens);
     Ok(doc)
-}
-
-/// Extracts the records of an XML document as one table, using `spec` as the mapping.
-pub fn extract_xml_table(
-    name: &str,
-    bytes: &[u8],
-    spec: XmlTableSpec,
-    options: &Options,
-) -> Result<Document> {
-    let mut options = options.clone();
-    options.xml_table = Some(spec);
-    extract_as(name, bytes, Format::Xml, &options)
 }

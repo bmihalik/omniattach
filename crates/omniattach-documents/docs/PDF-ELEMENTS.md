@@ -9,14 +9,22 @@ unless you ask for it (`--ocr`, an equation worker).
 | Element | Library entry point | CLI | Status |
 |---|---|---|---|
 | PDF conversion | `extract`, `Options::{pdf_tables, pdf_equations, pdf_inline_math, pdf_formula, pdf_ocr_page, pdf_table_join}` | `convert --goal markdown` (`--no-pdf-tables`, `--no-pdf-equations`, `--no-pdf-inline-math`, `--pdf-image-equations`, `--join-*`) | Tables, display equations and inline math in place of their text; image equations and OCR-page tables on request |
-| Inspection | `inspect_pdf`, `inspect_pdf_bytes` | `pdf-inspect` example | Stable base |
-| Images | `extract_pdf_with_images` | `convert --goal custom:pdf-images` | JPEG, JPEG 2000, 8-bit Gray/RGB rasters |
-| Equations (text) | `pdf_equations::find_pdf_equations` | `pdf-equations` (`--inline`) | Native-text display and inline math rebuilt as LaTeX (TeX, Word, browsers) |
+| Inspection | `Pdf::inspect` | `pdf-inspect` example | Stable base |
+| Images | `Pdf::document_with_images` | `convert --goal custom:pdf-images` | JPEG, JPEG 2000, 8-bit Gray/RGB rasters |
+| Equations (text) | `Pdf::equations` | `pdf-equations` (`--inline`) | Native-text display and inline math rebuilt as LaTeX (TeX, Word, browsers) |
 | Equations (images) | `pdf_equations::{image_equation_blocks, recognize_image_equations}` | `pdf-equations --recognize-images`, `convert --goal custom:pdf-equations` | Detected (or selected) image equations + external worker |
-| Tables | `pdf_tables::{discover_pdf_tables, convert_pdf_table}`, `pdf_tables::ocr` | `pdf-tables`, `pdf-table` (`--ocr`) | Ruled grids, rule-only/open/rotated layouts, scanned pages via OCR |
-| Tables (document) | `pdf_tables::extract_pdf_tables` | `pdf-tables-all` | Every table of a page range; tables continued over page breaks joined |
+| Tables | `Pdf::{table_candidates, table, ocr_table_candidates, ocr_table}` | `pdf-tables`, `pdf-table` (`--ocr`) | Ruled grids, rule-only/open/rotated layouts, scanned pages via OCR |
+| Tables (document) | `Pdf::tables` | `pdf-tables-all` | Every table of a page range; tables continued over page breaks joined |
 
 All features need the `pdf` Cargo feature (enabled by default in the CLI).
+Every PDF entry point is a method of `Pdf`, a PDF in memory with its options:
+
+```rust,ignore
+let options = Options::default();
+let bytes = read_file("paper.pdf", &options)?;
+let pdf = Pdf::new("paper.pdf", &bytes, &options);
+let set = pdf.tables(None, &PdfTableJoin::default())?;
+```
 
 ## In PDF conversion
 
@@ -69,7 +77,7 @@ those runs are replaced in reading position:
 
 The route options apply only to PDF input (other formats reject them).
 `pdf_image_equations` needs a documents route built with
-`with_document_defaults_and_formula_worker` (the CLI does this when
+`OmniAttach::builder().formula_worker(config).documents()` (the CLI does this when
 `OMNIATTACH_PDF_EQUATION_WORKER_CONFIG` is set with `--external-backends`) and
 a job that allows external execution (`--allow-external`); the worker runs
 once per document. The facade's `ocr: true` uses `pdf_ocr_page`
@@ -146,7 +154,7 @@ way to test text assignment on a new layout before writing a detector for it.
 
 ### Discovery
 
-`discover_pdf_tables(path, page, options)` returns `PdfTableDiscovery` with
+`pdf.table_candidates(page)` returns `PdfTableDiscovery` with
 one-based, page-local candidates. Candidate numbers are only valid for the same
 input bytes. Strict detectors run first; they only accept drawn grids they can
 fully prove:
@@ -198,8 +206,8 @@ a `GrayRaster` (PGM/PPM parser included), its DPI and OCR words with pixel boxes
 Rules are long thin lines darker than both sides (so shading is not a rule);
 `GrayRaster::for_ocr` flattens light shading and erases rules before OCR, which
 keeps Tesseract from dropping shaded rows. Words below confidence 0 are dropped
-and ruling fragments (`| _ [ ]`) are trimmed. `discover_ocr_tables` and
-`convert_ocr_table` mirror the native functions; candidates use detector
+and ruling fragments (`| _ [ ]`) are trimmed. `Pdf::ocr_table_candidates` and
+`Pdf::ocr_table` mirror the native methods; candidates use detector
 `ocr_layout` and `source_sequences` index the OCR word list.
 
 The CLI `--ocr` flag (feature `table-ocr`, on by default) does the whole round
@@ -209,7 +217,7 @@ OCR path is needed.
 
 ### Conversion
 
-`convert_pdf_table(path, page, candidate, options)` re-discovers the candidate,
+`pdf.table(page, candidate)` re-discovers the candidate,
 inspects the same bytes and calls `convert_inspection`. You can also call
 `convert_inspection(&report, &grid, &options)` with any `PdfTableGrid`.
 
@@ -237,7 +245,7 @@ Markdown and warnings.
 
 ### Multi-page tables
 
-`extract_pdf_tables(path, pages, &join, options)` (CLI `pdf-tables-all INPUT
+`pdf.tables(pages, &join)` (CLI `pdf-tables-all INPUT
 [--pages A-B]`) converts every candidate of each page in the range, top to
 bottom, and returns a `PdfTableSet` (schema `omniattach/pdf-table-set/0.2`)
 that also echoes the `join` settings used. A candidate that fails to convert
@@ -291,7 +299,7 @@ fields are rejected); flags override it. Out-of-range values are usage errors.
 
 ## Images
 
-`extract_pdf_with_images(name, bytes, &options)` returns a `Document` whose
+`pdf.document_with_images()` returns a `Document` whose
 blocks interleave paragraphs and image blocks in content order, plus image
 assets named from the naming plan (`<slug>-<hash8>-fe-000001.png`). Supported:
 `DCTDecode` (JPEG) and `JPXDecode` (JPEG 2000) streams are copied unchanged;
@@ -306,7 +314,7 @@ removal or dehyphenation. Output schema: `omniattach-documents/0.2`.
 ### Native text (`pdf-equations`)
 
 Most papers draw equations as positioned glyphs, so no OCR or model is needed.
-`find_pdf_equations(path, page, &options)` (or `find_pdf_equations_bytes`)
+`pdf.equations(page)`
 returns `PdfEquationScan` (`omniattach/pdf-native-equations/0.2`). Each
 equation has its page, number (`3`, `2.1`, `A.1`, `4b`), bounds, best-effort
 LaTeX, plain text, source inspection sequences, `end_page` for a display that
@@ -391,7 +399,7 @@ checked by eye.
 ### Images (worker)
 
 Equations drawn as images (Word equation objects, scanned or pasted formulas)
-need an image model. `find_pdf_equations` reports image candidates with empty
+need an image model. `Pdf::equations` reports image candidates with empty
 `latex` and `image_sequence` set: an image 0.6 to 8 text lines tall, wider than
 tall, with no prose beside it; a `(n)` to its right becomes the number. Small
 icons inside sentences and large figures are skipped.
@@ -403,7 +411,7 @@ icons inside sentences and large figures are skipped.
 - Facade: `convert --goal custom:pdf-equations` with `{}` options recognizes
   the detected candidates; `{"block_ids": [...]}` selects image blocks by hand.
 - Library: `image_equation_blocks(&image_doc, &scan)` maps candidates to image
-  blocks of `extract_pdf_with_images`; implement `EquationRecognizer` (or pass a
+  blocks of `Pdf::document_with_images`; implement `EquationRecognizer` (or pass a
   closure) and call `recognize_image_equations(doc, &block_ids, &mut
   recognizer, &limits)`. The returned `EquationDocument` renders successful
   selections as display LaTeX and keeps the image as fallback otherwise

@@ -41,20 +41,16 @@ pub(crate) mod rules;
 
 mod stroked;
 
-/// Join settings live in [`crate::Options`]; re-exported here for callers
-/// of [`extract_pdf_tables`].
+/// Join settings live in [`crate::Options`]; re-exported here for callers of
+/// [`crate::Pdf::tables`].
 pub use crate::{JoinBetween, PdfTableJoin, SplitRows};
 pub use convert::convert_inspection;
 pub(crate) use discovery::page_rules;
-pub use discovery::{
-    PdfTableCandidate, PdfTableDetector, PdfTableDiscovery, convert_pdf_table,
-    convert_pdf_table_bytes, discover_pdf_tables, discover_pdf_tables_bytes,
-};
+pub use discovery::{PdfTableCandidate, PdfTableDetector, PdfTableDiscovery};
+pub(crate) use discovery::{convert_pdf_table_bytes, discover_pdf_tables_bytes};
+pub(crate) use multipage::extract_pdf_tables_bytes;
 pub(crate) use multipage::tables_from_report;
-pub use multipage::{
-    PdfTable, PdfTablePart, PdfTableSet, TABLE_SET_SCHEMA, extract_pdf_tables,
-    extract_pdf_tables_bytes,
-};
+pub use multipage::{PdfTable, PdfTablePart, PdfTableSet, TABLE_SET_SCHEMA};
 
 /// Output schema of [`PdfTableConversion`].
 pub const TABLE_SCHEMA: &str = "omniattach/pdf-table/0.1";
@@ -192,7 +188,7 @@ fn invalid(message: impl Into<String>) -> Error {
 
 /// A limit error.
 fn limit(message: &str) -> Error {
-    Error::LimitExceeded(message.into())
+    Error::Limit(message.into())
 }
 
 /// Render top-down rows as a pipe table; the first row becomes the header.

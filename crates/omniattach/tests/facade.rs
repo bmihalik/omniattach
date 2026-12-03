@@ -53,7 +53,7 @@ fn text_source_hash_and_unmodified_contents() {
     let b = OmniAttach::new()
         .convert(
             &ConversionRequest::new(p.clone(), Goal::Extract),
-            &FacadeContext::default(),
+            &Context::default(),
         )
         .unwrap();
     assert_eq!(b.plain_text(), "abc");
@@ -72,7 +72,7 @@ fn markdown_conversion_creates_owned_fenced_artifact() {
     let b = OmniAttach::new()
         .convert(
             &ConversionRequest::new(p, Goal::Markdown),
-            &FacadeContext::default(),
+            &Context::default(),
         )
         .unwrap();
     let root = b.root();
@@ -89,7 +89,7 @@ fn markdown_input_is_preserved_not_reparsed() {
     let b = OmniAttach::new()
         .convert(
             &ConversionRequest::new(p, Goal::Markdown),
-            &FacadeContext::default(),
+            &Context::default(),
         )
         .unwrap();
     assert_eq!(
@@ -105,7 +105,7 @@ fn export_only_contains_declared_artifacts_and_manifest() {
     let b = OmniAttach::new()
         .convert(
             &ConversionRequest::new(p, Goal::Markdown),
-            &FacadeContext::default(),
+            &Context::default(),
         )
         .unwrap();
     let dest = tempfile::tempdir().unwrap();
@@ -114,7 +114,7 @@ fn export_only_contains_declared_artifacts_and_manifest() {
     assert_eq!(std::fs::read_dir(&path).unwrap().count(), 2);
     assert!(!path.join("input.txt").exists());
     assert!(b.export(&path).is_err());
-    let parsed: FacadeManifest =
+    let parsed: Manifest =
         serde_json::from_slice(&std::fs::read(path.join("manifest.json")).unwrap()).unwrap();
     assert_eq!(&parsed, b.manifest());
 }
@@ -125,18 +125,17 @@ fn ambiguity_requires_explicit_choice() {
     let (_d, p) = input("a.txt", b"hi");
     let engine = OmniAttach::builder()
         .register(route("a"), empty)
-        .unwrap()
         .register(route("b"), empty)
-        .unwrap()
-        .build();
+        .build()
+        .unwrap();
     let r = ConversionRequest::new(p, Goal::Extract);
     assert!(matches!(
-        engine.plan(&r, &FacadeContext::default()),
+        engine.plan(&r, &Context::default()),
         Err(Error::AmbiguousRoute(_))
     ));
     assert_eq!(
         engine
-            .plan(&r.with_route("b"), &FacadeContext::default())
+            .plan(&r.with_route("b"), &Context::default())
             .unwrap()
             .route
             .id,
@@ -147,8 +146,8 @@ fn ambiguity_requires_explicit_choice() {
 /// Registering a route id twice fails.
 #[test]
 fn duplicate_registration_fails() {
-    let b = OmniAttach::builder().register(route("a"), empty).unwrap();
-    assert!(b.register(route("a"), empty).is_err());
+    let b = OmniAttach::builder().register(route("a"), empty);
+    assert!(b.register(route("a"), empty).build().is_err());
 }
 
 /// Without a layout route, PDF layout requests fail with no route.
@@ -158,7 +157,7 @@ fn no_route_never_claims_pdf_layout_support() {
     assert!(matches!(
         OmniAttach::new().convert(
             &ConversionRequest::new(p, Goal::PdfLayout),
-            &FacadeContext::default()
+            &Context::default()
         ),
         Err(Error::NoRoute { .. })
     ));
@@ -176,14 +175,13 @@ fn route_failure_does_not_fall_back() {
     };
     let e = OmniAttach::builder()
         .register(route("bad"), fail)
-        .unwrap()
         .register(route("other"), empty)
-        .unwrap()
-        .build();
+        .build()
+        .unwrap();
     assert!(
         e.convert(
             &ConversionRequest::new(p, Goal::Extract).with_route("bad"),
-            &FacadeContext::default()
+            &Context::default()
         )
         .is_err()
     );
@@ -200,14 +198,14 @@ fn external_routes_require_permission() {
         vec![Goal::Extract],
         ExecutionKind::External,
     );
-    let e = OmniAttach::builder().register(r, empty).unwrap().build();
+    let e = OmniAttach::builder().register(r, empty).build().unwrap();
     let req = ConversionRequest::new(p, Goal::Extract);
     assert!(matches!(
-        e.convert(&req, &FacadeContext::default()),
+        e.convert(&req, &Context::default()),
         Err(Error::ExternalDisabled)
     ));
     assert!(
-        e.convert(&req, &FacadeContext::default().with_external(true))
+        e.convert(&req, &Context::default().with_external(true))
             .is_ok()
     );
 }
@@ -223,14 +221,13 @@ fn explicitly_selected_external_route_does_not_fall_back_to_inprocess() {
         ExecutionKind::External,
     );
     let e = OmniAttach::builder()
-        .with_portable_defaults()
-        .unwrap()
+        .portable()
         .register(r, empty)
-        .unwrap()
-        .build();
+        .build()
+        .unwrap();
     let req = ConversionRequest::new(p, Goal::Extract).with_route("external");
     assert!(matches!(
-        e.convert(&req, &FacadeContext::default()),
+        e.convert(&req, &Context::default()),
         Err(Error::ExternalDisabled)
     ));
 }
@@ -243,14 +240,14 @@ fn unknown_and_mismatched_routes_are_distinct() {
     assert!(matches!(
         e.plan(
             &ConversionRequest::new(&p, Goal::Extract).with_route("absent"),
-            &FacadeContext::default()
+            &Context::default()
         ),
         Err(Error::UnknownRoute(_))
     ));
     assert!(matches!(
         e.plan(
             &ConversionRequest::new(p, Goal::PdfLayout).with_route("portable-text"),
-            &FacadeContext::default()
+            &Context::default()
         ),
         Err(Error::RouteMismatch { .. })
     ));
@@ -260,7 +257,7 @@ fn unknown_and_mismatched_routes_are_distinct() {
 #[test]
 fn cancelled_request_never_calls_converter() {
     let (_d, p) = input("a.txt", b"Hi");
-    let c = FacadeContext::default();
+    let c = Context::default();
     c.cancellation.cancel();
     assert!(matches!(
         OmniAttach::new().convert(&ConversionRequest::new(p, Goal::Extract), &c),
@@ -278,12 +275,12 @@ fn cancellation_during_converter_discards_result() {
     };
     let e = OmniAttach::builder()
         .register(route("cancel"), f)
-        .unwrap()
-        .build();
+        .build()
+        .unwrap();
     assert!(matches!(
         e.convert(
             &ConversionRequest::new(p, Goal::Extract),
-            &FacadeContext::default()
+            &Context::default()
         ),
         Err(Error::Cancelled)
     ));
@@ -299,9 +296,9 @@ fn deadline_is_cooperative_and_late_results_are_rejected() {
     };
     let e = OmniAttach::builder()
         .register(route("slow"), f)
-        .unwrap()
-        .build();
-    let mut c = FacadeContext::default();
+        .build()
+        .unwrap();
+    let mut c = Context::default();
     c.policy.timeout = Some(Duration::from_millis(10));
     assert!(matches!(
         e.convert(&ConversionRequest::new(p, Goal::Extract), &c),
@@ -313,13 +310,13 @@ fn deadline_is_cooperative_and_late_results_are_rejected() {
 #[test]
 fn input_and_output_caps_are_checked() {
     let (_d, p) = input("a.txt", b"long text");
-    let mut c = FacadeContext::default();
+    let mut c = Context::default();
     c.policy.max_input_bytes = 2;
     assert!(matches!(
         OmniAttach::new().convert(&ConversionRequest::new(&p, Goal::Extract), &c),
         Err(Error::Limit(_))
     ));
-    let mut c = FacadeContext::default();
+    let mut c = Context::default();
     c.policy.max_export_bytes = 2;
     assert!(matches!(
         OmniAttach::new().convert(&ConversionRequest::new(p, Goal::Markdown), &c),
@@ -347,7 +344,7 @@ fn text_encoding_support_is_strict() {
         let b = OmniAttach::new()
             .convert(
                 &ConversionRequest::new(p, Goal::Extract),
-                &FacadeContext::default(),
+                &Context::default(),
             )
             .unwrap();
         assert_eq!(b.plain_text(), "árvíz 🎵");
@@ -358,7 +355,7 @@ fn text_encoding_support_is_strict() {
             OmniAttach::new()
                 .convert(
                     &ConversionRequest::new(p, Goal::Extract),
-                    &FacadeContext::default()
+                    &Context::default()
                 )
                 .is_err()
         );
@@ -372,14 +369,14 @@ fn unknown_format_requires_override() {
     assert!(matches!(
         OmniAttach::new().convert(
             &ConversionRequest::new(&p, Goal::Extract),
-            &FacadeContext::default()
+            &Context::default()
         ),
         Err(Error::UnknownFormat)
     ));
     let b = OmniAttach::new()
         .convert(
             &ConversionRequest::new(p, Goal::Extract).with_format(Format::Text),
-            &FacadeContext::default(),
+            &Context::default(),
         )
         .unwrap();
     assert!(b.manifest().warnings.iter().any(|w| w.code == "DETECTION"));
@@ -406,12 +403,12 @@ fn document_adapter_keeps_payload_schema_without_field_guessing() {
     });
     let e = OmniAttach::builder()
         .register(route("docs"), adapter)
-        .unwrap()
-        .build();
+        .build()
+        .unwrap();
     let b = e
         .convert(
             &ConversionRequest::new(p, Goal::Extract).with_options(json!({"tables":true})),
-            &FacadeContext::default(),
+            &Context::default(),
         )
         .unwrap();
     assert_eq!(
@@ -430,12 +427,12 @@ fn document_extractor_errors_are_not_swallowed() {
     });
     let e = OmniAttach::builder()
         .register(route("docs"), adapter)
-        .unwrap()
-        .build();
+        .build()
+        .unwrap();
     assert!(matches!(
         e.convert(
             &ConversionRequest::new(p, Goal::Extract),
-            &FacadeContext::default()
+            &Context::default()
         ),
         Err(Error::Converter { .. })
     ));
@@ -455,11 +452,11 @@ fn staged_input_is_not_the_original_and_sidecars_are_not_copied() {
     };
     let e = OmniAttach::builder()
         .register(route("inspect"), adapter)
-        .unwrap()
-        .build();
+        .build()
+        .unwrap();
     e.convert(
         &ConversionRequest::new(p, Goal::Extract),
-        &FacadeContext::default(),
+        &Context::default(),
     )
     .unwrap();
 }
@@ -474,12 +471,12 @@ fn undeclared_artifacts_do_not_export() {
     };
     let e = OmniAttach::builder()
         .register(route("no-assets"), f)
-        .unwrap()
-        .build();
+        .build()
+        .unwrap();
     let b = e
         .convert(
             &ConversionRequest::new(p, Goal::Extract),
-            &FacadeContext::default(),
+            &Context::default(),
         )
         .unwrap();
     let d = tempfile::tempdir().unwrap();
@@ -507,12 +504,12 @@ fn output_path_escape_reserved_and_duplicate_names_are_rejected() {
         };
         let e = OmniAttach::builder()
             .register(route("bad-output"), f)
-            .unwrap()
-            .build();
+            .build()
+            .unwrap();
         assert!(
             e.convert(
                 &ConversionRequest::new(p, Goal::Extract),
-                &FacadeContext::default()
+                &Context::default()
             )
             .is_err(),
             "{path}"
@@ -538,9 +535,9 @@ fn multiple_artifact_limits_and_duplicates_are_enforced() {
         };
         let e = OmniAttach::builder()
             .register(route("assets"), f)
-            .unwrap()
-            .build();
-        let mut c = FacadeContext::default();
+            .build()
+            .unwrap();
+        let mut c = Context::default();
         if kind == 1 {
             c.policy.max_export_files = 1;
         }
@@ -568,12 +565,12 @@ fn artifact_symlinks_are_rejected() {
     };
     let e = OmniAttach::builder()
         .register(route("bad"), f)
-        .unwrap()
-        .build();
+        .build()
+        .unwrap();
     assert!(matches!(
         e.convert(
             &ConversionRequest::new(p, Goal::Extract),
-            &FacadeContext::default()
+            &Context::default()
         ),
         Err(Error::InvalidOutput(_))
     ));
@@ -584,15 +581,15 @@ fn artifact_symlinks_are_rejected() {
 fn scratch_directory_cleans_on_failed_conversion() {
     let (_d, p) = input("a.txt", b"Hi");
     let scratch = tempfile::tempdir().unwrap();
-    let mut c = FacadeContext::default();
+    let mut c = Context::default();
     c.policy.scratch_parent = Some(scratch.path().into());
     let f = |_: &StagedInput, _: &ConversionRequest, _: &JobContext| {
         Err(Error::InvalidOutput("bad".into()))
     };
     let e = OmniAttach::builder()
         .register(route("bad"), f)
-        .unwrap()
-        .build();
+        .build()
+        .unwrap();
     assert!(
         e.convert(&ConversionRequest::new(p, Goal::Extract), &c)
             .is_err()
@@ -606,7 +603,7 @@ fn progress_events_are_ordered_on_success() {
     let (_d, p) = input("a.txt", b"Hi");
     let log = Arc::new(Mutex::new(vec![]));
     let target = log.clone();
-    let c = FacadeContext::default()
+    let c = Context::default()
         .with_progress(move |e: &ProgressEvent| target.lock().unwrap().push(e.stage.clone()));
     OmniAttach::new()
         .convert(&ConversionRequest::new(p, Goal::Extract), &c)
@@ -629,7 +626,7 @@ fn engine_can_be_shared_for_concurrent_jobs() {
             std::thread::spawn(move || {
                 e.convert(
                     &ConversionRequest::new(p, Goal::Extract),
-                    &FacadeContext::default(),
+                    &Context::default(),
                 )
                 .unwrap()
                 .plain_text()
@@ -648,7 +645,7 @@ fn portable_route_rejects_unrecognized_options() {
     assert!(matches!(
         OmniAttach::new().convert(
             &ConversionRequest::new(p, Goal::Extract).with_options(json!({"ignored":true})),
-            &FacadeContext::default()
+            &Context::default()
         ),
         Err(Error::Configuration(_))
     ));
@@ -683,12 +680,12 @@ fn pipeline_retains_intermediate_identity_and_both_asset_sets() {
     let pipe = ArtifactPipeline::new(first, second, Goal::Normalize, Format::Text);
     let engine = OmniAttach::builder()
         .register(route("pipe"), pipe)
-        .unwrap()
-        .build();
+        .build()
+        .unwrap();
     let b = engine
         .convert(
             &ConversionRequest::new(p, Goal::Extract),
-            &FacadeContext::default(),
+            &Context::default(),
         )
         .unwrap();
     assert_eq!(b.manifest().source.bytes, 8);
@@ -715,13 +712,13 @@ fn pipeline_does_not_run_second_stage_after_first_failure() {
     let pipe = ArtifactPipeline::new(first, second, Goal::Normalize, Format::Text);
     let engine = OmniAttach::builder()
         .register(route("pipe"), pipe)
-        .unwrap()
-        .build();
+        .build()
+        .unwrap();
     assert!(
         engine
             .convert(
                 &ConversionRequest::new(p, Goal::Extract),
-                &FacadeContext::default()
+                &Context::default()
             )
             .is_err()
     );
@@ -734,12 +731,12 @@ fn pipeline_missing_intermediate_is_an_error() {
     let pipe = ArtifactPipeline::new(empty, empty, Goal::Normalize, Format::Text);
     let engine = OmniAttach::builder()
         .register(route("pipe"), pipe)
-        .unwrap()
-        .build();
+        .build()
+        .unwrap();
     assert!(matches!(
         engine.convert(
             &ConversionRequest::new(p, Goal::Extract),
-            &FacadeContext::default()
+            &Context::default()
         ),
         Err(Error::InvalidOutput(_))
     ));
@@ -749,7 +746,7 @@ fn pipeline_missing_intermediate_is_an_error() {
 #[test]
 fn zero_deadline_returns_before_converter_runs() {
     let (_d, p) = input("a.txt", b"Hi");
-    let mut c = FacadeContext::default();
+    let mut c = Context::default();
     c.policy.timeout = Some(Duration::ZERO);
     assert!(matches!(
         OmniAttach::new().convert(&ConversionRequest::new(p, Goal::Extract), &c),
@@ -780,7 +777,7 @@ fn invalid_route_contracts_are_rejected() {
             ExecutionKind::InProcess,
         ),
     ] {
-        assert!(OmniAttach::builder().register(r, empty).is_err());
+        assert!(OmniAttach::builder().register(r, empty).build().is_err());
     }
 }
 
@@ -792,7 +789,7 @@ fn empty_and_bom_only_text_remain_valid() {
         let b = OmniAttach::new()
             .convert(
                 &ConversionRequest::new(p, Goal::Extract),
-                &FacadeContext::default(),
+                &Context::default(),
             )
             .unwrap();
         assert_eq!(b.plain_text(), "");
@@ -805,15 +802,15 @@ fn failed_converter_reports_failure_without_completion() {
     let (_d, p) = input("a.txt", b"Hi");
     let log = Arc::new(Mutex::new(vec![]));
     let target = log.clone();
-    let c = FacadeContext::default()
+    let c = Context::default()
         .with_progress(move |e: &ProgressEvent| target.lock().unwrap().push(e.stage.clone()));
     let f = |_: &StagedInput, _: &ConversionRequest, _: &JobContext| {
         Err(Error::InvalidOutput("bad".into()))
     };
     let engine = OmniAttach::builder()
         .register(route("bad"), f)
-        .unwrap()
-        .build();
+        .build()
+        .unwrap();
     assert!(
         engine
             .convert(&ConversionRequest::new(p, Goal::Extract), &c)
@@ -832,7 +829,7 @@ fn input_directory_is_rejected_without_hanging() {
     assert!(matches!(
         OmniAttach::new().convert(
             &ConversionRequest::new(temp.path(), Goal::Extract),
-            &FacadeContext::default()
+            &Context::default()
         ),
         Err(Error::InvalidInput(_))
     ));
@@ -845,7 +842,7 @@ fn utf8_bom_is_removed_without_changing_source_hash() {
     let b = OmniAttach::new()
         .convert(
             &ConversionRequest::new(p, Goal::Extract),
-            &FacadeContext::default(),
+            &Context::default(),
         )
         .unwrap();
     assert_eq!(b.plain_text(), "Hi");

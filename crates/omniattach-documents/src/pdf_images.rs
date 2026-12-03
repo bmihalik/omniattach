@@ -22,8 +22,12 @@ mod text;
 /// outlines, heading/caption inference or dehyphenation is applied.
 /// Single DCT/JPX streams are retained; supported Gray/RGB rasters become PNG.
 /// Image-bearing output uses the provisional omniattach-documents/0.2 schema.
-pub fn extract_pdf_with_images(name: &str, bytes: &[u8], options: &Options) -> Result<Document> {
-    let inspection = crate::inspect_pdf_bytes(name, bytes, options)?;
+pub(crate) fn extract_pdf_with_images(
+    name: &str,
+    bytes: &[u8],
+    options: &Options,
+) -> Result<Document> {
+    let inspection = crate::pdf::inspect_pdf_bytes(name, bytes, options)?;
     let plan = inspection.naming_plan()?;
     let pdf = lopdf::Document::load_mem_with_options(
         bytes,
@@ -98,13 +102,13 @@ pub fn extract_pdf_with_images(name: &str, bytes: &[u8], options: &Options) -> R
                 }
             };
             if doc.assets.len() >= options.limits.archive_entries {
-                return Err(Error::LimitExceeded("PDF image count".into()));
+                return Err(Error::Limit("PDF image count".into()));
             }
             let available = options
                 .limits
                 .archive_bytes
                 .checked_sub(asset_bytes)
-                .ok_or_else(|| Error::LimitExceeded("PDF image bytes".into()))?;
+                .ok_or_else(|| Error::Limit("PDF image bytes".into()))?;
             let encoded = match raster::extract(stream, &mut decoded_left, available)? {
                 raster::ImageData::Encoded(image) => image,
                 raster::ImageData::Skipped(reason) => {
@@ -115,7 +119,7 @@ pub fn extract_pdf_with_images(name: &str, bytes: &[u8], options: &Options) -> R
             let next_bytes = asset_bytes
                 .checked_add(encoded.bytes.len() as u64)
                 .filter(|n| *n <= options.limits.archive_bytes)
-                .ok_or_else(|| Error::LimitExceeded("PDF image bytes".into()))?;
+                .ok_or_else(|| Error::Limit("PDF image bytes".into()))?;
             let named = names
                 .get(&element.sequence)
                 .ok_or_else(|| Error::InvalidInput("missing image naming entry".into()))?;
@@ -143,7 +147,7 @@ pub fn extract_pdf_with_images(name: &str, bytes: &[u8], options: &Options) -> R
             asset_id
         };
         if doc.blocks.len() >= options.limits.blocks {
-            return Err(Error::LimitExceeded("PDF image projection blocks".into()));
+            return Err(Error::Limit("PDF image projection blocks".into()));
         }
         doc.paragraph(
             BlockKind::Image { asset_id },

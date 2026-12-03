@@ -310,7 +310,7 @@ fn new_table(
 ) -> Result<Table> {
     let width = rows.iter().map(Vec::len).max().unwrap_or(0);
     if rows.len().saturating_mul(width) > options.limits.cells {
-        return Err(Error::LimitExceeded("padded Office cells".into()));
+        return Err(Error::Limit("padded Office cells".into()));
     }
     let mut table = Table {
         id: String::new(),
@@ -382,7 +382,7 @@ fn attach(
         .sum::<u64>()
         .saturating_add(bytes.len() as u64);
     if total > options.limits.archive_bytes || doc.assets.len() >= options.limits.archive_entries {
-        return Err(Error::LimitExceeded("embedded asset bytes or count".into()));
+        return Err(Error::Limit("embedded asset bytes or count".into()));
     }
     let filename = member.rsplit('/').next().unwrap_or(member).to_owned();
     let source = SourceSpan {
@@ -716,7 +716,7 @@ fn docx_note_part(
             span.path = Some(path.clone());
             doc.paragraph(BlockKind::Paragraph, value, span);
             if doc.blocks.len() > options.limits.blocks {
-                return Err(Error::LimitExceeded("DOCX blocks".into()));
+                return Err(Error::Limit("DOCX blocks".into()));
             }
         }
     }
@@ -744,7 +744,7 @@ pub(crate) fn docx(doc: &mut Document, bytes: &[u8], options: &Options) -> Resul
                 for (ci, cell) in row.children().filter(|n| is(*n, W, "tc")).enumerate() {
                     cells += 1;
                     if cells > options.limits.cells {
-                        return Err(Error::LimitExceeded("DOCX cells".into()));
+                        return Err(Error::Limit("DOCX cells".into()));
                     }
                     let mut value = Cell::text(
                         cell.descendants()
@@ -767,7 +767,7 @@ pub(crate) fn docx(doc: &mut Document, bytes: &[u8], options: &Options) -> Resul
                         .unwrap_or(1)
                         .clamp(1, 64);
                     if values.len().saturating_add(span) > options.limits.cells {
-                        return Err(Error::LimitExceeded("DOCX merged cells".into()));
+                        return Err(Error::Limit("DOCX merged cells".into()));
                     }
                     values.push(value);
                     values.extend(std::iter::repeat_n(Cell::default(), span - 1));
@@ -860,7 +860,7 @@ pub(crate) fn docx(doc: &mut Document, bytes: &[u8], options: &Options) -> Resul
                 push_rich(doc, BlockKind::Paragraph, rich, span);
             }
             if doc.blocks.len() > options.limits.blocks {
-                return Err(Error::LimitExceeded("DOCX blocks".into()));
+                return Err(Error::Limit("DOCX blocks".into()));
             }
         }
         for tb in textboxes {
@@ -872,7 +872,7 @@ pub(crate) fn docx(doc: &mut Document, bytes: &[u8], options: &Options) -> Resul
             span.path = Some("textbox".into());
             push_rich(doc, BlockKind::Paragraph, rich, span);
             if doc.blocks.len() > options.limits.blocks {
-                return Err(Error::LimitExceeded("DOCX blocks".into()));
+                return Err(Error::Limit("DOCX blocks".into()));
             }
         }
     }
@@ -947,7 +947,7 @@ pub(crate) fn pptx(doc: &mut Document, bytes: &[u8], options: &Options) -> Resul
                     for (ci, cell) in row.children().filter(|n| is(*n, A, "tc")).enumerate() {
                         cells += 1;
                         if cells > options.limits.cells {
-                            return Err(Error::LimitExceeded("PPTX cells".into()));
+                            return Err(Error::Limit("PPTX cells".into()));
                         }
                         let mut value = Cell::text(
                             cell.descendants()
@@ -980,7 +980,7 @@ pub(crate) fn pptx(doc: &mut Document, bytes: &[u8], options: &Options) -> Resul
                 span.slide = Some(slide);
                 push_rich(doc, BlockKind::Paragraph, rich, span);
                 if doc.blocks.len() > options.limits.blocks {
-                    return Err(Error::LimitExceeded("PPTX blocks".into()));
+                    return Err(Error::Limit("PPTX blocks".into()));
                 }
             }
         }
@@ -1002,7 +1002,7 @@ pub(crate) fn pptx(doc: &mut Document, bytes: &[u8], options: &Options) -> Resul
                     span.path = Some("notes".into());
                     doc.paragraph(BlockKind::Paragraph, value, span);
                     if doc.blocks.len() > options.limits.blocks {
-                        return Err(Error::LimitExceeded("PPTX blocks".into()));
+                        return Err(Error::Limit("PPTX blocks".into()));
                     }
                 }
             }
@@ -1091,7 +1091,7 @@ pub(crate) fn odf(doc: &mut Document, bytes: &[u8], slides: bool, options: &Opti
                         ));
                     }
                     if values.len().saturating_add(repeat) > options.limits.cells {
-                        return Err(Error::LimitExceeded("ODF repeated cells".into()));
+                        return Err(Error::Limit("ODF repeated cells".into()));
                     }
                     let mut value = Cell::text(
                         cell.descendants()
@@ -1108,7 +1108,7 @@ pub(crate) fn odf(doc: &mut Document, bytes: &[u8], slides: bool, options: &Opti
                 if cells > options.limits.cells
                     || rows.len().saturating_add(repeat_rows) > options.limits.cells
                 {
-                    return Err(Error::LimitExceeded("ODF repeated rows/cells".into()));
+                    return Err(Error::Limit("ODF repeated rows/cells".into()));
                 }
                 rows.extend(std::iter::repeat_n(values, repeat_rows));
             }
@@ -1188,7 +1188,7 @@ pub(crate) fn odf(doc: &mut Document, bytes: &[u8], slides: bool, options: &Opti
             }
         }
         if doc.blocks.len() > options.limits.blocks {
-            return Err(Error::LimitExceeded("ODF blocks".into()));
+            return Err(Error::Limit("ODF blocks".into()));
         }
     }
     for name in media_members(&pkg, "Pictures/") {

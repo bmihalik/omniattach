@@ -24,7 +24,7 @@ impl<'a> Package<'a> {
         let mut zip =
             zip::ZipArchive::new(Cursor::new(bytes)).map_err(|e| Error::Parse(e.to_string()))?;
         if zip.len() > options.limits.archive_entries {
-            return Err(Error::LimitExceeded("archive entries".into()));
+            return Err(Error::Limit("archive entries".into()));
         }
         let mut total = 0u64;
         let mut names = HashSet::new();
@@ -41,9 +41,9 @@ impl<'a> Package<'a> {
             }
             total = total
                 .checked_add(file.size())
-                .ok_or_else(|| Error::LimitExceeded("archive size overflow".into()))?;
+                .ok_or_else(|| Error::Limit("archive size overflow".into()))?;
             if total > options.limits.archive_bytes {
-                return Err(Error::LimitExceeded("uncompressed archive bytes".into()));
+                return Err(Error::Limit("uncompressed archive bytes".into()));
             }
         }
         Ok(Self {
@@ -80,7 +80,7 @@ impl<'a> Package<'a> {
         let mut data = Vec::new();
         file.take(self.limit + 1).read_to_end(&mut data)?;
         if data.len() as u64 > self.limit {
-            return Err(Error::LimitExceeded("archive member bytes".into()));
+            return Err(Error::Limit("archive member bytes".into()));
         }
         Ok(data)
     }

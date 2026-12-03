@@ -6,7 +6,7 @@
 
 use crate::Format;
 use serde::{Deserialize, Serialize};
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 /// What the caller wants from a file.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
@@ -91,11 +91,6 @@ impl ConversionRequest {
         self.options = options;
         self
     }
-
-    /// The input path.
-    pub fn path(&self) -> &Path {
-        &self.path
-    }
 }
 
 /// A registered way to convert some formats for some goals.
@@ -131,7 +126,7 @@ impl Route {
     }
 
     /// Sets the human description shown by `capabilities`.
-    pub fn described(mut self, text: impl Into<String>) -> Self {
+    pub fn with_description(mut self, text: impl Into<String>) -> Self {
         self.description = text.into();
         self
     }

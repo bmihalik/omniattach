@@ -6,7 +6,7 @@
 
 use crate::{
     ArtifactBundle, AssetKind, Backend, BackendContext, Capability, Error, Location, Manifest,
-    Result, TextKind, TextUnit, Tool, TranscriptFormat, parse_transcript, workspace::Workspace,
+    Result, TextKind, TextUnit, Tool, TranscriptFormat, parse_transcript, workspace::JobWorkspace,
 };
 use std::{ffi::OsString, path::Path};
 
@@ -74,7 +74,7 @@ impl Backend for CustomBackend {
     /// Runs the configured command in a workspace and reads its output (stdout or a file) as
     /// Markdown or a transcript.
     fn convert(&self, source: &Path, ctx: &BackendContext<'_>) -> Result<ArtifactBundle> {
-        let ws = Workspace::new(source, ctx.scratch_parent.as_deref(), &ctx.limits)?;
+        let ws = JobWorkspace::new(source, ctx.scratch_parent.as_deref(), &ctx.limits)?;
         std::fs::create_dir(ws.root().join("out"))?;
         let mut manifest = Manifest::new(self.id(), ws.source.clone());
         let mut command = self.tool.command(ws.root());

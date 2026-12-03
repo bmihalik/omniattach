@@ -17,9 +17,7 @@
 #![cfg(feature = "pdf")]
 use lopdf::{Object, Stream, dictionary};
 use omniattach_documents::Options;
-use omniattach_documents::pdf_equations::{
-    PdfEquationScan, find_pdf_equations, find_pdf_equations_bytes,
-};
+use omniattach_documents::pdf_equations::PdfEquationScan;
 
 /// Type1 font without ToUnicode and with flat 0.5 em widths.
 fn font(doc: &mut lopdf::Document, base: &str) -> Object {
@@ -101,7 +99,9 @@ BT /F1 10 Tf 1 0 0 1 96 500 Tm ( = 3 be the value used in this paragraph.) Tj ET
 
 /// The equations of a one-page PDF.
 fn scan(content: &str) -> PdfEquationScan {
-    find_pdf_equations_bytes("math.pdf", &pdf(content), None, &Options::default()).unwrap()
+    omniattach_documents::Pdf::new("math.pdf", &pdf(content), &Options::default())
+        .equations(None)
+        .unwrap()
 }
 
 /// A display with scripts, a fraction, a root and a number is rebuilt.
@@ -186,12 +186,12 @@ BT /F1 10 Tf 1 0 0 1 450 720 Tm ((5)) Tj ET
 BT /F1 10 Tf 1 0 0 1 72 690 Tm (The paragraph after the equation goes on in plain words.) Tj ET
 ",
     );
-    find_pdf_equations_bytes(
+    omniattach_documents::Pdf::new(
         "break.pdf",
         &pdf_pages(&[first, &second]),
-        None,
         &Options::default(),
     )
+    .equations(None)
     .unwrap()
 }
 
@@ -234,7 +234,8 @@ fn page(rows: &[(&str, f64, f64, &str)]) -> String {
 /// The display equations of several pages.
 fn displays(pages: &[String]) -> Vec<omniattach_documents::pdf_equations::PdfEquation> {
     let pages: Vec<&str> = pages.iter().map(String::as_str).collect();
-    find_pdf_equations_bytes("pages.pdf", &pdf_pages(&pages), None, &Options::default())
+    omniattach_documents::Pdf::new("pages.pdf", &pdf_pages(&pages), &Options::default())
+        .equations(None)
         .unwrap()
         .equations
         .into_iter()
@@ -425,7 +426,8 @@ fn prose_and_bad_pages_are_rejected() {
     let prose =
         "BT /F1 10 Tf 1 0 0 1 72 500 Tm (Plain words without any math at all, x = 3.) Tj ET\n";
     assert!(scan(prose).equations.iter().all(|e| !e.display));
-    let err = find_pdf_equations_bytes("math.pdf", &pdf(prose), Some(2), &Options::default());
+    let err = omniattach_documents::Pdf::new("math.pdf", &pdf(prose), &Options::default())
+        .equations(Some(2));
     assert!(err.is_err());
 }
 
@@ -433,12 +435,12 @@ fn prose_and_bad_pages_are_rejected() {
 fn sample(name: &str) -> PdfEquationScan {
     let dir = std::env::var("OMNIATTACH_EQUATION_SAMPLES")
         .expect("OMNIATTACH_EQUATION_SAMPLES points at the sample directory");
-    find_pdf_equations(
-        &std::path::Path::new(&dir).join(name),
-        None,
-        &Options::default(),
-    )
-    .unwrap()
+    let options = Options::default();
+    let bytes =
+        omniattach_documents::read_file(std::path::Path::new(&dir).join(name), &options).unwrap();
+    omniattach_documents::Pdf::new(name, &bytes, &options)
+        .equations(None)
+        .unwrap()
 }
 
 /// The LaTeX of the equation with this number.

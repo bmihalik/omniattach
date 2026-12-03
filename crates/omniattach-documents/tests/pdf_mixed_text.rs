@@ -35,7 +35,9 @@ fn fixture(content: &str, supported_image: bool) -> Vec<u8> {
 
 /// The image projection of a fixture.
 fn projected(content: &str) -> Document {
-    extract_pdf_with_images("mixed.pdf", &fixture(content, true), &Options::default()).unwrap()
+    omniattach_documents::Pdf::new("mixed.pdf", &fixture(content, true), &Options::default())
+        .document_with_images()
+        .unwrap()
 }
 
 /// The paragraph texts of a document.
@@ -72,7 +74,9 @@ fn actual_text_movement_distinguishes_lines_and_paragraphs() {
         "BT /F1 12 Tf 1 0 0 1 72 700 Tm (first) Tj 0 -14 Td (second) Tj 0 -40 Td (third) Tj ET",
         true,
     );
-    let mixed = extract_pdf_with_images("lines.pdf", &bytes, &Options::default()).unwrap();
+    let mixed = omniattach_documents::Pdf::new("lines.pdf", &bytes, &Options::default())
+        .document_with_images()
+        .unwrap();
     let ordinary = extract_as("lines.pdf", &bytes, Format::Pdf, &Options::default()).unwrap();
     assert_eq!(paragraphs(&mixed), vec!["first\nsecond", "third"]);
     assert_eq!(paragraphs(&mixed), paragraphs(&ordinary));
@@ -104,11 +108,12 @@ fn geometric_horizontal_gap_becomes_a_space() {
 fn supported_and_skipped_images_both_split_surrounding_text() {
     let content = "BT /F1 12 Tf 1 0 0 1 72 700 Tm (be) Tj (fore) Tj ET /Im Do BT /F1 12 Tf 1 0 0 1 72 686 Tm (af) Tj (ter) Tj ET";
     for supported in [true, false] {
-        let doc = extract_pdf_with_images(
+        let doc = omniattach_documents::Pdf::new(
             "boundary.pdf",
             &fixture(content, supported),
             &Options::default(),
         )
+        .document_with_images()
         .unwrap();
         assert_eq!(paragraphs(&doc), vec!["before", "after"]);
         if supported {

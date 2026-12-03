@@ -44,7 +44,7 @@ pub(crate) fn apply_limits(
 #[cfg(feature = "documents")]
 fn map_error(error: omniattach::documents::Error) -> CliError {
     match error {
-        omniattach::documents::Error::LimitExceeded(message) => CliError::limit(message),
+        omniattach::documents::Error::Limit(message) => CliError::limit(message),
         other => CliError::input(other.to_string()),
     }
 }
@@ -158,23 +158,18 @@ pub(super) fn list(
         if args.ocr {
             let (bytes, page) = scan(args, &options)?;
             runtime.check()?;
-            let result = omniattach::documents::pdf_tables::ocr::discover_ocr_tables(
-                &args.input.to_string_lossy(),
-                &bytes,
-                &page,
-                &options,
-            )
-            .map_err(map_error)?;
+            let name = args.input.to_string_lossy();
+            let result = omniattach::documents::Pdf::new(&name, &bytes, &options)
+                .ocr_table_candidates(&page)
+                .map_err(map_error)?;
             return emit(&result, pretty, args.max_output_bytes, runtime, out);
         }
         #[cfg(not(feature = "table-ocr"))]
         no_ocr(args)?;
-        let result = omniattach::documents::pdf_tables::discovery::discover_pdf_tables(
-            &args.input,
-            args.page,
-            &options,
-        )
-        .map_err(map_error)?;
+        let (name, bytes) = read_pdf(&args.input, &options)?;
+        let result = omniattach::documents::Pdf::new(&name, &bytes, &options)
+            .table_candidates(args.page)
+            .map_err(map_error)?;
         emit(&result, pretty, args.max_output_bytes, runtime, out)
     }
     #[cfg(not(feature = "documents"))]
@@ -206,30 +201,23 @@ pub(super) fn convert(
         let result = if args.selection.ocr {
             let (bytes, page) = scan(&args.selection, &options)?;
             runtime.check()?;
-            omniattach::documents::pdf_tables::ocr::convert_ocr_table(
-                &args.selection.input.to_string_lossy(),
-                &bytes,
-                &page,
-                args.candidate,
-                &options,
-            )
+            let name = args.selection.input.to_string_lossy();
+            omniattach::documents::Pdf::new(&name, &bytes, &options)
+                .ocr_table(&page, args.candidate)
+                .map_err(map_error)?
         } else {
-            omniattach::documents::pdf_tables::discovery::convert_pdf_table(
-                &args.selection.input,
-                args.selection.page,
-                args.candidate,
-                &options,
-            )
-        }
-        .map_err(map_error)?;
+            let (name, bytes) = read_pdf(&args.selection.input, &options)?;
+            omniattach::documents::Pdf::new(&name, &bytes, &options)
+                .table(args.selection.page, args.candidate)
+                .map_err(map_error)?
+        };
         #[cfg(not(feature = "table-ocr"))]
-        let result = omniattach::documents::pdf_tables::discovery::convert_pdf_table(
-            &args.selection.input,
-            args.selection.page,
-            args.candidate,
-            &options,
-        )
-        .map_err(map_error)?;
+        let result = {
+            let (name, bytes) = read_pdf(&args.selection.input, &options)?;
+            omniattach::documents::Pdf::new(&name, &bytes, &options)
+                .table(args.selection.page, args.candidate)
+                .map_err(map_error)?
+        };
         match args.output_format {
             TableOutputFormat::Json => emit(
                 &result,
@@ -320,7 +308,8 @@ fn recognize_images(
         .input
         .file_name()
         .map_or_else(|| "input.pdf".into(), |n| n.to_string_lossy().into_owned());
-    let document = omniattach::documents::extract_pdf_with_images(&name, &bytes, options)
+    let document = omniattach::documents::Pdf::new(&name, &bytes, options)
+        .document_with_images()
         .map_err(map_error)?;
     runtime.check()?;
     let dir = tempfile::tempdir()?;
@@ -446,12 +435,10 @@ pub(super) fn equations(
             .map_err(|_| CliError::usage("max-input-bytes is too large on this platform"))?;
         options.limits.input_bytes = options.limits.input_bytes.min(cap);
         apply_limits(&mut options.limits, &args.limits)?;
-        let mut scan = omniattach::documents::pdf_equations::find_pdf_equations(
-            &args.input,
-            args.page,
-            &options,
-        )
-        .map_err(map_error)?;
+        let (name, bytes) = read_pdf(&args.input, &options)?;
+        let mut scan = omniattach::documents::Pdf::new(&name, &bytes, &options)
+            .equations(args.page)
+            .map_err(map_error)?;
         if !args.inline {
             scan.equations.retain(|e| e.display);
         }
@@ -569,13 +556,10 @@ pub(super) fn all(
         options.limits.input_bytes = options.limits.input_bytes.min(cap);
         apply_limits(&mut options.limits, &args.limits)?;
         let join = join_settings(&args.join)?;
-        let set = omniattach::documents::pdf_tables::extract_pdf_tables(
-            &args.input,
-            args.pages,
-            &join,
-            &options,
-        )
-        .map_err(map_error)?;
+        let (name, bytes) = read_pdf(&args.input, &options)?;
+        let set = omniattach::documents::Pdf::new(&name, &bytes, &options)
+            .tables(args.pages, &join)
+            .map_err(map_error)?;
         match args.output_format {
             TableOutputFormat::Json => emit(&set, pretty, args.max_output_bytes, runtime, out),
             TableOutputFormat::Markdown => {
@@ -596,4 +580,14 @@ pub(super) fn all(
             "pdf-tables-all requires the documents Cargo feature",
         ))
     }
+}
+
+/// Reads a PDF within the input limit; returns the name used in reports and the bytes.
+#[cfg(feature = "documents")]
+fn read_pdf(
+    path: &std::path::Path,
+    options: &omniattach::documents::Options,
+) -> Result<(String, Vec<u8>)> {
+    let bytes = omniattach::documents::read_file(path, options).map_err(map_error)?;
+    Ok((path.to_string_lossy().into_owned(), bytes))
 }

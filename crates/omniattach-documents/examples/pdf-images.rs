@@ -26,8 +26,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut bytes = Vec::new();
     file.take(options.limits.input_bytes.saturating_add(1) as u64)
         .read_to_end(&mut bytes)?;
-    let doc =
-        omniattach_documents::extract_pdf_with_images(&input.to_string_lossy(), &bytes, &options)?;
+    let doc = omniattach_documents::Pdf::new(&input.to_string_lossy(), &bytes, &options)
+        .document_with_images()?;
     export::write_new(&doc, &PathBuf::from(&args[1]))?;
     for diagnostic in &doc.diagnostics {
         eprintln!("{}: {}", diagnostic.code, diagnostic.message);

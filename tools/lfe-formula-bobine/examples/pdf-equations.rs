@@ -35,7 +35,7 @@ fn main() -> std::result::Result<(), Box<dyn std::error::Error>> {
     File::open(input)?
         .take(options.limits.input_bytes.saturating_add(1) as u64)
         .read_to_end(&mut bytes)?;
-    let doc = extract_pdf_with_images(input, &bytes, &options)?;
+    let doc = omniattach_documents::Pdf::new(input, &bytes, &options).document_with_images()?;
     if list {
         let occurrences: Vec<_> = doc
             .blocks

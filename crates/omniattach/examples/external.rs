@@ -17,8 +17,8 @@ fn main() -> Result<()> {
         "office-to-docx" => Goal::Normalize,
         _ => Goal::Extract,
     };
-    let engine = OmniAttach::builder().with_external_defaults()?.build();
-    let context = FacadeContext::default()
+    let engine = OmniAttach::builder().external_tools().build()?;
+    let context = Context::default()
         .with_external(true)
         .with_progress(NdjsonProgress);
     let result = engine.convert(

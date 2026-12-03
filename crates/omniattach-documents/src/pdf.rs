@@ -43,7 +43,7 @@ impl PdfInspection {
 /// Loads a PDF within the input limit; encrypted files are rejected.
 fn load_pdf(bytes: &[u8], options: &Options) -> Result<lopdf::Document> {
     if bytes.len() > options.limits.input_bytes {
-        return Err(Error::LimitExceeded("input bytes".into()));
+        return Err(Error::Limit("input bytes".into()));
     }
     let pdf = lopdf::Document::load_mem_with_options(
         bytes,
@@ -63,29 +63,17 @@ fn load_pdf(bytes: &[u8], options: &Options) -> Result<lopdf::Document> {
     Ok(pdf)
 }
 
-/// Inspect a local PDF without writing sidecars, running OCR or invoking external tools.
-pub fn inspect_pdf(path: impl AsRef<std::path::Path>, options: &Options) -> Result<PdfInspection> {
-    use std::io::Read;
-    let path = path.as_ref();
-    let file = std::fs::File::open(path)?;
-    if !file.metadata()?.is_file() {
-        return Err(Error::InvalidInput(
-            "PDF inspection input is not a regular file".into(),
-        ));
-    }
-    let mut bytes = Vec::new();
-    file.take(options.limits.input_bytes.saturating_add(1) as u64)
-        .read_to_end(&mut bytes)?;
-    inspect_pdf_bytes(&path.to_string_lossy(), &bytes, options)
-}
-
 /// Collect raw runs/image occurrences and heuristic hints; this does not recognize equations/tables.
-pub fn inspect_pdf_bytes(name: &str, bytes: &[u8], options: &Options) -> Result<PdfInspection> {
+pub(crate) fn inspect_pdf_bytes(
+    name: &str,
+    bytes: &[u8],
+    options: &Options,
+) -> Result<PdfInspection> {
     use sha2::{Digest, Sha256};
     let pdf = load_pdf(bytes, options)?;
     let pages = pdf.get_pages();
     if pages.len() > options.limits.blocks {
-        return Err(Error::LimitExceeded("PDF pages".into()));
+        return Err(Error::Limit("PDF pages".into()));
     }
     let mut report=PdfInspection {schema_version:"omniattach/pdf-inspection/0.1".into(),source:Source {name:name.into(),sha256:format!("{:x}",Sha256::digest(bytes)),byte_length:bytes.len(),encoding:None},page_count:pages.len(),coordinate_space:"PDF user space after content transforms; unclipped; page CropBox/Rotate/UserUnit not normalized".into(),elements:Vec::new(),diagnostics:vec![Diagnostic {code:"LFE_INSPECTION_SCOPE".into(),message:"Raw content-stream traversal order, not reconstructed visual reading order. Text runs include furniture and are not dehyphenated or reflowed. Equation/table entries are overlapping hints, not replacements for source text or recognized structures. Image XObjects remain unclassified; inline-image coverage and full structure-tree resolution are not provided.".into(),source:None}]};
     let mut text_bytes = 0u64;
@@ -95,27 +83,27 @@ pub fn inspect_pdf_bytes(name: &str, bytes: &[u8], options: &Options) -> Result<
             .limits
             .blocks
             .checked_sub(report.elements.len())
-            .ok_or_else(|| Error::LimitExceeded("PDF inspection elements".into()))?;
+            .ok_or_else(|| Error::Limit("PDF inspection elements".into()))?;
         let mut parsed = lines::analyze_page(&pdf, id, &page_options, Some(page))?;
         let offset = report.elements.len();
         for element in &mut parsed.elements {
             element.sequence = element
                 .sequence
                 .checked_add(offset)
-                .ok_or_else(|| Error::LimitExceeded("PDF inspection sequence overflow".into()))?;
+                .ok_or_else(|| Error::Limit("PDF inspection sequence overflow".into()))?;
             for source in &mut element.derived_from {
-                *source = source.checked_add(offset).ok_or_else(|| {
-                    Error::LimitExceeded("PDF inspection reference overflow".into())
-                })?;
+                *source = source
+                    .checked_add(offset)
+                    .ok_or_else(|| Error::Limit("PDF inspection reference overflow".into()))?;
             }
             if let Some(text) = &element.text {
                 text_bytes = text_bytes
                     .checked_add(text.len() as u64)
-                    .ok_or_else(|| Error::LimitExceeded("PDF inspection text overflow".into()))?;
+                    .ok_or_else(|| Error::Limit("PDF inspection text overflow".into()))?;
             }
         }
         if text_bytes > options.limits.archive_bytes {
-            return Err(Error::LimitExceeded("PDF inspection text bytes".into()));
+            return Err(Error::Limit("PDF inspection text bytes".into()));
         }
         let span = SourceSpan {
             page: Some(page),
@@ -146,7 +134,7 @@ pub(crate) fn extract(doc: &mut Document, bytes: &[u8], options: &Options) -> Re
     let pdf = load_pdf(bytes, options)?;
     let pages = pdf.get_pages();
     if pages.len() > options.limits.blocks {
-        return Err(Error::LimitExceeded("PDF pages".into()));
+        return Err(Error::Limit("PDF pages".into()));
     }
     outline_headings(doc, &pdf, &pages);
     let mut extracted = Vec::new();
@@ -234,10 +222,10 @@ pub(crate) fn extract(doc: &mut Document, bytes: &[u8], options: &Options) -> Re
         for line in &text.lines {
             total_text = total_text
                 .checked_add(line.len() as u64)
-                .ok_or_else(|| Error::LimitExceeded("PDF text bytes".into()))?;
+                .ok_or_else(|| Error::Limit("PDF text bytes".into()))?;
         }
         if total_text > options.limits.archive_bytes {
-            return Err(Error::LimitExceeded("PDF text bytes".into()));
+            return Err(Error::Limit("PDF text bytes".into()));
         }
         extracted.push(text);
         ocr_pages.push(ocr_source);
@@ -450,7 +438,7 @@ fn flush_paragraph(
     let Paragraph { text, math } = std::mem::take(paragraph);
     if !text.is_empty() {
         if doc.blocks.len() >= options.limits.blocks {
-            return Err(Error::LimitExceeded("PDF blocks".into()));
+            return Err(Error::Limit("PDF blocks".into()));
         }
         doc.paragraph(BlockKind::Paragraph, text, span.clone());
         if let Some(block) = doc.blocks.last_mut() {
@@ -655,7 +643,7 @@ fn attach_image(
         .sum::<u64>()
         .saturating_add(bytes.len() as u64);
     if total > options.limits.archive_bytes || doc.assets.len() >= options.limits.archive_entries {
-        return Err(Error::LimitExceeded("embedded asset bytes or count".into()));
+        return Err(Error::Limit("embedded asset bytes or count".into()));
     }
     let filename = format!("page{page}-object{}-{}.{extension}", id.0, id.1);
     let source = SourceSpan {

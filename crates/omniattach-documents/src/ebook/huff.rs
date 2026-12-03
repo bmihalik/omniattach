@@ -84,7 +84,7 @@ impl<'a> Decoder<'a> {
             let bits = u32_at(cdic, 12)?;
             if total == 0 || total > 1_048_576 || total > budget / std::mem::size_of::<Phrase<'a>>()
             {
-                return Err(Error::LimitExceeded("HUFF dictionary entries".into()));
+                return Err(Error::Limit("HUFF dictionary entries".into()));
             }
             if bits > 16 || expected.is_some_and(|n| n != total) || decoder.phrases.len() >= total {
                 return Err(invalid("inconsistent CDIC phrase count or bit width"));
@@ -140,7 +140,7 @@ impl<'a> Decoder<'a> {
         path: &mut Vec<usize>,
     ) -> Result<()> {
         if path.len() > 32 {
-            return Err(Error::LimitExceeded("HUFF dictionary depth".into()));
+            return Err(Error::Limit("HUFF dictionary depth".into()));
         }
         let bits = data
             .len()
@@ -150,7 +150,7 @@ impl<'a> Decoder<'a> {
         while position < bits {
             *work = work
                 .checked_sub(1)
-                .ok_or_else(|| Error::LimitExceeded("HUFF decoding work".into()))?;
+                .ok_or_else(|| Error::Limit("HUFF decoding work".into()))?;
             let mut code = 0u64;
             for shift in 0..32 {
                 let p = position + shift;
@@ -189,7 +189,7 @@ impl<'a> Decoder<'a> {
             if phrase.literal {
                 *work = work
                     .checked_sub(phrase.bytes.len())
-                    .ok_or_else(|| Error::LimitExceeded("HUFF decoding work".into()))?;
+                    .ok_or_else(|| Error::Limit("HUFF decoding work".into()))?;
                 append(out, phrase.bytes, limit)?;
             } else {
                 if path.contains(&index) {

@@ -36,7 +36,7 @@ impl Default for Limits {
 }
 
 /// A temporary directory holding a copy of the input for one backend run.
-pub struct Workspace {
+pub struct JobWorkspace {
     /// The temporary directory, deleted when the workspace is dropped.
     directory: TempDir,
     /// Path of the input copy.
@@ -45,7 +45,7 @@ pub struct Workspace {
     pub source: Source,
 }
 
-impl Workspace {
+impl JobWorkspace {
     /// Creates a private temporary directory (optionally under `parent`) and copies the source
     /// file into it within the input size limit.
     pub fn new(source: &Path, parent: Option<&Path>, limits: &Limits) -> Result<Self> {

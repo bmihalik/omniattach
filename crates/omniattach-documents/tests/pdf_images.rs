@@ -74,11 +74,12 @@ fn fixture(filter: &str, special: Option<&str>, form: bool, page_count: usize) -
 /// JPEG bytes, hashes and Markdown links are kept.
 #[test]
 fn real_jpeg_bytes_hash_and_markdown_references_are_preserved() {
-    let doc = extract_pdf_with_images(
+    let doc = omniattach_documents::Pdf::new(
         "book.pdf",
         &fixture("DCTDecode", None, false, 1),
         &Options::default(),
     )
+    .document_with_images()
     .unwrap();
     assert_eq!(doc.assets.len(), 1);
     assert_eq!(doc.assets[0].bytes, jpeg());
@@ -106,11 +107,12 @@ fn real_jpeg_bytes_hash_and_markdown_references_are_preserved() {
 /// Text fragments join, but never across an image.
 #[test]
 fn fragmented_text_joins_without_crossing_image_occurrences() {
-    let doc = extract_pdf_with_images(
+    let doc = omniattach_documents::Pdf::new(
         "book.pdf",
         &fixture("DCTDecode", None, false, 1),
         &Options::default(),
     )
+    .document_with_images()
     .unwrap();
     assert_eq!(doc.blocks.len(), 4);
     assert_eq!(doc.blocks[0].text, "before");
@@ -135,11 +137,12 @@ fn fragmented_text_joins_without_crossing_image_occurrences() {
 /// An image inside a form records the form path.
 #[test]
 fn nested_form_image_is_emitted_with_form_provenance() {
-    let doc = extract_pdf_with_images(
+    let doc = omniattach_documents::Pdf::new(
         "form.pdf",
         &fixture("DCTDecode", None, true, 1),
         &Options::default(),
     )
+    .document_with_images()
     .unwrap();
     assert_eq!(doc.assets.len(), 1);
     assert_eq!(
@@ -162,11 +165,12 @@ fn nested_form_image_is_emitted_with_form_provenance() {
 /// An image on several pages is one asset with one occurrence per page.
 #[test]
 fn reuse_across_pages_shares_asset_and_keeps_occurrence_pages() {
-    let doc = extract_pdf_with_images(
+    let doc = omniattach_documents::Pdf::new(
         "pages.pdf",
         &fixture("DCTDecode", None, false, 2),
         &Options::default(),
     )
+    .document_with_images()
     .unwrap();
     assert_eq!(doc.assets.len(), 1);
     let images: Vec<_> = doc
@@ -193,11 +197,12 @@ fn reuse_across_pages_shares_asset_and_keeps_occurrence_pages() {
 #[test]
 fn unsupported_interpretation_is_diagnosed_without_links_or_cross_image_joining() {
     for special in ["Mask", "SMask", "Decode", "DecodeParms", "ImageMask"] {
-        let doc = extract_pdf_with_images(
+        let doc = omniattach_documents::Pdf::new(
             "masked.pdf",
             &fixture("DCTDecode", Some(special), false, 1),
             &Options::default(),
         )
+        .document_with_images()
         .unwrap();
         assert!(doc.assets.is_empty(), "{special}");
         assert!(!doc.to_markdown().contains("!["));
@@ -214,11 +219,12 @@ fn unsupported_interpretation_is_diagnosed_without_links_or_cross_image_joining(
                 .any(|d| d.code == "PDF_IMAGE_SKIPPED")
         );
     }
-    let doc = extract_pdf_with_images(
+    let doc = omniattach_documents::Pdf::new(
         "raw.pdf",
         &fixture("FlateDecode", None, false, 1),
         &Options::default(),
     )
+    .document_with_images()
     .unwrap();
     assert!(doc.assets.is_empty());
     assert_eq!(
@@ -242,18 +248,18 @@ fn asset_count_byte_and_input_limits_are_enforced() {
     let mut options = Options::default();
     options.limits.archive_entries = 0;
     assert!(
-        matches!(extract_pdf_with_images("count.pdf", &bytes, &options), Err(Error::LimitExceeded(message)) if message.contains("image"))
+        matches!(omniattach_documents::Pdf::new("count.pdf", &bytes, &options).document_with_images(), Err(Error::Limit(message)) if message.contains("image"))
     );
     let mut options = Options::default();
     options.limits.archive_bytes = (jpeg().len() - 1) as u64;
     assert!(
-        matches!(extract_pdf_with_images("bytes.pdf", &bytes, &options), Err(Error::LimitExceeded(message)) if message.contains("image"))
+        matches!(omniattach_documents::Pdf::new("bytes.pdf", &bytes, &options).document_with_images(), Err(Error::Limit(message)) if message.contains("image"))
     );
     let mut options = Options::default();
     options.limits.input_bytes = bytes.len() - 1;
     assert!(matches!(
-        extract_pdf_with_images("input.pdf", &bytes, &options),
-        Err(Error::LimitExceeded(_))
+        omniattach_documents::Pdf::new("input.pdf", &bytes, &options).document_with_images(),
+        Err(Error::Limit(_))
     ));
 }
 
@@ -274,5 +280,9 @@ fn ordinary_extraction_remains_separate_and_ocr_is_not_called() {
         pdf_ocr: Some(PdfOcr(std::sync::Arc::new(|_| panic!("OCR must not run")))),
         ..Default::default()
     };
-    assert!(extract_pdf_with_images("book.pdf", &bytes, &options).is_ok());
+    assert!(
+        omniattach_documents::Pdf::new("book.pdf", &bytes, &options)
+            .document_with_images()
+            .is_ok()
+    );
 }

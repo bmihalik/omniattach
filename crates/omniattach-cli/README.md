@@ -95,4 +95,4 @@ cargo test -p omniattach-cli --features workspace
 cargo clippy -p omniattach-cli --all-features --all-targets -- -D warnings
 ```
 
-The excluded standalone verification harness tests inspection/transport separately; it is not a release package. See repository PUBLISHING.md for Cargo.lock refresh and dry-run requirements. Apache-2.0.
+See repository PUBLISHING.md for Cargo.lock refresh and dry-run requirements. Apache-2.0.

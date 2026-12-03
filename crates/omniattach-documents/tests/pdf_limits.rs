@@ -4,8 +4,7 @@
 //! Configurable PDF limits: a page that calls a Form XObject three times.
 #![cfg(feature = "pdf")]
 use lopdf::{Object, Stream, dictionary};
-use omniattach_documents::pdf_equations::find_pdf_equations_bytes;
-use omniattach_documents::{Error, Limits, Options, inspect_pdf_bytes};
+use omniattach_documents::{Error, Limits, Options};
 
 /// A PDF that uses forms many times.
 fn forms_pdf() -> Vec<u8> {
@@ -53,19 +52,29 @@ fn with_forms(n: usize) -> Options {
 #[test]
 fn form_invocation_limit_is_configurable() {
     let bytes = forms_pdf();
-    match inspect_pdf_bytes("forms.pdf", &bytes, &with_forms(2)) {
-        Err(Error::LimitExceeded(message)) => assert!(message.contains("pdf_form_invocations")),
+    match omniattach_documents::Pdf::new("forms.pdf", &bytes, &with_forms(2)).inspect() {
+        Err(Error::Limit(message)) => assert!(message.contains("pdf_form_invocations")),
         other => panic!("expected the Form limit, got {other:?}"),
     }
-    let report = inspect_pdf_bytes("forms.pdf", &bytes, &with_forms(3)).unwrap();
+    let report = omniattach_documents::Pdf::new("forms.pdf", &bytes, &with_forms(3))
+        .inspect()
+        .unwrap();
     let labels = report
         .elements
         .iter()
         .filter(|e| e.text.as_deref() == Some("label"))
         .count();
     assert_eq!(labels, 3);
-    assert!(find_pdf_equations_bytes("forms.pdf", &bytes, None, &with_forms(2)).is_err());
-    assert!(find_pdf_equations_bytes("forms.pdf", &bytes, None, &with_forms(3)).is_ok());
+    assert!(
+        omniattach_documents::Pdf::new("forms.pdf", &bytes, &with_forms(2))
+            .equations(None)
+            .is_err()
+    );
+    assert!(
+        omniattach_documents::Pdf::new("forms.pdf", &bytes, &with_forms(3))
+            .equations(None)
+            .is_ok()
+    );
 }
 
 /// Limits can be given as a partial JSON object.

@@ -36,7 +36,7 @@ fn main() -> omniattach_documents::Result<()> {
 }
 ```
 
-Use extract_bytes for named byte buffers, extract_as with an explicit Format for renamed input, and extract_xml_table for a declared XML mapping. detect_format uses filename extensions; individual adapters validate content. Unsupported formats or disabled features return errors, without silently switching to another backend.
+Use `extract_bytes` for named byte buffers and `extract_as` with an explicit `Format` for renamed input. XML needs a mapping in `Options::xml_table`. For PDF tables, equations, images and raw elements, read the file with `read_file` and use the `Pdf` handle: `Pdf::new(name, &bytes, &options)` then `inspect()`, `table_candidates(page)`, `table(page, candidate)`, `tables(pages, &join)`, `equations(page)`, `document_with_images()` or `document_with_equations(...)`. detect_format uses filename extensions; individual adapters validate content. Unsupported formats or disabled features return errors, without silently switching to another backend.
 
 Document::to_json retains the canonical model, Document::to_text renders text and table rows, and Table::to_csv exports one table. The library does not write sidecars; callers or the CLI choose exports.
 

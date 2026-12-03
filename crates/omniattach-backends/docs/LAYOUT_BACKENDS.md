@@ -1,6 +1,6 @@
 # Dedicated MinerU and Marker backends
 
-MinerU and Marker are explicit PDF-to-Markdown adapters with relocatable output packages. The facade now provides with_mineru/with_marker and preserves their packages through export; see ../../omniattach/docs/LAYOUT_BACKENDS.md. Use those dedicated registrations rather than the generic ExternalAdapter, which retains its independent asset-renaming contract. Native PDF defaults are unchanged.
+MinerU and Marker are explicit PDF-to-Markdown adapters with relocatable output packages. The facade builder provides `mineru(...)` and `marker(...)` and preserves their packages through export; see ../../omniattach/docs/LAYOUT_BACKENDS.md. Use those dedicated registrations rather than the generic ExternalAdapter, which retains its independent asset-renaming contract. Native PDF defaults are unchanged.
 
 ## Explicit invocation profiles
 

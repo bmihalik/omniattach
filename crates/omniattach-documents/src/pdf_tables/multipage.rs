@@ -19,7 +19,6 @@ use super::{
 };
 use crate::{JoinBetween, Options, PdfElementKind, PdfInspection, PdfTableJoin, Result, SplitRows};
 use serde::{Deserialize, Serialize};
-use std::path::Path;
 
 /// Output schema of [`PdfTableSet`].
 pub const TABLE_SET_SCHEMA: &str = "omniattach/pdf-table-set/0.2";
@@ -145,22 +144,10 @@ pub struct PdfTablePart {
     pub rows: usize,
 }
 
-/// Path variant of [`extract_pdf_tables_bytes`].
-pub fn extract_pdf_tables(
-    path: impl AsRef<Path>,
-    pages: Option<(u32, u32)>,
-    join: &PdfTableJoin,
-    options: &Options,
-) -> Result<PdfTableSet> {
-    let path = path.as_ref();
-    let bytes = super::discovery::read(path, options)?;
-    extract_pdf_tables_bytes(&path.to_string_lossy(), &bytes, pages, join, options)
-}
-
 /// Discover and convert every table on `pages` (inclusive; all pages when
 /// `None`); tables continued on the next page become one as `join` allows.
 /// A page whose discovery or conversion fails is reported in `warnings`.
-pub fn extract_pdf_tables_bytes(
+pub(crate) fn extract_pdf_tables_bytes(
     name: &str,
     bytes: &[u8],
     pages: Option<(u32, u32)>,
@@ -171,7 +158,7 @@ pub fn extract_pdf_tables_bytes(
         return Err(limit("input bytes"));
     }
     join.validate()?;
-    let report = crate::inspect_pdf_bytes(name, bytes, options)?;
+    let report = crate::pdf::inspect_pdf_bytes(name, bytes, options)?;
     tables_from_report(name, bytes, &report, pages, join, options)
 }
 

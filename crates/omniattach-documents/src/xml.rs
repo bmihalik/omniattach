@@ -247,7 +247,7 @@ pub(crate) fn extract(
         nodes = children(nodes, part, &spec.namespaces)?;
     }
     if nodes.len().saturating_mul(spec.columns.len()) > options.limits.cells {
-        return Err(Error::LimitExceeded("XML cells".into()));
+        return Err(Error::Limit("XML cells".into()));
     }
     let mut table = Table {
         id: String::new(),

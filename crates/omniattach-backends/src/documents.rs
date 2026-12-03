@@ -6,7 +6,7 @@
 
 use crate::{
     ArtifactBundle, AssetKind, Backend, BackendContext, Capability, Error, Location, Manifest,
-    Result, Tool, parse_pdf_pages, parse_tesseract_tsv, workspace::Workspace,
+    Result, Tool, parse_pdf_pages, parse_tesseract_tsv, workspace::JobWorkspace,
 };
 use std::path::Path;
 
@@ -42,7 +42,7 @@ impl Backend for Poppler {
 
     /// Runs pdftotext on the source and returns one text unit per page.
     fn convert(&self, source: &Path, ctx: &BackendContext<'_>) -> Result<ArtifactBundle> {
-        let ws = Workspace::new(source, ctx.scratch_parent.as_deref(), &ctx.limits)?;
+        let ws = JobWorkspace::new(source, ctx.scratch_parent.as_deref(), &ctx.limits)?;
         let mut manifest = Manifest::new(self.id(), ws.source.clone());
         let mut command = self
             .tool
@@ -114,7 +114,7 @@ impl Backend for Tesseract {
 
     /// Runs tesseract on the source image and returns its text.
     fn convert(&self, source: &Path, ctx: &BackendContext<'_>) -> Result<ArtifactBundle> {
-        let ws = Workspace::new(source, ctx.scratch_parent.as_deref(), &ctx.limits)?;
+        let ws = JobWorkspace::new(source, ctx.scratch_parent.as_deref(), &ctx.limits)?;
         let mut manifest = Manifest::new(self.id(), ws.source.clone());
         let mut command = self
             .tool
@@ -243,7 +243,7 @@ impl Backend for LibreOffice {
     /// Converts the source with headless LibreOffice, using a throwaway user profile in the
     /// workspace, and returns the converted file.
     fn convert(&self, source: &Path, ctx: &BackendContext<'_>) -> Result<ArtifactBundle> {
-        let ws = Workspace::new(source, ctx.scratch_parent.as_deref(), &ctx.limits)?;
+        let ws = JobWorkspace::new(source, ctx.scratch_parent.as_deref(), &ctx.limits)?;
         std::fs::create_dir(ws.root().join("out"))?;
         let mut manifest = Manifest::new(self.id(), ws.source.clone());
         let profile = file_uri(&ws.root().join("profile"));

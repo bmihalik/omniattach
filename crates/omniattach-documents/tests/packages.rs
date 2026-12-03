@@ -125,7 +125,7 @@ fn ods_nonempty_repetition_budget_is_checked_before_expansion() {
             &package(&[("content.xml", &input)]),
             &Options::default()
         ),
-        Err(Error::LimitExceeded(_))
+        Err(Error::Limit(_))
     ));
 }
 
@@ -199,7 +199,7 @@ fn archive_budgets_and_traversal() {
     let data = package(&[("word/document.xml", "123")]);
     assert!(matches!(
         extract_bytes("a.docx", &data, &options),
-        Err(Error::LimitExceeded(_))
+        Err(Error::Limit(_))
     ));
     let data = package(&[("../evil", "bad"), ("word/document.xml", "<x/>")]);
     assert!(matches!(

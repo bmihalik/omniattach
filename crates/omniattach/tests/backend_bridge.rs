@@ -32,8 +32,7 @@ fn bridge_maps_pdf_text_without_inventing_page_locations() {
     let temp = tempfile::tempdir().unwrap();
     let source = temp.path().join("sample.pdf");
     std::fs::write(&source, b"%PDF-1.4").unwrap();
-    let bridge =
-        ExternalAdapter::new(backends::Poppler::default()).with_runner(Arc::new(PdfRunner));
+    let bridge = ExternalAdapter::new(backends::Poppler::default(), Arc::new(PdfRunner));
     let engine = OmniAttach::builder()
         .register(
             Route::new(
@@ -44,12 +43,12 @@ fn bridge_maps_pdf_text_without_inventing_page_locations() {
             ),
             bridge,
         )
-        .unwrap()
-        .build();
+        .build()
+        .unwrap();
     let bundle = engine
         .convert(
             &ConversionRequest::new(source, Goal::Extract),
-            &FacadeContext::default().with_external(true),
+            &Context::default().with_external(true),
         )
         .unwrap();
     assert_eq!(bundle.manifest().text.len(), 2);
@@ -60,10 +59,7 @@ fn bridge_maps_pdf_text_without_inventing_page_locations() {
 /// Adding the external defaults only registers routes; nothing runs.
 #[test]
 fn explicit_external_defaults_are_registration_only() {
-    let engine = OmniAttach::builder()
-        .with_external_defaults()
-        .unwrap()
-        .build();
+    let engine = OmniAttach::builder().external_tools().build().unwrap();
     assert_eq!(engine.capabilities().len(), 8);
     assert!(
         engine
@@ -77,9 +73,9 @@ fn explicit_external_defaults_are_registration_only() {
 #[test]
 fn model_configuration_does_not_load_model_until_conversion() {
     let engine = OmniAttach::builder()
-        .with_whisper_cpp("/not-installed/model.bin", "hu")
-        .unwrap()
-        .build();
+        .whisper_cpp("/not-installed/model.bin", "hu")
+        .build()
+        .unwrap();
     assert_eq!(engine.capabilities()[0].id, "whisper-cpp");
 }
 
@@ -230,9 +226,10 @@ mod legacy_office {
     #[test]
     fn legacy_office_pipelines_convert_doc_rtf_and_ppt_through_documents() {
         let engine = OmniAttach::builder()
-            .with_legacy_office_pipelines_runner(Arc::new(FakeLibreOfficeRunner))
-            .unwrap()
-            .build();
+            .runner(Arc::new(FakeLibreOfficeRunner))
+            .legacy_office()
+            .build()
+            .unwrap();
         let ids: Vec<String> = engine.capabilities().into_iter().map(|r| r.id).collect();
         assert_eq!(ids, vec!["legacy-doc-rtf", "legacy-ppt"]);
 
@@ -247,12 +244,12 @@ mod legacy_office {
         assert!(matches!(
             engine.convert(
                 &ConversionRequest::new(&doc, Goal::Extract),
-                &FacadeContext::default()
+                &Context::default()
             ),
             Err(Error::ExternalDisabled)
         ));
 
-        let ctx = FacadeContext::default().with_external(true);
+        let ctx = Context::default().with_external(true);
         for source in [&doc, &rtf] {
             let bundle = engine
                 .convert(&ConversionRequest::new(source, Goal::Markdown), &ctx)

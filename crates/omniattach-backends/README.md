@@ -19,7 +19,7 @@ No tools or models are downloaded, no process starts during registration, and no
 
 Marker, MinerU, Python Whisper and faster-whisper can be integrated through `CustomBackend` wrappers. There is deliberately **no claim of universal native command compatibility** for their differing CLI variants. A transcript wrapper may return a `segments` array in seconds or the whisper.cpp `transcription`/`offsets` contract in milliseconds. For arbitrary compressed media, the wrapper must preprocess it or call `FfmpegAudio` first.
 
-Not included: OCR-PDF page rendering pipelines, live network feeds, semantic scene understanding/captioning, diarization, speaker alignment, cloud APIs, automatic model installation, automatic PDF backend selection, an async scheduler, FFI/Python bindings or direct `omniattach-core` dependency.
+Not included: OCR-PDF page rendering pipelines, live network feeds, semantic scene understanding/captioning, diarization, speaker alignment, cloud APIs, automatic model installation, automatic PDF backend selection, an async scheduler, FFI/Python bindings.
 
 ## Build
 

@@ -36,7 +36,7 @@ classDiagram
     Cell : formula
 ```
 
-Models live in this crate because no core crate was supplied. A later workspace may move/re-export them through `omniattach-core`; schema migration will be required if contracts change. The current version deliberately does not invent an async engine, subprocess registry or asset store dependency.
+The document model lives in this crate; the facade wraps it in its own manifest. The crate does not invent an async engine, subprocess registry or asset store dependency.
 
 `Document` is authoritative. Rendering never reparses Markdown to recover source positions. In particular, a table block references a canonical `Table`, rather than embedding a CSV/Markdown representation. Rendered text is a semantic projection, not a source-preserving roundtrip.
 

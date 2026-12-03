@@ -69,7 +69,7 @@ fn strip_trailers(mut record: &[u8], flags: usize) -> Result<&[u8]> {
 /// Appends bytes to the decoded text within the size limit.
 fn append(out: &mut Vec<u8>, bytes: &[u8], limit: usize) -> Result<()> {
     if bytes.len() > limit.saturating_sub(out.len()) {
-        return Err(Error::LimitExceeded("ebook decoded bytes".into()));
+        return Err(Error::Limit("ebook decoded bytes".into()));
     }
     out.extend_from_slice(bytes);
     Ok(())
@@ -199,7 +199,7 @@ pub(crate) fn extract(
     let limit = options.limits.archive_bytes.min(usize::MAX as u64) as usize;
     let expected = u32_at(header, 4)?;
     if expected > limit {
-        return Err(Error::LimitExceeded("ebook declared decoded bytes".into()));
+        return Err(Error::Limit("ebook declared decoded bytes".into()));
     }
     let text_count = u16_at(header, 8)?;
     if text_count == 0 || text_count >= count {
@@ -264,7 +264,7 @@ pub(crate) fn extract(
     let encoding = u32_at(header, 28)?;
     let html = decode_text(primary, encoding)?;
     if html.len() > limit {
-        return Err(Error::LimitExceeded("ebook decoded UTF-8 bytes".into()));
+        return Err(Error::Limit("ebook decoded UTF-8 bytes".into()));
     }
     if html.trim().is_empty() {
         return Err(invalid("no readable text"));

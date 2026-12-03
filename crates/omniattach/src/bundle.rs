@@ -67,7 +67,7 @@ pub struct Artifact {
 
 /// The description of a finished conversion.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
-pub struct FacadeManifest {
+pub struct Manifest {
     /// Version of the manifest format.
     pub schema_version: String,
     /// The route that ran.
@@ -90,7 +90,7 @@ pub struct FacadeManifest {
     pub warnings: Vec<Warning>,
 }
 
-impl FacadeManifest {
+impl Manifest {
     /// The manifest as indented JSON.
     pub fn to_json(&self) -> Result<String> {
         Ok(serde_json::to_string_pretty(self)?)
@@ -228,16 +228,16 @@ pub(crate) fn validate_artifacts(
 
 /// Owns scratch data; declared artifacts survive until drop or export.
 #[derive(Debug)]
-pub struct FacadeBundle {
+pub struct Bundle {
     /// The description of the conversion.
-    manifest: FacadeManifest,
+    manifest: Manifest,
     /// Temporary directory holding the output files.
     directory: TempDir,
 }
 
-impl FacadeBundle {
+impl Bundle {
     /// A bundle owning its temporary directory.
-    pub(crate) fn new(manifest: FacadeManifest, directory: TempDir) -> Self {
+    pub(crate) fn new(manifest: Manifest, directory: TempDir) -> Self {
         Self {
             manifest,
             directory,
@@ -245,7 +245,7 @@ impl FacadeBundle {
     }
 
     /// The manifest, for the engine to complete.
-    pub(crate) fn manifest_mut(&mut self) -> &mut FacadeManifest {
+    pub(crate) fn manifest_mut(&mut self) -> &mut Manifest {
         &mut self.manifest
     }
 
@@ -256,7 +256,7 @@ impl FacadeBundle {
     }
 
     /// The conversion manifest.
-    pub fn manifest(&self) -> &FacadeManifest {
+    pub fn manifest(&self) -> &Manifest {
         &self.manifest
     }
 
