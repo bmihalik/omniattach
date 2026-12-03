@@ -44,7 +44,7 @@ Document::to_json retains the canonical model, Document::to_text renders text an
 
 MOBI/AZW3 readers validate record tables, reject encryption, strip supported extra-data/overlap trailers and bound decompression. HUFF/CDIC decoding checks dictionary indices, recursion and work. KF8 uses a referenced FDST table to validate the whole decoded stream and select the primary flow; secondary-flow omission is diagnosed.
 
-This is not full KF8 reconstruction: skeletons/fragments, hybrid boundaries, navigation, images, fonts, CSS and link targets are not reconstructed. Successful extraction does not guarantee completeness or reading order for every book. See [docs/AZW3.md](docs/AZW3.md) and the [main CLI ebook guide](../omniattach-cli/docs/EBOOKS.md). MOBI decoding is implemented locally with bounded decompression; no third-party MOBI crate is used.
+This is not full KF8 reconstruction: skeletons/fragments, hybrid boundaries, navigation, images, fonts, CSS and link targets are not reconstructed. Successful extraction does not guarantee completeness or reading order for every book. See [docs/AZW3.md](docs/AZW3.md) and the [main CLI ebook guide](../../apps/omniattach-cli/docs/EBOOKS.md). MOBI decoding is implemented locally with bounded decompression; no third-party MOBI crate is used.
 
 ## PDF
 

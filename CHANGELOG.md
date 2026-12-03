@@ -9,6 +9,7 @@
 - Facade names: `FacadeContext` → `Context`, `FacadeManifest` → `Manifest`, `FacadeBundle` → `Bundle`, `Route::described` → `Route::with_description`. Removed `ConversionRequest::path()` (the field is public), the `EquationWorkerConfig`/`EquationWorkerArtifact` aliases (use `backends::FormulaWorkerConfig`/`FormulaWorkerArtifact`) and the public `pdf_equations_adapter` and `model_progress` modules (progress types are in `model_store`).
 - Documents: one `Pdf` handle (`Pdf::new(name, &bytes, &options)`) replaces the path/bytes function pairs: `inspect`, `table_candidates`, `table`, `tables`, `ocr_table_candidates`, `ocr_table`, `equations`, `document`, `document_with_images`, `document_with_equations`. `read_file(path, &options)` reads within the input limit. `extract_xml_table` is removed; set `Options::xml_table`. `Error::LimitExceeded` is now `Error::Limit`, as in the facade and backends.
 - Backends: the job workspace is exported as `JobWorkspace` directly (no rename alias).
+- Layout: the CLI moved from `crates/omniattach-cli` to `apps/omniattach-cli`; libraries stay in `crates/`. The package name, binary and `cargo install omniattach-cli` are unchanged.
 - PDF: the `PDF_TEXT_ONLY` diagnostic states the de-hyphenation setting and both OCR callbacks itself; the de-hyphenation pass no longer rewrites that message.
 - Documentation brought in line with the code (features, versions, route options, exit codes, publish order); stale "not run here" notes removed and `MODEL_PROGRESS.md` merged into `MODEL_PROVISIONING.md`.
 

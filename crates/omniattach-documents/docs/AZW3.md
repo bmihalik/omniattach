@@ -15,7 +15,7 @@ cargo build -p omniattach-cli
 ./target/debug/omniattach convert renamed.bin --format azw3 --output explicit-export
 ```
 
-No external-backend flags or installed ebook converter are required. Outputs must use a new destination directory. See ../../omniattach-cli/docs/EBOOKS.md for transport details. For focused local debugging:
+No external-backend flags or installed ebook converter are required. Outputs must use a new destination directory. See ../../../apps/omniattach-cli/docs/EBOOKS.md for transport details. For focused local debugging:
 
 ```sh
 cargo run -p omniattach-documents --features azw3 --example azw3-extract -- book.azw3 json

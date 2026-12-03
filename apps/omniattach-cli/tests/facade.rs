@@ -191,7 +191,7 @@ fn xml_mapping_file_converts_records_to_a_table() {
     let d = tempfile::tempdir().unwrap();
     let data = concat!(
         env!("CARGO_MANIFEST_DIR"),
-        "/../omniattach-documents/tests/data"
+        "/../../crates/omniattach-documents/tests/data"
     );
     let output = d.path().join("out");
     let o = run(&[
@@ -233,7 +233,7 @@ fn legacy_xls_converts_in_process_with_header_row() {
     let d = tempfile::tempdir().unwrap();
     let input = concat!(
         env!("CARGO_MANIFEST_DIR"),
-        "/../omniattach-documents/tests/data/names.xls"
+        "/../../crates/omniattach-documents/tests/data/names.xls"
     );
     let output = d.path().join("out");
     let o = run(&[

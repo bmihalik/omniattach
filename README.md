@@ -25,7 +25,7 @@ Default CLI builds include document, PDF, EPUB, MOBI and experimental AZW3 extra
 | omniattach | 0.4.0 | Route planning, staging and export facade |
 | omniattach-cli | 0.4.0 | Machine-friendly command line |
 
-Package versions are independent. The root is a virtual workspace, not a separate publishable package. See [CHANGELOG.md](CHANGELOG.md) for migration notes.
+Libraries live in `crates/`; the CLI application lives in `apps/omniattach-cli`. Package versions are independent. The root is a virtual workspace, not a separate publishable package. See [CHANGELOG.md](CHANGELOG.md) for migration notes.
 
 ## Ebooks and PDF
 
@@ -47,7 +47,7 @@ Registration and execution permission are separate. Legacy DOC/RTF/PPT requests 
 
 - [BUILD.md](BUILD.md): toolchain, features and validation commands.
 - [PUBLISHING.md](PUBLISHING.md): versions, lockfile preparation and publication order.
-- [CLI README](crates/omniattach-cli/README.md) and [ebook CLI guide](crates/omniattach-cli/docs/EBOOKS.md).
+- [CLI README](apps/omniattach-cli/README.md) and [ebook CLI guide](apps/omniattach-cli/docs/EBOOKS.md).
 - [Document library](crates/omniattach-documents/README.md) and [AZW3 limitations](crates/omniattach-documents/docs/AZW3.md).
 - [PDF elements](crates/omniattach-documents/docs/PDF-ELEMENTS.md): opt-in tables, images and equations; [scripts](scripts/README.md) for corpus testing.
 
