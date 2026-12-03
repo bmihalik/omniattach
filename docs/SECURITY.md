@@ -1,5 +1,9 @@
 # Security and fidelity boundary
 
+omniattach is a conversion library and CLI, **not an OS sandbox**, and it does not verify semantic conversion accuracy. Run hostile inputs in isolated, resource-limited workers (container, cgroups, no network). Resource limits (`Limits`) bound declared sizes and parser work, not process memory, CPU or live disk use.
+
+## Facade
+
 The facade orchestrates trusted converters; it does not sandbox code or verify semantic conversion accuracy.
 
 Implemented: private staged file copies, bounded source reads, source hashing, conservative routing diagnostics, explicit format/goal selection, ambiguity errors, external-execution opt-in, cooperative token/deadline checks, no failure fallback, checked declared output paths, symlink/traversal rejection, output count/total bytes checks and explicit artifact export.
@@ -16,7 +20,7 @@ Pipeline intermediate identities are recorded explicitly. Rendering or re-extrac
 
 ## Document parsers
 
-The `documents` module is local synchronous code, not an OS sandbox.
+The `documents` module is local synchronous code that never starts processes or uses the network.
 
 Implemented boundaries:
 
@@ -30,15 +34,15 @@ Implemented boundaries:
 - No macros, formula recalculation, external processes, cloud calls or model downloads.
 - Optional CSV formula-prefix escaping for presentation in spreadsheet software.
 
-Limits do not make the process memory-safe from exhaustion. HTML/Calamine/PDF parsing can allocate internally; declared archive sizes are not a verified cumulative decompression meter for every dependency; PDF stream bounds are per stream, not process totals. Output serialization creates additional allocations. There is no deadline, cancellation, global output-byte cap or process memory budget in this release. Configure an isolated worker, OS memory/CPU limits and application-level timeouts for untrusted uploads. Reassess dependency advisories before deployment; no vulnerability audit was performed.
+Limits do not make the process memory-safe from exhaustion. HTML/Calamine/PDF parsing can allocate internally; declared archive sizes are not a verified cumulative decompression meter for every dependency; PDF stream bounds are per stream, not process totals. Output serialization creates additional allocations. The parsers have no deadline, cancellation, global output-byte cap or process memory budget of their own; the facade checks cancellation and deadlines between steps. Configure an isolated worker, OS memory/CPU limits and application-level timeouts for untrusted uploads. Reassess dependency advisories before deployment; no vulnerability audit was performed.
 
 Markdown escaping avoids directly emitting raw HTML from ordinary text, but it is not a universal sanitization guarantee for every consumer. Converted documents can still carry prompt-injection instructions. Treat their content as untrusted data, not application/system instructions. Do not interpret it as executable code.
 
-Feature `office` parses macro-enabled workbooks as data but never executes macros. Rendered CSV can expose formulas as text from malicious input; enable presentation escaping when opening exported data in spreadsheet applications, and retain canonical values separately.
+The parsers read macro-enabled workbooks as data but never executes macros. Rendered CSV can expose formulas as text from malicious input; enable presentation escaping when opening exported data in spreadsheet applications, and retain canonical values separately.
 
 ## External tools
 
-This is an execution library, **not an OS sandbox**.
+The `backends` module runs trusted, configured programs.
 
 Implemented boundaries:
 
@@ -66,3 +70,21 @@ HOME and model locations are accessible. A fresh LibreOffice profile does not pr
 Custom commands and Tool environment overrides are trusted deployment configuration, not parameters to accept from untrusted users. Paths/diagnostic stdout/stderr/model paths may expose sensitive content; avoid indiscriminate logging. JSON manifests contain original source names and staged ffprobe metadata may contain temporary paths.
 
 For hazardous/medical material workflows, preserve original bytes and provenance independently and verify conversions before relying on extracted results. Numeric/unit/OCR/transcription correctness is not established by a successful process exit.
+
+## CLI
+
+The CLI runs trusted configured converters through the library facade. It is not a sandbox. Registering a route or passing an execution permission is not a restriction on arbitrary Rust code.
+
+No shell commands, executable templates, URL downloads, automatic model installs, recursive directory traversal or implicit file overwrites are added. Conversion output requires a new directory with an existing parent. Export correctness, artifact containment and temporary-file ownership are handled by the facade.
+
+Inspection uses regular-file metadata checks and byte budgets. Filesystem races are not prevented by those checks; untrusted same-user writers can alter paths between validation and open. Source symlinks resolving to regular files are accepted. Named pipes and device inputs are not intentionally supported. No assumption of atomic source snapshots or output export is made.
+
+XML inspection reads a bounded whole document into memory and maintains namespace-aware path counts. It rejects DTD/custom entities, but parser internals may allocate on namespace/start-tag processing before per-event checks execute. Byte/path/depth/attribute limits and cooperative deadlines are not hard memory/CPU quotas. Run hostile inputs in an OS-limited worker process.
+
+Inspection does not return XML text/attribute values, but source paths, namespace URIs, attribute names, manifests and error diagnostics may still be sensitive. No prompt-injection, semantic fidelity, PHI redaction or hazardous-material/medical correctness guarantees are made.
+
+Signal handling requests cancellation only. Arbitrary parser code, callbacks, blocking I/O and export may not stop promptly. The CLI does not kill arbitrary process groups itself. Use the backend process runner and an external supervisor where hard deadlines/termination are needed.
+
+Default stdout is machine JSON and progress/errors use stderr. Human --help/--version and explicitly chosen --stdout text are exceptions. Error strings may expose paths/tool details. A stdout write failure or nonzero exit does not imply no exported files exist. Inspect the requested destination and error record.
+
+The dependency set was compiled/tested, not formally audited for vulnerabilities or license compatibility of external tools/models. Their binaries and weights are not included.

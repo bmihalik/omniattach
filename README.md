@@ -63,7 +63,7 @@ fn main() -> omniattach::Result<()> {
 }
 ```
 
-This example requires the `documents` feature. Without it, use `OmniAttach::new()` for portable text/Markdown conversion. To call the parsers directly, use `omniattach::documents::extract` or the `Pdf` handle; see [docs/DOCUMENTS.md](docs/DOCUMENTS.md).
+This example requires the `documents` feature. Without it, use `OmniAttach::new()` for portable text/Markdown conversion. To call the parsers directly, use `omniattach::documents::extract` or the `Pdf` handle; see [docs/FORMATS.md](docs/FORMATS.md#api).
 
 ## Builder
 
@@ -83,7 +83,7 @@ The builder starts empty. Each method adds a group of routes and returns the bui
 
 Two settings apply to all built-in routes, in any order: `runner(runner)` runs external tools through your runner (tests, sandboxes), and `formula_worker(config)` sets the equation image worker used by `documents` (the `pdf_image_equations` option) and `pdf_equations`.
 
-Routes declare formats, goals and execution kind. Ambiguity is an error; insertion order does not select a winner. Explicit routes must match the request and policy. No fallback is attempted after conversion failure unless you call `convert_with_fallback` ([docs/FALLBACK.md](docs/FALLBACK.md)). Capabilities describe registered contracts, not installed-tool health. Planning is advisory; conversion stages and checks actual input bytes.
+Routes declare formats, goals and execution kind. Ambiguity is an error; insertion order does not select a winner. Explicit routes must match the request and policy. No fallback is attempted after conversion failure unless you call `convert_with_fallback` ([docs/ARCHITECTURE.md](docs/ARCHITECTURE.md#fallback)). Capabilities describe registered contracts, not installed-tool health. Planning is advisory; conversion stages and checks actual input bytes.
 
 ## Route options
 
@@ -92,7 +92,7 @@ The `documents` route accepts these `ConversionRequest::with_options` keys (othe
 | Key | Type | Meaning |
 |---|---|---|
 | `ocr`, `ocr_language`, `ocr_dpi` | bool, string, 72..=1200 | OCR pages without text (`backends` feature; Tesseract) |
-| `dehyphenate_max_tokens` | 0..=64 | Line-end de-hyphenation ([docs/DEHYPHENATION.md](docs/DEHYPHENATION.md)) |
+| `dehyphenate_max_tokens` | 0..=64 | Line-end de-hyphenation ([docs/FORMATS.md](docs/FORMATS.md#line-end-de-hyphenation)) |
 | `pdf_tables`, `pdf_equations`, `pdf_inline_math` | bool | PDF elements in conversion (on by default) |
 | `pdf_image_equations` | bool | Recognize equation images with the formula worker |
 | `pdf_table_join` | object | `PdfTableJoin` rules for tables over page breaks |
@@ -113,11 +113,16 @@ PDF extraction keeps content-stream order and page provenance, builds lines and 
 
 ## Documentation
 
-- [BUILD.md](BUILD.md): toolchain, features and validation commands. [PUBLISHING.md](PUBLISHING.md): release steps. [CHANGELOG.md](CHANGELOG.md): changes and migration notes.
-- [CLI README](apps/omniattach-cli/README.md) and [ebook CLI guide](apps/omniattach-cli/docs/EBOOKS.md).
-- [docs/DOCUMENTS.md](docs/DOCUMENTS.md): parsers, formats, document model. [docs/PDF-ELEMENTS.md](docs/PDF-ELEMENTS.md): PDF tables, equations and images. [docs/AZW3.md](docs/AZW3.md), [docs/DEHYPHENATION.md](docs/DEHYPHENATION.md), [docs/RAGDBMAN.md](docs/RAGDBMAN.md).
-- [docs/BACKENDS.md](docs/BACKENDS.md), [docs/TOOL-CONTRACTS.md](docs/TOOL-CONTRACTS.md), [docs/LAYOUT_BACKENDS.md](docs/LAYOUT_BACKENDS.md): external tools. [docs/MODEL_PROVISIONING.md](docs/MODEL_PROVISIONING.md): model store.
-- [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), [docs/FALLBACK.md](docs/FALLBACK.md), [docs/SECURITY.md](docs/SECURITY.md), [docs/TESTING.md](docs/TESTING.md).
-- [tools/README.md](tools/README.md): corpus, evaluation and smoke-test tools.
+| Document | Contents |
+|---|---|
+| [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | Layers, facade, routing and fallback, tool adapters, CLI |
+| [docs/FORMATS.md](docs/FORMATS.md) | Parsers and formats, ebooks, PDF text, de-hyphenation, document model |
+| [docs/PDF-ELEMENTS.md](docs/PDF-ELEMENTS.md) | PDF tables, equations and images |
+| [docs/EXTERNAL-TOOLS.md](docs/EXTERNAL-TOOLS.md) | External tool adapters, command contracts, MinerU/Marker, model provisioning |
+| [docs/SECURITY.md](docs/SECURITY.md) | Security and fidelity boundary |
+| [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) | Build, features, checks, tests and releasing |
+| [docs/CHANGELOG.md](docs/CHANGELOG.md) | Changes and migration notes |
+| [apps/omniattach-cli/README.md](apps/omniattach-cli/README.md) | CLI usage |
+| [tools/README.md](tools/README.md) | Corpus, evaluation and smoke-test tools |
 
 Apache-2.0; dependencies, external tools and models retain their own licenses.

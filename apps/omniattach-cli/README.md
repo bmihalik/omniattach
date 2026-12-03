@@ -10,7 +10,7 @@ cargo build -p omniattach-cli --release
 cargo build -p omniattach-cli --release --features full
 ```
 
-Default features include the facade and documents, including Office, PDF, EPUB, MOBI and experimental AZW3. External binaries are runtime requirements only for routes that invoke them. See the repository BUILD.md.
+Default features include the facade and documents, including Office, PDF, EPUB, MOBI and experimental AZW3. External binaries are runtime requirements only for routes that invoke them. See [docs/DEVELOPMENT.md](../../docs/DEVELOPMENT.md).
 
 ## Commands
 
@@ -35,7 +35,7 @@ omniattach convert book.mobi --goal markdown --output mobi-export
 omniattach convert renamed.bin --format azw3 --output explicit-export
 ```
 
-MOBI/AZW3 use the in-process documents route: no external flags or Calibre required. The library's HUFF/CDIC, trailer and FDST handling and its limitations remain unchanged. Inspect document.json diagnostics and manifest warnings. Successful text recovery is not full KF8 reconstruction. See [docs/EBOOKS.md](docs/EBOOKS.md).
+MOBI/AZW3 use the in-process documents route: no external flags or Calibre required. The library's HUFF/CDIC, trailer and FDST handling and its limitations remain unchanged. Inspect document.json diagnostics and manifest warnings. Successful text recovery is not full KF8 reconstruction. See [docs/FORMATS.md](../../docs/FORMATS.md#ebooks-epub-mobi-azw3).
 
 ## PDF elements
 
@@ -95,4 +95,4 @@ cargo test -p omniattach-cli --features full
 cargo clippy -p omniattach-cli --all-features --all-targets -- -D warnings
 ```
 
-See repository PUBLISHING.md for Cargo.lock refresh and dry-run requirements. Apache-2.0.
+Release steps are in [docs/DEVELOPMENT.md](../../docs/DEVELOPMENT.md#releasing). Apache-2.0.
