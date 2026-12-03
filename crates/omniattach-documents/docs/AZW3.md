@@ -1,6 +1,6 @@
 # MOBI, EPUB and experimental AZW3 extraction
 
-Available in the 0.3.0 document/facade/CLI release line. The main CLI now uses the same library extractor as azw3-extract; example-only descriptions from earlier development no longer apply.
+Available since 0.3.0. The main CLI uses the same library extractor as the `azw3-extract` example.
 
 ## Features and usage
 

@@ -40,6 +40,6 @@ The document model lives in this crate; the facade wraps it in its own manifest.
 
 `Document` is authoritative. Rendering never reparses Markdown to recover source positions. In particular, a table block references a canonical `Table`, rather than embedding a CSV/Markdown representation. Rendered text is a semantic projection, not a source-preserving roundtrip.
 
-The public serializable model is early-stage. Extraction-local IDs, enum variants and schema `omniattach-documents/0.1` should be versioned by downstream stores. `extractor` records this crate version, not a complete transitive backend/build fingerprint; downstream caches must include their lockfile/build/options identity.
+The public serializable model is early-stage. Extraction-local IDs, enum variants and the schema (`omniattach-documents/0.1`; `0.2` for the image-aware PDF projection) should be versioned by downstream stores. `extractor` records this crate version, not a complete transitive backend/build fingerprint; downstream caches must include their lockfile/build/options identity.
 
 No implicit language/model inference, confidence score, generated summary or enrichment is attached. Everything is parser extraction; diagnostics describe limitations.

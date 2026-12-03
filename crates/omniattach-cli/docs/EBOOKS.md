@@ -22,13 +22,13 @@ For renamed or extensionless input, explicitly select the format:
 ./target/debug/omniattach convert renamed.bin --format azw3 --goal markdown --output renamed-export
 ```
 
-MOBI/AZW3 detection is extension-hinted, not complete Palm database identification or validation. Probe does not check installed routes or parse the ebook. Plan is advisory; conversion performs actual validation and extraction. Builds without documents do not register the ebook route. The facade's documents feature now enables ebook parsing as well as its existing Office/PDF parsing.
+MOBI/AZW3 detection is extension-hinted, not complete Palm database identification or validation. Probe does not check installed routes or parse the ebook. Plan is advisory; conversion performs actual validation and extraction. Builds without documents do not register the ebook route.
 
 ## Fidelity and errors
 
-The main CLI calls the same document extraction API as azw3-extract. Existing HUFF/CDIC decoding, trailer handling, FDST validation, primary-flow selection, source identity and limits are retained. The facade forwards document diagnostics into its warnings and stores the document JSON unchanged as an artifact/payload.
+The main CLI calls the same document extraction API as the `azw3-extract` library example. HUFF/CDIC decoding, trailer handling, FDST validation, primary-flow selection, source identity and limits come from the document library. The facade forwards document diagnostics into its warnings and stores the document JSON unchanged as an artifact/payload.
 
-AZW3 remains experimental raw-text/HTML projection, not full KF8 skeleton/fragment reconstruction. Completeness and reading order are not universally guaranteed. Secondary flows, styling and assets are not reconstructed. DRM/encrypted files and malformed containers fail; enabling external execution does not bypass those checks. Converter errors use the existing CONVERSION_FAILED mapping. This change adds no new schema or exit code, and does not publish or bump versions.
+AZW3 remains experimental raw-text/HTML projection, not full KF8 skeleton/fragment reconstruction. Completeness and reading order are not universally guaranteed. Secondary flows, styling and assets are not reconstructed. DRM/encrypted files and malformed containers fail; enabling external execution does not bypass those checks. Converter errors map to CONVERSION_FAILED/1.
 
 ## Validate
 
@@ -40,4 +40,4 @@ cargo test -p omniattach-cli --features workspace
 cargo check --workspace --all-features --all-targets
 ```
 
-The new CLI tests use generated uncompressed MOBI/AZW3 records and exercise probing, planning, exports, explicit overrides and rejection paths. HUFF/CDIC and FDST regression tests remain in omniattach-documents. The assistant has not compiled or run these changes; test real books locally. Earlier ebook documentation describing MOBI/AZW3 as example-only is superseded by this main-CLI integration guide.
+The CLI tests use generated uncompressed MOBI/AZW3 records and exercise probing, planning, exports, explicit overrides and rejection paths. HUFF/CDIC and FDST regression tests live in omniattach-documents. Test real books locally.

@@ -2,7 +2,7 @@
 
 Reference boundaries inspected in the project: `src/ragdbman/models.py`, `extract/text.py`, `extract/office.py` and `extract/__init__.py`.
 
-This crate is independent. There is no Python extension or RagDBMan patch in the archive.
+This crate is independent. There is no Python extension or RagDBMan patch in this repository.
 
 | Rust record | Suggested RagDBMan projection |
 |---|---|
@@ -14,7 +14,7 @@ This crate is independent. There is no Python extension or RagDBMan patch in the
 | `keep_together` | `atomic` |
 | Diagnostics | Document warnings, while retaining structured JSON separately |
 
-Prefer a subprocess wrapper around the example or a later thin binding during evaluation. Pass canonical records directly to a projection layer and render sidecars independently; do not replace precise source metadata with locations reconstructed from Markdown.
+Prefer a subprocess wrapper around the `omniattach` CLI (JSON on stdout, `document.json` in the export) or a later thin binding during evaluation. Pass canonical records directly to a projection layer and render sidecars independently; do not replace precise source metadata with locations reconstructed from Markdown.
 
 Rust `parent_id`/table/cell structures are richer than existing Python `Block`; retain canonical JSON if the projection cannot carry them. Keep current chunking, embedding, source graphs, collections and indexing downstream. Source-code conversion is a whole-file code block, **not** parity with RagDBMan symbol-aware source extraction.
 

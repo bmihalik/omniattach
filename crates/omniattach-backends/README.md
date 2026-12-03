@@ -1,6 +1,6 @@
 # omniattach-backends
 
-Opt-in **local external conversion backends** for the omniattach ecosystem. This is an implemented standalone Rust crate, complementary to `omniattach-documents`: documents handles parsing/rendering; backends runs installed converters and returns text units plus owned artifacts.
+Opt-in **local external conversion backends** for the omniattach ecosystem. It complements `omniattach-documents`: documents handles parsing/rendering; backends runs installed converters and returns text units plus owned artifacts.
 
 No tools or models are downloaded, no process starts during registration, and no backend silently falls back to another. There are no embedded native tool bindings or GPU runtimes.
 
@@ -15,24 +15,28 @@ No tools or models are downloaded, no process starts during registration, and no
 | whisper.cpp | `WhisperCpp` / `whisper-cpp` | Millisecond transcript segments + raw JSON | Explicit local model, FFmpeg preprocessing |
 | FFmpeg frames | `FfmpegFrames` / `ffmpeg-frames` | PNGs and selected-frame timestamps | First video stream; scene cuts or interval sampling |
 | FFprobe | `Ffprobe` / `ffprobe` | Raw JSON metadata | Stream/container information |
+| MinerU | `MinerU` / `mineru` | Markdown, JSON and images of a PDF layout run | `MinerUProfile::SdkSave` (Python SDK) or `LegacyPipeline` (`mineru` CLI); models installed separately |
+| Marker | `Marker` / `marker` | Markdown, JSON and images | `marker_single`; models installed separately |
+| PDF page OCR | `PdfPageOcr` | Words with boxes per PDF page | `pdftoppm` render + Tesseract TSV; used for scanned pages and tables |
+| Formula worker | `run_formula_worker` | LaTeX per equation image | Protocol `omniattach/formula-worker/0.1`; see the documents PDF-ELEMENTS guide |
 | Custom command | `CustomBackend` / caller-defined | Markdown, transcript JSON or a declared file | Explicit trusted wrapper contract |
 
-Marker, MinerU, Python Whisper and faster-whisper can be integrated through `CustomBackend` wrappers. There is deliberately **no claim of universal native command compatibility** for their differing CLI variants. A transcript wrapper may return a `segments` array in seconds or the whisper.cpp `transcription`/`offsets` contract in milliseconds. For arbitrary compressed media, the wrapper must preprocess it or call `FfmpegAudio` first.
+Python Whisper, faster-whisper and other tools can be integrated through `CustomBackend` wrappers. MinerU and Marker have dedicated adapters (see `docs/LAYOUT_BACKENDS.md`); other CLI variants are not claimed to be compatible. A transcript wrapper may return a `segments` array in seconds or the whisper.cpp `transcription`/`offsets` contract in milliseconds. For arbitrary compressed media, the wrapper must preprocess it or call `FfmpegAudio` first.
 
-Not included: OCR-PDF page rendering pipelines, live network feeds, semantic scene understanding/captioning, diarization, speaker alignment, cloud APIs, automatic model installation, automatic PDF backend selection, an async scheduler, FFI/Python bindings.
+Not included: live network feeds, semantic scene understanding/captioning, diarization, speaker alignment, cloud APIs, automatic model installation, automatic PDF backend selection, an async scheduler, FFI/Python bindings.
 
 ## Build
 
 ```sh
-cargo test --locked
-cargo clippy --locked --all-targets -- -D warnings
+cargo test -p omniattach-backends
+cargo clippy -p omniattach-backends --all-targets -- -D warnings
 ```
 
-A current stable Rust toolchain is recommended. Verification used Rust/Cargo 1.99.1 on Linux x86_64. No minimum supported toolchain is claimed. Dependencies are not vendored; a first build requires Cargo registry access/cache. External converters are runtime prerequisites, not Rust build prerequisites.
+Use a current stable Rust toolchain; no minimum supported version is set. Dependencies are not vendored; a first build requires Cargo registry access/cache. External converters are runtime prerequisites, not Rust build prerequisites.
 
 ```toml
 [dependencies]
-omniattach-backends = { path = "../omniattach-backends" }
+omniattach-backends = "0.2.0"
 ```
 
 The built-in `ProcessRunner` currently supports Unix only. On other platforms it returns `Error::Unsupported` rather than pretending to enforce process-tree cleanup. The `Runner` trait can be implemented for a native job-object/container runner.
@@ -165,33 +169,33 @@ fn main() -> Result<()> {
     let converted = LibreOffice::new(OfficeFormat::Docx)
         .convert(Path::new("legacy.doc"), &context)?;
     let docx_path = converted.asset_path(0)?;
-    // Pass docx_path to your document crate's extraction API here.
+    // e.g. omniattach_documents::extract(&docx_path, &Default::default())
     // Keep converted alive until the document parser finishes reading.
     println!("{}", docx_path.display());
     Ok(())
 }
 ```
 
-The crates intentionally have no dependency on each other's unpublished 0.1 release. Backend manifests are **not** `omniattach_documents::Document`; a downstream orchestrator maps text units to its chosen core types. Keep the original backend source/hash and the conversion relationship: the converted document's own parser will correctly hash converted bytes, which is a different source identity.
+This crate does not depend on `omniattach-documents`; the `omniattach` facade connects them (legacy Office routes). Backend manifests are **not** `omniattach_documents::Document`. Keep the original backend source/hash and the conversion relationship: the converted document's own parser will correctly hash converted bytes, which is a different source identity.
 
 ## Examples and verification
 
 ```sh
-cargo run --locked --example convert -- poppler paper.pdf
-cargo run --locked --example convert -- audio speech.mp3 extracted-audio
-cargo run --locked --example convert -- frames video.mp4 extracted-frames
-cargo run --locked --example convert -- office-pdf legacy.ppt converted-office
-cargo run --locked --example transcribe -- speech.wav /models/ggml-base.bin hu transcript-output
-cargo run --locked --example custom_markdown -- /opt/bin/wrapper input.pdf
+cargo run -p omniattach-backends --example convert -- poppler paper.pdf
+cargo run -p omniattach-backends --example convert -- audio speech.mp3 extracted-audio
+cargo run -p omniattach-backends --example convert -- frames video.mp4 extracted-frames
+cargo run -p omniattach-backends --example convert -- office-pdf legacy.ppt converted-office
+cargo run -p omniattach-backends --example transcribe -- speech.wav /models/ggml-base.bin hu transcript-output
+cargo run -p omniattach-backends --example custom_markdown -- /opt/bin/wrapper input.pdf
 
 # Explicit real-tool tests (require installed tools/filters)
-cargo test --locked --test native_tools -- --ignored --test-threads=1
+cargo test -p omniattach-backends --test native_tools -- --ignored --test-threads=1
 ```
 
 The last example argument is an optional **new** export directory. Without export, JSON containing asset paths is printed but the files are removed when the example exits; export when assets must survive.
 
-Default tests run parser fixtures, injectable command-contract tests and real Unix process-runner tests. External-tool smoke tests are opt-in and were separately executed against the installed FFmpeg/FFprobe, Poppler and LibreOffice Impress filter. Actual Tesseract OCR and Whisper inference were **not** executed in this environment; those contracts are tested through parser fixtures/injected runners. See `docs/TESTING.md` for precise results and qualifications.
+Default tests run parser fixtures, injected-runner command-contract tests and real Unix process-runner tests. Real-tool tests are opt-in (`--ignored`); Tesseract and Whisper contracts are covered through fixtures and injected runners. See `docs/TESTING.md`.
 
 ## License
 
-Apache-2.0 for this crate; dependencies and external tools retain their respective licenses. No RagDBMan code is embedded. No upstream repository modification or crates.io publication is performed by building this archive.
+Apache-2.0 for this crate; dependencies and external tools retain their respective licenses. No RagDBMan code is embedded.

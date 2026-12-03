@@ -48,8 +48,8 @@ sequenceDiagram
 
 ## Boundaries
 
-`args.rs` owns argv. `service.rs` owns transport validation/dispatch and the Engine interface. `facade.rs` is the only dependency-specific production bridge. `probe.rs`/`xml.rs` provide inspection without pretending to perform document conversion. `runtime.rs` owns a lightweight cancellation facade; process main, not the library, installs global signal handling.
+`args.rs` owns argv. `service.rs` owns request building, dispatch and the Engine interface. `facade.rs` is the only bridge to the `omniattach` facade. `tables.rs` implements the `pdf-tables`, `pdf-table`, `pdf-tables-all` and `pdf-equations` commands through the facade's documents re-export. `probe.rs`/`xml.rs` provide inspection without conversion. `error.rs` maps errors to stable codes and exit codes. `runtime.rs` holds the cancellation state; `main.rs`, not the library, installs signal handling.
 
-Only the real sibling facade may convert files. There is no hidden portable conversion copy or substitute core model in the CLI. Inspection-only binaries explicitly advertise `conversion_enabled: false`. The production default feature enables the sibling facade.
+Only the facade converts files; the CLI has no conversion code of its own. Inspection-only builds (no `facade` feature) advertise `conversion_enabled: false`. The default features enable the facade.
 
-The capability output describes registered contracts, never installed tool health. Registering external contracts is separate from conversion permission. XML path statistics have their own versioned CLI schema; they do not claim equivalence to unpublished core XML types.
+The capability output describes registered contracts, never installed tool health. Registering external contracts is separate from conversion permission. XML path statistics use their own CLI schema (`omniattach-cli/xml-probe/0.1`).

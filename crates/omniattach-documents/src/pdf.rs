@@ -397,7 +397,7 @@ pub(crate) fn extract(doc: &mut Document, bytes: &[u8], options: &Options) -> Re
             }
         }
     }
-    doc.warn("PDF_TEXT_ONLY","Line-aware PDF text in content-stream order, with geometric line/paragraph heuristics and page-edge furniture removal. Paragraphs may span pages; source.page is the first page. No de-hyphenation, column sorting, vertical-writing or general rotated-layout reconstruction; tables, display equations and inline math only as reported by PDF_ELEMENTS (inline math in Block.math; Markdown $...$). Bookmarks become headings; empty pages use only a supplied PdfOcr callback. Embedded JPEG/JP2 assets are retained; other image encodings are reported as skipped.");
+    doc.warn("PDF_TEXT_ONLY","Line-aware PDF text in content-stream order, with geometric line/paragraph heuristics and page-edge furniture removal. Paragraphs may span pages; source.page is the first page. Line-end de-hyphenation follows dehyphenate_max_tokens (default 6; 0 disables). No column sorting, vertical-writing or general rotated-layout reconstruction; tables, display equations and inline math only as reported by PDF_ELEMENTS (inline math in Block.math; Markdown $...$). Bookmarks become headings; pages without text use only a supplied OCR callback (pdf_ocr_page or pdf_ocr). Embedded JPEG/JP2 assets are retained; other image encodings are reported as skipped.");
     Ok(())
 }
 

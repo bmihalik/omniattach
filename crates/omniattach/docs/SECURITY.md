@@ -8,7 +8,7 @@ Not implemented: hardlinks/filesystem-race protection from same-user malicious c
 
 Source symlinks resolving to regular files are allowed. The source is staged to a neutral basename, so external sidecars/resources are not copied. Staging hashes the copied bytes, but it does not lock the original file against concurrent writers. Original basenames, temporary paths, payloads, warnings and progress error strings may contain sensitive content. Staged output has a lifetime tied to Bundle; temporary directory deletion is best effort.
 
-Converter callbacks, document extractors, progress observers, route declarations and backend options are trusted deployment code. They can bypass cooperative checks. A converter can write undeclared files until scratch cleanup. Output validators run after converters finish and assume no concurrently malicious filesystem modification. A core namespace re-export is not a guarantee of planner/policy interoperability.
+Converter callbacks, document extractors, progress observers, route declarations and backend options are trusted deployment code. They can bypass cooperative checks. A converter can write undeclared files until scratch cleanup. Output validators run after converters finish and assume no concurrently malicious filesystem modification.
 
 Facade manifests are immutable through the public result API, but files can still be modified through exposed paths. Export checks declared sizes; it does not hash artifacts or provide transactional/atomic directory writes. Source byte hashes are not complete cache identities; tool/model/configuration versions must be included by any downstream cache.
 

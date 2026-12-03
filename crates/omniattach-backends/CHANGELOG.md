@@ -1,5 +1,7 @@
 # Changelog
 
+Changes after 0.1.0 are recorded in the workspace [CHANGELOG.md](../../CHANGELOG.md).
+
 ## 0.1.0
 
 - Opt-in external-tool adapters: Poppler, Tesseract, LibreOffice, FFmpeg audio/frames, FFprobe and whisper.cpp.

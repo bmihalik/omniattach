@@ -7,8 +7,9 @@ cargo test -p omniattach-documents --features pdf
 cargo test -p omniattach-documents --all-features
 ```
 
-Tests build their fixtures in code (minimal ZIP packages, PDFs written with lopdf
-or raw objects); no binary documents are committed. Builds without a feature
+Tests build most fixtures in code (minimal ZIP packages, PDFs written with lopdf
+or raw objects); the few committed files are in `tests/data` (XML mapping sample,
+a legacy `.xls`) and `tests/fixtures` (a hex-encoded JPEG). Builds without a feature
 check that the disabled format returns an explicit error.
 
 Opt-in `#[ignore]` suites read local data from environment variables:

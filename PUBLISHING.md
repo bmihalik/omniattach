@@ -9,11 +9,11 @@ The root is a virtual workspace, not a package. Release package versions are ind
 | omniattach | 0.4.0 |
 | omniattach-cli | 0.4.0 |
 
-0.3.0 introduces ebook formats/routes and public enum variants; downstream exhaustive matches may need migration. Keep each internal path dependency's registry requirement aligned with the intended release. The facade and CLI require the 0.3.0 dependency line, not the older 0.2.x packages lacking these features. Schema identifiers are versioned separately and are not automatically bumped.
+See CHANGELOG.md for breaking changes (the Unreleased API simplification included). Keep each internal path dependency's registry `version` requirement aligned with the release being published. Schema identifiers are versioned separately and are not automatically bumped.
 
 ## Prepare locally
 
-Use current stable Rust. Let Cargo update the root Cargo.lock through normal resolution; review and commit that diff before locked release checks. This manifest/documentation change does not regenerate the lockfile.
+Use current stable Rust. Let Cargo update the root Cargo.lock through normal resolution; review and commit that diff before locked release checks.
 
 ```sh
 cargo check --workspace --all-features --all-targets
@@ -26,6 +26,7 @@ After the root lockfile is current, repeat checks using --locked. Review package
 
 ```sh
 cargo package -p omniattach-documents --list
+cargo package -p omniattach-backends --list
 cargo package -p omniattach --list
 cargo package -p omniattach-cli --list
 ```
@@ -34,7 +35,7 @@ Check registry ownership, name availability and already-published versions. Neve
 
 ## Dry run and upload
 
-A workspace-wide cargo publish --dry-run worked with the maintainer's Cargo and used a temporary registry for interdependent packages. Older Cargo versions or per-package dry runs may require dependencies to exist in crates.io first. Follow actual Cargo errors; do not bypass verification with --no-verify.
+Recent Cargo runs a workspace-wide `cargo publish --dry-run` against a temporary registry for interdependent packages; per-package dry runs may require dependencies to exist on crates.io first. Follow actual Cargo errors; do not bypass verification with --no-verify.
 
 ```sh
 cargo publish --dry-run
@@ -44,22 +45,23 @@ Only after explicit local review, publish in dependency order:
 
 ```sh
 cargo publish -p omniattach-documents
+cargo publish -p omniattach-backends
 cargo publish -p omniattach
 cargo publish -p omniattach-cli
 ```
 
-The backend version must already be available to the publishing account/registry. If it has never been published, verify and publish omniattach-backends first; otherwise skip them. Wait for registry availability before dependent uploads. A dry run does not reserve names or guarantee permission to publish.
+Skip a package whose version is already published. Wait for registry availability before dependent uploads. A dry run does not reserve names or guarantee permission to publish.
 
 ## Verify installed CLI
 
 After publication, outside the checkout:
 
 ```sh
-cargo install omniattach-cli --version 0.3.0
+cargo install omniattach-cli --version 0.4.0
 omniattach --version
 omniattach capabilities --pretty
 ```
 
 Add --features workspace when external backend adapters are wanted. The package is omniattach-cli; the binary is omniattach. Ebook routes need no external registration or execution permission. Confirm diagnostics and output on authorized representative files; no full KF8 fidelity claim is made.
 
-No command in this guide is evidence it has run. Version/documentation commits do not create tags, GitHub releases or crates.io uploads. Coordinate release tags only after validation.
+Version commits do not create tags, GitHub releases or crates.io uploads; tag a release only after validation.

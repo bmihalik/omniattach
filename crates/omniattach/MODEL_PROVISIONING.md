@@ -1,15 +1,9 @@
-# Hugging Face Hub-only provisioning (breaking API replacement)
+# Model provisioning (Hugging Face Hub)
 
-Only provisioning changes. Manual local model paths, EquationRecognizer callbacks,
-Bobine workers and main conversion routes remain supported and unchanged. Conversion
-never silently downloads. There is no generic ModelFile URL, ModelSpec, ModelFetcher,
-FetchContext, CurlModelFetcher, custom installation receipt or legacy provider path.
-Old model files are NOT deleted/imported; they remain usable through local inference.
-
-ModelStore now uses the official hf-hub 0.4.3 async client with a private Tokio runtime
-on a dedicated worker thread. No curl or other download executable is needed.
-Network authorization is allow_network; allow_external is removed from provisioning
-(inference subprocess execution still has its separate existing permission).
+`model_store` downloads model files from the Hugging Face Hub into the standard Hub
+cache and checks them. It needs the `backends` feature. Conversion never downloads:
+provisioning is a separate, explicit step, and local model paths still work without
+it. No remote code runs.
 
 ```rust,ignore
 use omniattach::model_store::*;
@@ -23,64 +17,66 @@ let model = store.provision(&spec, &options)?;
 // Or provision_with_progress(&spec, &options, &observer).
 ```
 
-Repo IDs and selected files are required; nested relative file paths are supported.
-Branches/tags resolve once to a commit before fetching the selected files, avoiding
-mixed revisions. InstalledModel exposes that resolved revision and local paths.
-Download support does NOT imply inference compatibility with every Hub architecture.
-TexTeller's worker-config helper still requires its three known ONNX/tokenizer names.
-Select all needed shards and external tensor files explicitly. No remote code runs.
+`ModelStore` uses the official `hf-hub` 0.4.3 async client on a private Tokio runtime
+in a worker thread; no curl or other download program is needed. Network access needs
+`allow_network: true`; it is separate from the `allow_external` policy that gates
+inference processes.
 
-Storage is the standard Hub models--OWNER--NAME/{refs,blobs,snapshots} cache, not the
-old ROOT/ID/REVISION installation layout. ModelStore::from_env honors HF_HUB_CACHE,
-then SDK HF_HOME/default cache behavior. Offline inspect/verify never build an HTTP
-client. Direct commit snapshots work without a commit-named refs entry. Shared-cache
-symlinks are allowed when they resolve inside the configured cache root. Cache and
-parents must be trusted. Files are always read/hash-counted; trusted SHA-256 pins
-are checked when supplied. Without pins, cache contents rely on normal Hub/cache
-trust, not an independent cryptographic attestation of every remote file.
+## Selection and cache
 
-Default provisioning reuses complete cached selections, including offline. Explicit
-refresh=true re-resolves a branch and requires network permission. Corrupt pinned
-files fail; no cache wipe/legacy migration or fallback to another revision/provider.
-The client uses the fixed official Hub endpoint; HF_ENDPOINT is not honored. Normal
-Hub CDN redirects are handled by the SDK. Authentication accepts options.token,
-then HF_TOKEN, then SDK cached credentials. Tokens are not serialized and our
-options Debug implementation redacts the token. Do not log upstream client internals.
+Repo ids and the selected files are required; nested relative paths are supported.
+A branch or tag resolves once to a commit before files are fetched, so revisions are
+never mixed; `InstalledModel` exposes the resolved revision and local paths. Select all
+needed shards and external tensor files explicitly. Download support does not imply
+inference support for every Hub architecture; `texteller3_onnx_spec()` and
+`InstalledModel::equation_worker_config_json` cover the TexTeller 3 ONNX worker.
 
-Progress is still callback-based, schema omniattach/model-progress/0.2. Model ID is
-the Hub repo ID; revision becomes the resolved commit. SDK totals now supply a real
-per-file total when known. SDK counters can include resumed prefixes, not just wire
-traffic; no whole-model percentage is inferred. Cached reuse reports CacheHit.
-Completed is emitted only after selected-file verification. Callbacks run on the
-provisioning worker thread; send events to a UI channel. The synchronous API blocks
-its caller, so invoke it in an application background task. Cancellation/deadline
-checks race the SDK future; shutting down the private runtime cancels outstanding
-SDK async tasks. Shared cache partial files may remain resumable. This is not an OS
-disk/RAM sandbox; byte budgets govern accepted files, not a hard temporary quota.
+Storage is the standard Hub layout (`models--OWNER--NAME/{refs,blobs,snapshots}`).
+`ModelStore::from_env` uses `HF_HUB_CACHE`, else the default Hub cache. Offline
+`inspect` and `verify` never build an HTTP client. Commit snapshots work without a
+commit-named refs entry. Shared-cache symlinks are allowed when they resolve inside
+the cache root; the cache and its parents must be trusted. Files are always read and
+counted; SHA-256 pins are checked when given. Without pins, cache contents rely on
+normal Hub trust.
 
-## Example and validation
+Provisioning reuses a complete cached selection, also offline. `refresh: true`
+re-resolves a branch and needs network permission. Corrupt pinned files fail; there
+is no cache wipe or fallback to another revision. The client uses the fixed official
+endpoint (`HF_ENDPOINT` is not honored). The token comes from `options.token`, then
+`HF_TOKEN`, then the SDK's cached credentials; it is never serialized and the `Debug`
+output redacts it.
+
+## Progress
+
+`provision_with_progress(&spec, &options, &observer)` reports `ModelProgressEvent`s
+(schema `omniattach/model-progress/0.2`) through the Hub SDK progress callbacks. The
+model id is the Hub repo id; the revision is the resolved commit. Per-file
+`total_bytes` is set when the SDK knows it; counters may include a resumed prefix, so
+no whole-model percentage is inferred. A cached selection reports `CacheHit`;
+`Completed` is sent only after the selected files are verified. Do not use a byte
+safety cap as a percentage denominator.
+
+Callbacks run on the provisioning worker thread; send events to a UI channel. The
+API is synchronous and blocks its caller, so call it from a background task.
+Cancellation and deadlines race the SDK future; shutting the private runtime down
+cancels outstanding SDK tasks. Partial files in a shared cache may stay resumable.
+Byte budgets govern accepted files, not a hard disk or memory quota.
+
+## Example
 
 ```bash
-# Native SDK dependencies were added; regenerate and retain the workspace lock.
-cargo generate-lockfile
-cargo fmt --all
-cargo test --locked -p omniattach --features workspace --test model_store --test model_progress
-cargo test --locked -p omniattach --features workspace --lib model_progress
-cargo check --locked --workspace --all-features --all-targets
+cargo test -p omniattach --features backends --test model_store --test model_progress
 cargo run -p omniattach --features backends --example provision-equation-model -- \
   /srv/omniattach/hub --inspect
 cargo run -p omniattach --features backends --example provision-equation-model -- \
   /srv/omniattach/hub --download --allow-network --progress text
-# Generic Hub file selection; replace the identity/path with a real selection:
+# Any Hub selection; replace the identity and path with a real one:
 cargo run -p omniattach --features backends --example provision-equation-model -- \
   /srv/omniattach/hub --download --allow-network --repo owner/model \
   --revision main --file nested/model.safetensors --progress ndjson
 ```
 
-The default remains the evaluated pinned TexTeller profile, now expressed only as
-Hub repo/revision/files/checksums. Progress/errors go to stderr; stdout is final
-JSON. No new main-CLI models subcommand is introduced. Offline fixtures and SDK
-progress-adapter tests are prepared. Cargo/rustc are unavailable in preparation:
-compilation, tests, formatting, live Hub download and CI are unverified. Cargo.lock
-cannot be regenerated here; regenerate/commit it before locked CI or merge. Existing
-locked workflows intentionally remain gated on that regenerated lockfile.
+The default selection is the pinned TexTeller 3 ONNX profile. `--default-cache`
+replaces the cache path; `--refresh` re-resolves the revision. Progress modes are
+`auto`, `bar`, `text`, `ndjson` and `none`; progress and errors go to stderr, the final
+JSON to stdout.

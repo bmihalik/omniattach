@@ -31,7 +31,7 @@ Package versions are independent. The root is a virtual workspace, not a separat
 
 MOBI/AZW3 run in process without external permission. The reader handles uncompressed, PalmDOC and HUFF/CDIC text, record trailers and validated FDST primary-flow selection. DRM is rejected. AZW3 does not reconstruct KF8 skeletons/fragments, images, styling or navigation; inspect diagnostics. Detection is extension-hinted and planning is not content validation.
 
-PDF extraction retains content-stream order and page provenance. A compatibility shim restores real-valued TJ word gaps using lopdf's existing spacing heuristic. This is not full geometric layout reconstruction. PDF OCR requires an explicitly configured callback or the supported facade OCR path and installed tools.
+PDF extraction keeps content-stream order and page provenance, builds lines and paragraphs from glyph positions, reads real-valued TJ adjustments as word gaps and joins line-end hyphenation. This is not full geometric layout reconstruction. PDF OCR requires an explicitly configured callback or the supported facade OCR path and installed tools.
 
 ## External tools
 
@@ -53,4 +53,4 @@ Registration and execution permission are separate. Legacy DOC/RTF/PPT requests 
 
 Resource limits are not an OS sandbox. Use isolated, resource-limited workers for hostile inputs. No automatic converter/model downloads or silent converter fallback are included.
 
-Apache-2.0; dependencies, external tools and models retain their own licenses. Manifest/documentation updates do not imply tests have run or packages have been published.
+Apache-2.0; dependencies, external tools and models retain their own licenses.

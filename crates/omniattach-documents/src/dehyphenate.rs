@@ -112,12 +112,6 @@ fn hyphenated_tail(line: &str) -> Option<(&str, &str)> {
 /// De-hyphenates the prose blocks of a document in place, keeping math spans on their text, and
 /// records the joins in a diagnostic.
 pub(crate) fn apply_document(doc: &mut Document, max_tokens: usize) {
-    for diagnostic in &mut doc.diagnostics {
-        if diagnostic.code == "PDF_TEXT_ONLY" {
-            diagnostic.message = diagnostic.message.replace("No de-hyphenation, ", "No ");
-            diagnostic.message.push_str(" Line-end de-hyphenation is a separate structured-document pass controlled by dehyphenate_max_tokens (default 6; 0 disables).");
-        }
-    }
     if max_tokens == 0 {
         return;
     }

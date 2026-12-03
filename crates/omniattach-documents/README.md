@@ -9,7 +9,7 @@ Version 0.4.0. Local document extraction into typed blocks, tables, diagnostics 
 | Text/source/Markdown/HTML/CSV/TSV/JSON | None | Text, code, semantic blocks and supported tables |
 | XML | None | Explicit namespace-aware record/column mapping, not automatic schema inference |
 | DOCX/PPTX/ODF/EPUB/workbooks | office | Package/document parsing; format-specific diagnostics describe losses |
-| PDF | pdf | Page text, bookmark headings, supported embedded images; opt-in tables, images and equations (see docs/PDF-ELEMENTS.md) |
+| PDF | pdf | Page text, bookmark headings, tables and equations (on by default), supported embedded images; see docs/PDF-ELEMENTS.md |
 | EPUB | epub or office | Existing spine-ordered text/table extraction; epub aliases office |
 | MOBI | mobi | DRM-free uncompressed, PalmDOC and HUFF/CDIC text projection |
 | AZW3 | azw3 | Experimental KF8 primary-flow HTML projection; implies mobi |
@@ -48,11 +48,11 @@ This is not full KF8 reconstruction: skeletons/fragments, hybrid boundaries, nav
 
 ## PDF
 
-A targeted compatibility shim normalizes real-valued TJ word gaps using lopdf's existing integer-spacing heuristic. It avoids inserting literal font-encoded space bytes and preserves small kerning adjustments. It is not full position-aware layout reconstruction. Original input bytes and SHA-256 remain unchanged.
+Text is rebuilt into lines and paragraphs from glyph positions in content-stream order. Real-valued TJ adjustments are read as word gaps (small kerning is not a space), page-edge furniture is removed and line-end hyphenation is joined (`dehyphenate_max_tokens`, see docs/DEHYPHENATION.md). It is not full layout reconstruction: no column sorting or vertical writing. Original input bytes and SHA-256 remain unchanged.
 
-Bookmarks are emitted as headings before page text; named destinations are not fully resolved. A PdfOcr callback may recognize otherwise empty pages; the document crate does not itself launch an OCR binary. The facade can supply its supported external OCR path. Supported embedded JPEG/JP2 assets are retained; other encodings may be skipped with diagnostics.
+Bookmarks are emitted as headings before page text; named destinations are not fully resolved. A `PdfOcrPage` (words with boxes, which also keeps scanned tables) or plain-text `PdfOcr` callback may recognize pages without text; the document crate does not itself launch an OCR binary. The facade supplies a Tesseract callback when the `ocr` route option is set. Supported embedded JPEG/JP2 assets are retained; other encodings may be skipped with diagnostics.
 
-Opt-in PDF element extraction (inspection, images, equations, ruled tables) is described in [docs/PDF-ELEMENTS.md](docs/PDF-ELEMENTS.md).
+PDF elements (tables, equations, inline math, images, inspection) and their switches (`pdf_tables`, `pdf_equations`, `pdf_inline_math`, `pdf_formula`, `pdf_table_join`) are described in [docs/PDF-ELEMENTS.md](docs/PDF-ELEMENTS.md).
 
 ## XML, provenance and limits
 

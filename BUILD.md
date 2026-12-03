@@ -1,6 +1,6 @@
 # Build and test guide
 
-Run commands from the repository root. Release manifests for documents, facade and CLI target 0.3.0; see CHANGELOG.md and PUBLISHING.md.
+Run commands from the repository root. Package versions: documents, facade and CLI 0.4.0, backends 0.2.0; see CHANGELOG.md and PUBLISHING.md.
 
 ## Toolchain
 
@@ -33,11 +33,16 @@ Default CLI features enable document, PDF, EPUB, MOBI and experimental AZW3 rout
 | Package | Feature | Meaning |
 |---|---|---|
 | CLI | facade | Conversion facade, default |
-| CLI | documents | Document routes including ebooks, default |
-| CLI | backends | Optional subprocess adapters |
-| CLI | workspace | Documents/backends/core |
+| CLI | documents | Document routes including ebooks and PDF elements, default |
+| CLI | table-ocr | `pdf-tables --ocr` / `pdf-table --ocr` through Tesseract, default |
+| CLI | equation-worker | `pdf-equations --recognize-images` formula worker, default |
+| CLI | backends | Optional subprocess adapters (`--external-backends`) |
+| CLI | workspace | documents + backends |
+| Facade | documents | Document routes (office, pdf, mobi, azw3) |
+| Facade | backends | Subprocess adapters, model store |
+| Facade | workspace | documents + backends |
 | Documents | office | Office, ODF, EPUB and workbooks |
-| Documents | pdf | PDF extraction |
+| Documents | pdf | PDF extraction and PDF elements |
 | Documents | epub | Alias for office |
 | Documents | mobi | MOBI reader |
 | Documents | azw3 | Experimental AZW3, implies mobi |

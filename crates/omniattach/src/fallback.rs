@@ -83,7 +83,7 @@ pub struct FallbackPolicy {
 }
 
 impl Default for FallbackPolicy {
-    /// No candidates; retry when a tool is missing or fails; accept non-empty text.
+    /// No candidates; retry when a tool is missing or fails; accept any successful result.
     fn default() -> Self {
         Self {
             candidates: Vec::new(),

@@ -11,8 +11,8 @@ flowchart TD
     Decision -->|No| Error[Typed error; no fallback]
     Decision -->|Yes| Converter[Converter trait]
     Converter --> Text[Portable text]
-    Converter --> Docs[DocumentAdapter: caller-supplied actual API]
-    Converter --> External[Optional ExternalAdapter: backend 0.1 contract]
+    Converter --> Docs[DocumentAdapter: omniattach-documents]
+    Converter --> External[Optional ExternalAdapter: omniattach-backends]
     Converter --> Pipeline[ArtifactPipeline: explicit intermediate]
     Docs --> Payload[Namespaced original schema payload]
     External --> Payload
@@ -66,9 +66,9 @@ flowchart LR
 
 ## Schema and compatibility
 
-The facade envelope version is `omniattach/facade/0.1`. It holds source identity, route/goal/format, elapsed time, warnings, text fragments, payloads and owned artifact descriptors. Payloads are namespaced by the actual producer schema, not translated through guessed JSON fields. This avoids presenting an unpublished core/document schema as if it had been verified.
+The facade envelope version is `omniattach/facade/0.1`. It holds source identity, route/goal/format, elapsed time, warnings, text fragments, payloads and owned artifact descriptors. Payloads keep their producer's own schema (for example the canonical document, `omniattach/pdf-equations/0.1` or `omniattach/pipeline/0.1`); the facade does not translate them.
 
-`omniattach::core`, `::documents` and `::backends` are optional sibling namespaces. The portable facade has its own route and progress contracts; these are not aliases for an uninspected core planner. The actual workspace should eventually consolidate planner/progress/types rather than maintain two canonical systems. No serialization equivalence is promised today.
+`omniattach::documents` and `omniattach::backends` re-export the sibling crates when their features are enabled. The facade owns the route, policy and progress contracts; `omniattach::model_store` holds model provisioning and its progress types.
 
 A converter is configured once and must be Send + Sync. The facade engine is immutable after build, so multiple caller-controlled threads can share an engine. Every conversion has its own temporary directory. Concurrency scheduling, model loading, GPU access, backpressure, retry and task persistence remain caller/backend responsibilities.
 

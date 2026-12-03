@@ -1,6 +1,6 @@
 # Opt-in facade fallback
 
-Ordinary plan/convert remain single-route and reject ambiguity. The explicit convert_with_fallback method tries registered route IDs in policy order; it does not install tools or infer an order from registration. This is facade-library support, not new stock CLI flags. The branch includes the layout integrations but does not merge either feature into main.
+Ordinary plan/convert remain single-route and reject ambiguity. The explicit convert_with_fallback method tries registered route IDs in policy order; it does not install tools or infer an order from registration. It is a library API; the CLI has no fallback flags.
 
 ```rust,ignore
 let mut policy = FallbackPolicy::new(["documents", "marker", "mineru"])
@@ -29,4 +29,4 @@ Success includes omniattach/fallback/0.1 with attempts, outcomes, retry classes,
 
 Intermediate converter Completed/Failed progress events are suppressed; staging/converting events use chain-relative elapsed time and one final event is emitted. There is no separate fallback planner or per-attempt progress-stage enum.
 
-Public API additions include FallbackPolicy/Candidate/Acceptance/Retry/Report, convert_with_fallback and new Error variants. Downstream exhaustive error matches may require updates. No package/schema version bump, merge or publication is included. Validation is not claimed: Rust/Cargo were unavailable in the preparation environment. Run cargo fmt --all; cargo test -p omniattach --no-default-features --test fallback; cargo test -p omniattach --all-features --test fallback; cargo test --workspace --all-features; cargo check --workspace --all-features --all-targets; cargo clippy --workspace --all-features --all-targets -- -D warnings. Tests use scripted converters/injected runners, not actual model inference.
+Public API: FallbackPolicy, FallbackCandidate, FallbackAcceptance, FallbackRetry, FallbackReport, convert_with_fallback and Error::Fallback / Error::FallbackExhausted. Tests (`cargo test -p omniattach --test fallback`, with or without `--all-features`) use scripted converters and injected runners, not actual model inference.

@@ -16,6 +16,6 @@ cargo run -p omniattach --features backends --example layout_pdf -- mineru-legac
 cargo run -p omniattach --features backends --example layout_pdf -- marker book.pdf marker-export /opt/marker/bin/marker_single
 ```
 
-This phase exposes library registration and a runnable example, not new stock omniattach-cli registration flags. Install the matching upstream package/models yourself. The current SDK and historical CLI contracts are distinct; see the backend guide. Upstream processes may download models or use configured network services. No real-tool/GPU compatibility or layout quality is certified. Producer JSON is opaque, not a normalized universal region schema.
+The CLI has no flags for these routes; use the library builder or the example. Install the matching upstream package/models yourself. The current SDK and historical CLI contracts are distinct; see the backend guide. Upstream processes may download models or use configured network services. No real-tool/GPU compatibility or layout quality is certified. Producer JSON is opaque, not a normalized universal region schema.
 
-Validate with cargo fmt --all; cargo test -p omniattach-backends --test layout_backends; cargo test -p omniattach --features backends --test layout_backends; cargo test --workspace --all-features; cargo check --workspace --all-features --all-targets. Let Cargo refresh the lockfile and review it. Rust tests/inference have not been run here; no merge, version bump or publication is included.
+Tests: `cargo test -p omniattach-backends --test layout_backends` and `cargo test -p omniattach --features backends --test layout_backends`; they use fake runners, not real inference.
