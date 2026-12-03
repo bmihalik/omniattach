@@ -1,4 +1,9 @@
+//! Example: runs one of the built-in tool backends on a file. Usage: `convert BACKEND INPUT
+//! [EXPORT_DIR]`, with BACKEND one of poppler, ocr, office-pdf, audio, frames or probe.
+
 use omniattach_backends::*;
+
+/// Runs the chosen backend and prints its manifest, optionally exporting the bundle.
 fn main() -> Result<()> {
     let args: Vec<_> = std::env::args().skip(1).collect();
     if args.len() < 2 {

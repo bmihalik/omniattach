@@ -1,3 +1,5 @@
+//! Rendering the document model as Markdown, plain text, JSON and CSV.
+
 use crate::{BlockKind, Document, Result, Table};
 
 #[derive(Debug, Clone)]
@@ -7,7 +9,9 @@ pub struct CsvOptions {
     pub null: String,
     pub escape_formulas: bool,
 }
+
 impl Default for CsvOptions {
+    /// Comma-separated, with a header row and empty strings for missing values.
     fn default() -> Self {
         Self {
             delimiter: b',',
@@ -17,6 +21,8 @@ impl Default for CsvOptions {
         }
     }
 }
+
+/// Escapes Markdown and HTML special characters in text.
 fn escape(text: &str) -> String {
     let mut out = String::new();
     for c in text.chars() {
@@ -33,6 +39,7 @@ fn escape(text: &str) -> String {
     }
     out
 }
+
 /// Paragraph text with inline math: `$latex$` inside the spans, escaped
 /// text (and `\$`) outside them.
 fn with_math(text: &str, math: &[crate::InlineMath]) -> String {
@@ -56,9 +63,13 @@ fn with_math(text: &str, math: &[crate::InlineMath]) -> String {
     out.push_str(&plain(&text[at..]));
     out
 }
+
+/// A table cell for Markdown: escaped, with line breaks as `<br>`.
 fn table_cell(text: &str) -> String {
     escape(text).replace('\n', "<br>").replace('\r', "")
 }
+
+/// An image reference to the asset's file, or a placeholder when the file name is unsafe.
 fn image_markdown(doc: &Document, id: &str, label: &str) -> String {
     use std::path::{Component, Path};
     let label = label.split_whitespace().collect::<Vec<_>>().join(" ");
@@ -81,6 +92,7 @@ fn image_markdown(doc: &Document, id: &str, label: &str) -> String {
     {
         return format!("Image unavailable: {alt}");
     }
+
     const URL: &percent_encoding::AsciiSet = &percent_encoding::CONTROLS
         .add(b' ')
         .add(b'"')
@@ -97,6 +109,7 @@ fn image_markdown(doc: &Document, id: &str, label: &str) -> String {
     let path = percent_encoding::utf8_percent_encode(path, URL);
     format!("![{alt}]({path})")
 }
+
 /// `$$ ... $$` display math; a number becomes `\tag{n}`. A `$$` inside
 /// the LaTeX cannot occur in valid math and is spaced apart.
 fn equation_markdown(latex: &str, number: Option<&str>) -> String {
@@ -106,10 +119,14 @@ fn equation_markdown(latex: &str, number: Option<&str>) -> String {
         None => format!("$$\n{latex}\n$$"),
     }
 }
+
 impl Table {
+    /// The table as CSV with the default options.
     pub fn to_csv(&self) -> Result<String> {
         self.to_csv_with(&CsvOptions::default())
     }
+
+    /// The table as CSV with the given delimiter, header row and missing-value text.
     pub fn to_csv_with(&self, options: &CsvOptions) -> Result<String> {
         if matches!(options.delimiter, 0 | b'\"' | b'\n' | b'\r') {
             return Err(crate::Error::InvalidInput("invalid CSV delimiter".into()));
@@ -141,6 +158,8 @@ impl Table {
             .map_err(|e| crate::Error::Io(e.into_error()))?;
         String::from_utf8(bytes).map_err(|e| crate::Error::Parse(e.to_string()))
     }
+
+    /// The table as a Markdown pipe table.
     pub fn to_markdown(&self) -> String {
         if self.columns.is_empty() {
             return String::new();
@@ -156,10 +175,15 @@ impl Table {
         out
     }
 }
+
 impl Document {
+    /// The document as indented JSON.
     pub fn to_json(&self) -> Result<String> {
         Ok(serde_json::to_string_pretty(self)?)
     }
+
+    /// The document as plain text: blocks separated by blank lines, tables as tab-separated
+    /// rows.
     pub fn to_text(&self) -> String {
         self.blocks
             .iter()
@@ -193,6 +217,9 @@ impl Document {
             .collect::<Vec<_>>()
             .join("\n\n")
     }
+
+    /// The document as Markdown: headings, paragraphs with inline math, nested lists, quotes,
+    /// code, tables, equations and images.
     pub fn to_markdown(&self) -> String {
         let index: std::collections::HashMap<&str, &crate::Block> =
             self.blocks.iter().map(|b| (b.id.as_str(), b)).collect();

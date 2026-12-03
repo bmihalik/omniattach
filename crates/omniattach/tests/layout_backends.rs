@@ -1,3 +1,4 @@
+//! Facade tests for the MinerU and Marker layout routes with a fake runner.
 #![cfg(feature = "backends")]
 use omniattach::*;
 use std::{
@@ -9,11 +10,14 @@ use std::{
     time::Duration,
 };
 const MD: &str = "# Title\n\n![figure](images/a.png)\n\n| col |\n| --- |\n| 1 |\n\n$$x^2$$\n";
+
 struct Fixture {
     marker: bool,
     calls: AtomicUsize,
 }
+
 impl backends::Runner for Fixture {
+    /// Writes a fixed Markdown file with an image where the real tool would.
     fn run(
         &self,
         spec: &backends::CommandSpec,
@@ -37,12 +41,17 @@ impl backends::Runner for Fixture {
         })
     }
 }
+
+/// A temporary PDF input.
 fn input() -> (tempfile::TempDir, std::path::PathBuf) {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("paper.pdf");
     fs::write(&path, b"%PDF-1.7\nfixture").unwrap();
     (dir, path)
 }
+
+/// Both layout routes export Markdown with working relative image links after the backend
+/// bundle is gone.
 #[test]
 fn both_layout_backends_export_intact_relative_images_after_backend_bundle_drops() {
     for marker in [false, true] {
@@ -99,6 +108,8 @@ fn both_layout_backends_export_intact_relative_images_after_backend_bundle_drops
         assert!(md_path.parent().unwrap().join("content.json").is_file());
     }
 }
+
+/// Layout routes need external permission, take no request options and respect the budgets.
 #[test]
 fn requires_external_permission_rejects_request_options_and_honors_budgets() {
     let runner = Arc::new(Fixture {
@@ -133,6 +144,8 @@ fn requires_external_permission_rejects_request_options_and_honors_budgets() {
         Err(Error::Cancelled)
     ));
 }
+
+/// With two layout routes the request must name one; the defaults add none.
 #[test]
 fn multiple_layout_routes_require_explicit_selection_and_defaults_do_not_add_them() {
     let engine = OmniAttach::builder()
@@ -165,6 +178,8 @@ fn multiple_layout_routes_require_explicit_selection_and_defaults_do_not_add_the
     ));
     assert_eq!(runner.calls.load(Ordering::SeqCst), 0);
 }
+
+/// The in-process documents route still works without external permission.
 #[cfg(feature = "documents")]
 #[test]
 fn native_document_route_remains_available_without_external_permission() {

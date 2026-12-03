@@ -1,8 +1,11 @@
+//! Tests for PDF text extraction: lines, paragraphs, furniture, forms, fonts, OCR, limits and
+//! de-hyphenation.
 #![cfg(feature = "pdf")]
 use lopdf::{Document as Pdf, Object, Stream, dictionary};
 use omniattach_documents::*;
 use std::sync::Arc;
 
+/// A PDF with one page per content stream, an optional form and an optional form cycle.
 fn fixture(contents: &[&str], form: Option<&str>, cycle: bool) -> Vec<u8> {
     let mut pdf = Pdf::with_version("1.5");
     let font=pdf.add_object(dictionary! {"Type"=>"Font","Subtype"=>"Type1","BaseFont"=>"Helvetica","Encoding"=>"WinAnsiEncoding"});
@@ -29,15 +32,21 @@ fn fixture(contents: &[&str], form: Option<&str>, cycle: bool) -> Vec<u8> {
     pdf.save_to(&mut bytes).unwrap();
     bytes
 }
+
+/// Options without de-hyphenation.
 fn raw_options() -> Options {
     Options {
         dehyphenate_max_tokens: 0,
         ..Default::default()
     }
 }
+
+/// Extracts a fixture PDF without de-hyphenation.
 fn extract_pdf(contents: &[&str]) -> Document {
     extract_bytes("lines.pdf", &fixture(contents, None, false), &raw_options()).unwrap()
 }
+
+/// Text keeps its page and a page without text is reported.
 #[test]
 fn pdf_text_page_provenance_and_scan_diagnostic() {
     let doc = extract_pdf(&["BT /F1 12 Tf 30 50 Td (Hello PDF) Tj ET", ""]);
@@ -49,10 +58,14 @@ fn pdf_text_page_provenance_and_scan_diagnostic() {
             .any(|d| d.code == "PAGE_WITHOUT_TEXT" && d.source.as_ref().unwrap().page == Some(2))
     );
 }
+
+/// An invalid PDF is an error.
 #[test]
 fn invalid_pdf_is_error_not_silent_empty_success() {
     assert!(extract_bytes("a.pdf", b"not PDF", &raw_options()).is_err());
 }
+
+/// Lines, paragraphs and line-end hyphens survive in Markdown.
 #[test]
 fn td_lines_paragraphs_and_line_end_hyphen_survive_markdown() {
     let doc = extract_pdf(&[
@@ -63,6 +76,8 @@ fn td_lines_paragraphs_and_line_end_hyphen_survive_markdown() {
     assert_eq!(doc.to_markdown(), format!("{expected}\n"));
     assert_eq!(doc.blocks.len(), 2);
 }
+
+/// Tm, T* and chunks on one line are handled.
 #[test]
 fn tm_tstar_and_separate_chunks_on_one_line() {
     let doc = extract_pdf(&[
@@ -70,6 +85,8 @@ fn tm_tstar_and_separate_chunks_on_one_line() {
     ]);
     assert_eq!(doc.to_text(), "first\nsecond\nthird word\nkerned");
 }
+
+/// Page numbers and running headers are removed and hyphens across pages are handled.
 #[test]
 fn page_numbers_headers_and_page_break_hyphens() {
     let body = [
@@ -91,6 +108,8 @@ fn page_numbers_headers_and_page_break_hyphens() {
             .any(|d| d.code == "PDF_PAGE_FURNITURE_REMOVED" && d.message.contains("Removed 8 "))
     );
 }
+
+/// The quote operators and text state are applied.
 #[test]
 fn quote_operators_and_text_state() {
     let doc = extract_pdf(&[
@@ -102,6 +121,8 @@ fn quote_operators_and_text_state() {
     ]);
     assert_eq!(doc.to_text(), "a bc");
 }
+
+/// Forms use their resources, matrix and saved state.
 #[test]
 fn forms_resources_matrix_and_saved_graphics_state() {
     let bytes = fixture(
@@ -116,6 +137,8 @@ fn forms_resources_matrix_and_saved_graphics_state() {
         "inside\nafter"
     );
 }
+
+/// Form cycles and the form budget fail with an error.
 #[test]
 fn form_cycles_and_invocation_budget_fail_explicitly() {
     let bytes = fixture(&["/Fm Do"], Some("/Fm Do"), true);
@@ -134,6 +157,8 @@ fn form_cycles_and_invocation_budget_fail_explicitly() {
     options.limits.pdf_form_invocations = 2;
     assert!(extract_bytes("forms.pdf", &bytes, &options).is_ok());
 }
+
+/// OCR success, empty results and failures keep page diagnostics.
 #[test]
 fn ocr_success_empty_and_failure_keep_page_diagnostics() {
     let bytes = fixture(&["", "", ""], None, false);
@@ -157,6 +182,8 @@ fn ocr_success_empty_and_failure_keep_page_diagnostics() {
             .any(|d| d.code == "PDF_PAGE_OCR_FAILED")
     );
 }
+
+/// Text without a font is counted and limits are reported.
 #[test]
 fn missing_font_is_counted_and_limits_are_not_silent() {
     let doc = extract_pdf(&["BT /Missing 10 Tf (unknown) Tj ET"]);
@@ -173,6 +200,8 @@ fn missing_font_is_counted_and_limits_are_not_silent() {
         Err(Error::LimitExceeded(_))
     ));
 }
+
+/// The sample PDFs give the same words as Poppler (ignored unless samples are given).
 #[test]
 #[ignore = "set OMNIATTACH_PDF_LINES_DIR; requires pdftotext and four authorized local fixtures"]
 fn handoff_pdfs_match_poppler_words_and_source_lines() {
@@ -214,6 +243,8 @@ fn handoff_pdfs_match_poppler_words_and_source_lines() {
         assert!(!body.contains("H. P. Lovecraft legjobb művei"));
     }
 }
+
+/// Normalizes Poppler output for comparison: pages, page numbers, running headers and spacing.
 fn clean_reference(text: &str) -> String {
     use std::collections::BTreeMap;
     let mut pages: Vec<Vec<String>> = text
@@ -286,6 +317,8 @@ fn clean_reference(text: &str) -> String {
     }
     pages.into_iter().flatten().collect::<Vec<_>>().join("\n")
 }
+
+/// Zero widths and CID ranges decide the gaps between chunks.
 #[test]
 fn explicit_zero_width_and_cid_ranges_control_chunk_gaps() {
     let bytes = fixture(
@@ -349,6 +382,8 @@ fn explicit_zero_width_and_cid_ranges_control_chunk_gaps() {
         "A BC"
     );
 }
+
+/// De-hyphenation joins across pages by default; zero keeps the lines.
 #[test]
 fn default_dehyphenation_joins_across_pages_and_zero_preserves_lines() {
     let bytes = fixture(
@@ -377,6 +412,8 @@ fn default_dehyphenation_joins_across_pages_and_zero_preserves_lines() {
     assert_eq!(raw.to_text(), "A szamito-\ngep mukodik.");
     assert!(!raw.diagnostics.iter().any(|d| d.code == "DEHYPHENATED"));
 }
+
+/// OCR text is de-hyphenated too.
 #[test]
 fn default_dehyphenation_includes_ocr_blocks() {
     let options = Options {

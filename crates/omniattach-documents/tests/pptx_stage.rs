@@ -1,3 +1,4 @@
+//! Tests for the PPTX reader: shape order, groups and alternate content with math.
 #![cfg(feature = "office")]
 use omniattach_documents::*;
 use std::io::{Cursor, Write};
@@ -5,6 +6,7 @@ use std::io::{Cursor, Write};
 const PRES_NS: &str = "http://schemas.openxmlformats.org/presentationml/2006/main";
 const DRAW_NS: &str = "http://schemas.openxmlformats.org/drawingml/2006/main";
 
+/// A ZIP package with the given members.
 fn package(entries: &[(&str, &str)]) -> Vec<u8> {
     let mut zip = zip::ZipWriter::new(Cursor::new(Vec::new()));
     for (name, text) in entries {
@@ -15,6 +17,7 @@ fn package(entries: &[(&str, &str)]) -> Vec<u8> {
     zip.finish().unwrap().into_inner()
 }
 
+/// Shapes are read in slide order, not by position.
 #[test]
 fn pptx_shapes_read_in_slide_order_not_position() {
     let presentation = format!(
@@ -36,6 +39,7 @@ fn pptx_shapes_read_in_slide_order_not_position() {
     assert_eq!(doc.blocks[0].source.slide, Some(1));
 }
 
+/// Grouped shapes keep their XML order.
 #[test]
 fn pptx_group_shapes_keep_xml_order() {
     let presentation = format!(
@@ -55,6 +59,7 @@ fn pptx_group_shapes_keep_xml_order() {
     assert_eq!(texts, vec!["Inner first", "Inner second", "After group"]);
 }
 
+/// Alternate content is read once, from its choice, with its math.
 #[test]
 fn pptx_alternate_content_shapes_are_read_once_with_math() {
     let presentation = format!(

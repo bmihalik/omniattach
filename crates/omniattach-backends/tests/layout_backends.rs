@@ -1,3 +1,6 @@
+//! Tests for the MinerU and Marker layout backends with a fake runner: command contracts,
+//! output validation, budgets and cancellation.
+
 use omniattach_backends::*;
 use std::{fs, sync::Mutex, time::Duration};
 
@@ -7,7 +10,9 @@ struct Fake<'a> {
     #[cfg(unix)]
     link: bool,
 }
+
 impl<'a> Fake<'a> {
+    /// A fake runner that writes `files` into the output directory of each command.
     fn new(files: &'a [(&'a str, &'a [u8])]) -> Self {
         Self {
             files,
@@ -17,7 +22,9 @@ impl<'a> Fake<'a> {
         }
     }
 }
+
 impl Runner for Fake<'_> {
+    /// Records the command and writes the configured output files, as the real tool would.
     fn run(&self, spec: &CommandSpec, options: &RunOptions) -> Result<ProcessOutput> {
         if options.cancellation.is_cancelled() {
             return Err(Error::Cancelled);
@@ -39,12 +46,16 @@ impl Runner for Fake<'_> {
         })
     }
 }
+
+/// A temporary PDF input with a non-ASCII name.
 fn input() -> (tempfile::TempDir, std::path::PathBuf) {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("book ü.pdf");
     fs::write(&path, b"%PDF-1.7\nfixture").unwrap();
     (dir, path)
 }
+
+/// Converts the fake input with `backend` and returns the bundle and the recorded commands.
 fn convert(
     backend: &dyn Backend,
     files: &[(&str, &[u8])],
@@ -54,6 +65,9 @@ fn convert(
     let bundle = backend.convert(&path, &BackendContext::new(&runner))?;
     Ok((bundle, runner.commands.into_inner().unwrap()))
 }
+
+/// MinerU output keeps its Markdown, JSON and images, and the export still works after the
+/// workspace is dropped.
 #[test]
 fn mineru_sdk_preserves_images_json_markdown_and_export_after_drop() {
     let md = b"# Title\n\n![figure](images/a.png)\n\n| col |\n| --- |\n| 1 |\n\n$$x^2$$\n";
@@ -87,6 +101,8 @@ fn mineru_sdk_preserves_images_json_markdown_and_export_after_drop() {
     assert_eq!(fs::read(export.join("result/markdown.md")).unwrap(), md);
     assert!(export.join("result/middle_json.json").is_file());
 }
+
+/// Marker and the legacy MinerU CLI are called with their own exact arguments.
 #[test]
 fn marker_and_legacy_mineru_have_separate_explicit_command_contracts() {
     let files = [
@@ -124,6 +140,8 @@ fn marker_and_legacy_mineru_have_separate_explicit_command_contracts() {
     assert_eq!(commands[0].args[0], "-p");
     assert!(commands[0].args.iter().any(|a| a == "pipeline"));
 }
+
+/// Links, HTML images and percent-encoded names are checked; code blocks are left as written.
 #[test]
 fn validates_reference_links_html_images_encoded_names_and_keeps_code_literal() {
     let md = b"![a][image]\n\n[image]: images/a%20b.png\n\n<img src=\"images/a%20b.png\">\n\n[site](https://example.org)\n\n```\n![not a real image](missing.png)\n```\n";
@@ -140,6 +158,8 @@ fn validates_reference_links_html_images_encoded_names_and_keeps_code_literal() 
             .any(|d| d.code == "LAYOUT_EXTERNAL_LINKS")
     );
 }
+
+/// Missing, ambiguous, empty or invalid outputs are errors.
 #[test]
 fn missing_ambiguous_empty_and_invalid_sidecar_outputs_fail() {
     for files in [
@@ -164,6 +184,8 @@ fn missing_ambiguous_empty_and_invalid_sidecar_outputs_fail() {
     };
     assert!(convert(&backend, &[("out/a.md", b"one"), ("out/b.md", b"two")]).is_ok());
 }
+
+/// Image references that are missing, escape the folder, are absolute or remote are rejected.
 #[test]
 fn rejects_missing_traversing_absolute_remote_and_unsupported_image_references() {
     for md in [
@@ -182,6 +204,8 @@ fn rejects_missing_traversing_absolute_remote_and_unsupported_image_references()
         );
     }
 }
+
+/// Artifact count and size budgets and cancellation stop the conversion.
 #[test]
 fn enforces_artifact_budgets_and_cancellation() {
     let (_dir, path) = input();
@@ -209,6 +233,8 @@ fn enforces_artifact_budgets_and_cancellation() {
         Err(Error::Cancelled)
     ));
 }
+
+/// A symlinked output directory is rejected.
 #[cfg(unix)]
 #[test]
 fn rejects_symlinked_output_directories() {
@@ -222,8 +248,11 @@ fn rejects_symlinked_output_directories() {
             .is_err()
     );
 }
+
 struct Failed;
+
 impl Runner for Failed {
+    /// Always fails like a tool exiting with status 2.
     fn run(&self, _: &CommandSpec, _: &RunOptions) -> Result<ProcessOutput> {
         Err(Error::ProcessFailed {
             code: Some(2),
@@ -231,6 +260,8 @@ impl Runner for Failed {
         })
     }
 }
+
+/// A failing tool fails the conversion; there is no silent fallback.
 #[test]
 fn propagates_converter_failures_without_fallback() {
     let (_dir, path) = input();

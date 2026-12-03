@@ -10,7 +10,9 @@ struct Corpus {
     root: PathBuf,
     manifest: Value,
 }
+
 impl Corpus {
+    /// Loads the corpus manifest from `OMNIATTACH_EQUATION_CORPUS`.
     fn load() -> Self {
         let root = PathBuf::from(std::env::var_os("OMNIATTACH_EQUATION_CORPUS").expect(
             "set OMNIATTACH_EQUATION_CORPUS to a directory made by scripts/equations/fixtures.py",
@@ -23,6 +25,8 @@ impl Corpus {
         );
         Self { root, manifest }
     }
+
+    /// The bytes of a corpus document, checked against its hash.
     fn bytes(&self, name: &str) -> Vec<u8> {
         let entry = self.manifest["documents"]
             .as_array()
@@ -37,6 +41,8 @@ impl Corpus {
         );
         bytes
     }
+
+    /// The expected equation image occurrences of a document.
     fn occurrences(&self, name: &str) -> Vec<&Value> {
         self.manifest["occurrences"]
             .as_array()
@@ -46,6 +52,8 @@ impl Corpus {
             .collect()
     }
 }
+
+/// Options whose OCR callback fails the test if called.
 fn no_ocr() -> Options {
     Options {
         pdf_ocr: Some(PdfOcr(Arc::new(|_| {
@@ -54,12 +62,16 @@ fn no_ocr() -> Options {
         ..Default::default()
     }
 }
+
+/// The image blocks of a document.
 fn image_blocks(doc: &Document) -> Vec<&Block> {
     doc.blocks
         .iter()
         .filter(|b| matches!(b.kind, BlockKind::Image { .. }))
         .collect()
 }
+
+/// Decodes an RGB PNG into width, height and pixels.
 fn rgb_png(bytes: &[u8]) -> (u32, u32, Vec<u8>) {
     let mut reader = png::Decoder::new(Cursor::new(bytes)).read_info().unwrap();
     let mut pixels = vec![0; reader.output_buffer_size()];
@@ -69,6 +81,8 @@ fn rgb_png(bytes: &[u8]) -> (u32, u32, Vec<u8>) {
     pixels.truncate(frame.buffer_size());
     (frame.width, frame.height, pixels)
 }
+
+/// The asset an image block points to.
 fn asset_for<'a>(doc: &'a Document, block: &Block) -> &'a ExtractedAsset {
     let BlockKind::Image { asset_id } = &block.kind else {
         panic!("not an image")
@@ -78,6 +92,8 @@ fn asset_for<'a>(doc: &'a Document, block: &Block) -> &'a ExtractedAsset {
         .find(|a| &a.id == asset_id)
         .expect("dangling image reference")
 }
+
+/// Asserts that bounds match the expected values within 0.01.
 fn check_bounds(actual: PdfBounds, expected: &Value) {
     let coords = [actual.left, actual.bottom, actual.right, actual.top];
     for (got, want) in coords.iter().zip(expected.as_array().unwrap()) {
@@ -89,6 +105,7 @@ fn check_bounds(actual: PdfBounds, expected: &Value) {
     assert!(!actual.estimated);
 }
 
+/// Inspection keeps the pages, order and hints of the corpus.
 #[test]
 #[ignore = "needs OMNIATTACH_EQUATION_CORPUS (scripts/equations/fixtures.py)"]
 fn corpus_inspection_retains_source_pages_sequences_and_hint_references() {
@@ -150,6 +167,7 @@ fn corpus_inspection_retains_source_pages_sequences_and_hint_references() {
     }
 }
 
+/// Equation images match the expected pixels, bounds and text order.
 #[test]
 #[ignore = "needs OMNIATTACH_EQUATION_CORPUS"]
 fn raster_equations_match_independent_pixels_bounds_and_prose_order() {
@@ -211,6 +229,7 @@ fn raster_equations_match_independent_pixels_bounds_and_prose_order() {
     }
 }
 
+/// Reused and transformed images stay separate occurrences with unchanged pixels.
 #[test]
 #[ignore = "needs OMNIATTACH_EQUATION_CORPUS"]
 fn reuse_and_transforms_keep_occurrences_distinct_without_rotating_asset_pixels() {
@@ -260,6 +279,7 @@ fn reuse_and_transforms_keep_occurrences_distinct_without_rotating_asset_pixels(
     }
 }
 
+/// Scans are page images and outlines are not turned into formula images.
 #[test]
 #[ignore = "needs OMNIATTACH_EQUATION_CORPUS"]
 fn scans_are_page_images_and_outlines_are_not_fabricated_formula_assets() {
@@ -290,6 +310,7 @@ fn scans_are_page_images_and_outlines_are_not_fabricated_formula_assets() {
     }
 }
 
+/// Normal extraction is unaffected and the corpus files stay unchanged.
 #[test]
 #[ignore = "needs OMNIATTACH_EQUATION_CORPUS"]
 fn ordinary_extraction_stays_independent_and_corpus_pdf_bytes_are_preserved() {

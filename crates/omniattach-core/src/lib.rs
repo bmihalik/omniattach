@@ -4,9 +4,13 @@
 //! Core contracts for omniattach: no parsers, no I/O beyond progress output.
 
 pub mod backend;
+
 pub mod bundle;
+
 pub mod planner;
+
 pub mod progress;
+
 pub mod xml_spec;
 
 pub use backend::{

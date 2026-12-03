@@ -22,8 +22,10 @@ use omniattach_documents::{Error, Options, inspect_pdf_bytes};
 
 const GRID: &str = "50 100 m 250 100 l 50 130 m 250 130 l 50 160 m 250 160 l \
                     50 100 m 50 160 l 150 100 m 150 160 l 250 100 m 250 160 l S\n";
+
 const TEXT: &str = "BT /F1 10 Tf 1 0 0 1 60 140 Tm (Name) Tj 1 0 0 1 160 140 Tm (Value) Tj \
                     1 0 0 1 60 110 Tm (Alpha) Tj 1 0 0 1 160 110 Tm (42) Tj ET\n";
+
 const EXPECTED: &str = "| Name | Value |\n| --- | --- |\n| Alpha | 42 |\n";
 
 /// One-page PDF with Helvetica as /F1, a 1x1 image as /Im1 and optional
@@ -67,16 +69,19 @@ fn pdf(content: &str, page_extra: &[(&str, Object)]) -> Vec<u8> {
     bytes
 }
 
+/// The table grids found on page 1.
 fn discover(bytes: &[u8]) -> omniattach_documents::Result<Vec<PdfTableGrid>> {
     let found = discover_pdf_tables_bytes("fixture.pdf", bytes, 1, &Options::default())?;
     Ok(found.candidates.iter().map(|c| c.grid()).collect())
 }
 
+/// Candidate `candidate` of page 1 as Markdown.
 fn markdown(bytes: &[u8], candidate: usize) -> omniattach_documents::Result<String> {
     convert_pdf_table_bytes("fixture.pdf", bytes, 1, candidate, &Options::default())
         .map(|r| r.markdown)
 }
 
+/// Asserts that the result is an error mentioning `needle`.
 fn rejected(result: omniattach_documents::Result<impl std::fmt::Debug>, needle: &str) {
     match result {
         Err(e) => assert!(
@@ -148,6 +153,7 @@ fn rows(markdown: &str) -> Vec<Vec<String>> {
 mod stroked {
     use super::*;
 
+    /// A table is listed and converted to the exact Markdown with its sources.
     #[test]
     fn lists_and_converts_exact_markdown_with_provenance() {
         let bytes = pdf(&format!("{GRID}{TEXT}"), &[]);
@@ -168,6 +174,7 @@ mod stroked {
         assert_eq!(result.source_sequences.len(), 4);
     }
 
+    /// A grid given by hand and the discovered one give the same table.
     #[test]
     fn manual_and_discovered_grids_agree() {
         let bytes = pdf(&format!("{GRID}{TEXT}"), &[]);
@@ -190,6 +197,7 @@ mod stroked {
         assert_eq!(markdown(&bytes, 1).unwrap(), EXPECTED);
     }
 
+    /// Transformed text and grid stay aligned.
     #[test]
     fn transformed_text_and_grid_stay_aligned() {
         let bytes = pdf(&format!("q 2 0 0 2 5 7 cm\n{GRID}{TEXT}Q\n"), &[]);
@@ -199,6 +207,7 @@ mod stroked {
         assert_eq!(markdown(&bytes, 1).unwrap(), EXPECTED);
     }
 
+    /// Several candidates and restored graphics state work.
     #[test]
     fn multiple_candidates_and_restored_graphics_state() {
         let beta = TEXT.replace("Alpha", "Beta");
@@ -215,6 +224,7 @@ mod stroked {
         assert_eq!(markdown(&bytes, 2).unwrap(), EXPECTED);
     }
 
+    /// Empty grids, prose only and crossing text are rejected.
     #[test]
     fn empty_grid_prose_only_and_crossing_text_are_rejected() {
         rejected(markdown(&pdf(GRID, &[]), 1), "no decoded text");
@@ -225,6 +235,7 @@ mod stroked {
         rejected(markdown(&crossing, 1), "crosses grid boundary");
     }
 
+    /// Bad candidate selections are rejected.
     #[test]
     fn invalid_selections_are_rejected() {
         let bytes = pdf(&format!("{GRID}{TEXT}"), &[]);
@@ -236,6 +247,7 @@ mod stroked {
         rejected(markdown(&bytes, 99), "candidate not found");
     }
 
+    /// Clips, rotation and UserUnit fall back to the layout detector.
     #[test]
     fn clipping_rotation_and_userunit_fall_back_to_layout() {
         for bytes in [
@@ -251,6 +263,7 @@ mod stroked {
         }
     }
 
+    /// The limits are enforced.
     #[test]
     fn limits_are_enforced() {
         let bytes = pdf(&format!("{GRID}{TEXT}"), &[]);
@@ -266,6 +279,7 @@ mod stroked {
 mod filled {
     use super::*;
 
+    /// A table drawn with thin filled rulings and a section row.
     fn content() -> String {
         let mut s = String::from("0 0 600 600 re W n\n");
         for y in [100, 130, 160, 190] {
@@ -279,6 +293,7 @@ mod filled {
              1 0 0 1 160 140 Tm (Value) Tj 1 0 0 1 60 110 Tm (Alpha) Tj 1 0 0 1 160 110 Tm (42) Tj ET\n"
     }
 
+    /// A section heading and the data are separate candidates.
     #[test]
     fn section_heading_and_data_are_separate_candidates() {
         let bytes = pdf(&content(), &[]);
@@ -299,6 +314,7 @@ mod filled {
         assert_eq!(markdown(&bytes, 2).unwrap(), EXPECTED);
     }
 
+    /// A clip cutting the table makes the strict detector decline.
     #[test]
     fn clip_cutting_the_table_declines_the_strict_detector() {
         let bytes = pdf(&content().replace("0 0 600 600", "100 0 500 600"), &[]);
@@ -309,6 +325,7 @@ mod filled {
 mod open_rows {
     use super::*;
 
+    /// An open-sided table drawn with filled rulings.
     fn content() -> String {
         let mut s = String::from("0 0 600 600 re W n\n");
         for y in [100, 130, 190, 220] {
@@ -342,6 +359,7 @@ mod open_rows {
         s + "ET\n"
     }
 
+    /// A label spanning rows is read once.
     #[test]
     fn spanning_label_is_extracted_once() {
         let bytes = pdf(&content(), &[]);
@@ -368,6 +386,7 @@ mod open_rows {
         assert_eq!(result.grid.cell_spans, c.cell_spans);
     }
 
+    /// A partial divider does not invent columns.
     #[test]
     fn partial_divider_does_not_invent_strict_columns() {
         let bytes = pdf(
@@ -383,6 +402,7 @@ mod open_rows {
         );
     }
 
+    /// A clip cutting the table makes the strict detector decline.
     #[test]
     fn clip_cutting_the_table_declines_the_strict_detector() {
         let bytes = pdf(&content().replace("0 0 600 600", "100 0 500 600"), &[]);
@@ -400,9 +420,11 @@ mod layout {
         1 0 0 1 55 265 Tm (P236) Tj 1 0 0 1 150 265 Tm (96.29) Tj 1 0 0 1 250 265 Tm (100) Tj \
         1 0 0 1 55 250 Tm (P237) Tj 1 0 0 1 150 250 Tm (100) Tj 1 0 0 1 250 250 Tm (85.71) Tj \
         1 0 0 1 55 235 Tm (P238) Tj 1 0 0 1 150 235 Tm (98.5) Tj 1 0 0 1 250 235 Tm (99) Tj ET\n";
+
     const BOOKTABS_MD: &str = "| Lead | Se | P+ |\n| --- | --- | --- |\n| P236 | 96.29 | 100 |\n\
         | P237 | 100 | 85.71 |\n| P238 | 98.5 | 99 |\n";
 
+    /// The single candidate of a page, which must come from the layout detector.
     fn only_layout(bytes: &[u8]) -> omniattach_documents::pdf_tables::PdfTableCandidate {
         let found = discover_pdf_tables_bytes("x", bytes, 1, &Options::default()).unwrap();
         assert_eq!(found.candidates.len(), 1, "{found:?}");
@@ -410,6 +432,7 @@ mod layout {
         found.candidates[0].clone()
     }
 
+    /// A table made only of rules is found on a page with images.
     #[test]
     fn rule_only_table_on_a_page_with_images() {
         let bytes = pdf(BOOKTABS, &[]);
@@ -422,6 +445,7 @@ mod layout {
         );
     }
 
+    /// A rotated table is read upright.
     #[test]
     fn table_rotated_on_the_page_is_read_upright() {
         for (matrix, rotation) in [("0 1 -1 0 600 0", 90), ("0 -1 1 0 0 600", 270)] {
@@ -431,6 +455,7 @@ mod layout {
         }
     }
 
+    /// Mixed stroked and filled rulings work.
     #[test]
     fn mixed_stroked_and_filled_rulings() {
         let content = format!(
@@ -442,6 +467,7 @@ mod layout {
         assert_eq!(markdown(&bytes, 1).unwrap(), EXPECTED);
     }
 
+    /// A table cut by the page edge keeps its open rows.
     #[test]
     fn table_cut_by_the_page_edge_keeps_its_open_rows() {
         // Header rules only; the column rules run on to the page bottom.
@@ -455,6 +481,7 @@ mod layout {
         assert_eq!(rows.last().unwrap(), &["Omega", "7"]);
     }
 
+    /// A scanned page suggests OCR.
     #[test]
     fn scanned_page_hints_at_ocr() {
         let bytes = pdf("q 600 0 0 800 0 0 cm /Im1 Do Q\n", &[]);
@@ -469,12 +496,14 @@ mod samples {
     use super::*;
     use std::collections::{BTreeMap, BTreeSet};
 
+    /// The bytes of the sample PDF named by the environment variable `var`.
     fn sample(var: &str) -> Vec<u8> {
         let path =
             std::env::var(var).unwrap_or_else(|_| panic!("set {var} to the sample PDF path"));
         std::fs::read(path).unwrap()
     }
 
+    /// Every table candidate of a page converted.
     fn convert_all(
         bytes: &[u8],
         page: u32,
@@ -492,6 +521,7 @@ mod samples {
 
     const CODES: &str =
         "96150 96151 96152 96153 96154 96155 90901 90911 90875 90876 94010 94400 96002 95957 90806";
+
     const DESCRIPTIONS: [(&str, &str); 15] = [
         (
             "96150",
@@ -546,6 +576,7 @@ mod samples {
         ),
     ];
 
+    /// The filled sample's codes and descriptions (sample).
     #[test]
     #[ignore = "needs OMNIATTACH_FILLED_TABLE_SAMPLE"]
     fn filled_sample_codes_and_descriptions() {
@@ -575,6 +606,7 @@ mod samples {
         }
     }
 
+    /// The open-rows sample's tables on pages 2 and 3 (sample).
     #[test]
     #[ignore = "needs OMNIATTACH_OPEN_ROWS_SAMPLE (02-healthbig.pdf)"]
     fn open_rows_sample_pages_two_and_three() {
@@ -718,6 +750,7 @@ mod samples {
         },
     ];
 
+    /// The booktabs, rotated, mixed and shaded samples (samples).
     #[test]
     #[ignore = "needs OMNIATTACH_TABLE_SAMPLES (directory of layout samples)"]
     fn layout_samples_booktabs_rotated_mixed_and_shaded() {
@@ -800,6 +833,7 @@ fn pdf_with_form(form: &str) -> Vec<u8> {
     bytes
 }
 
+/// A ruled table inside a form is found.
 #[test]
 fn ruled_table_inside_form_xobject_is_found() {
     let bytes = pdf_with_form(&format!("{GRID}{TEXT}"));
@@ -808,6 +842,7 @@ fn ruled_table_inside_form_xobject_is_found() {
     assert_eq!(markdown(&bytes, 1).unwrap(), EXPECTED);
 }
 
+/// A plot's rules inside a form are not a table.
 #[test]
 fn plot_form_xobject_rules_are_not_read_as_a_table() {
     // A chart: axes and grid lines plus a curve. Its lines are not table

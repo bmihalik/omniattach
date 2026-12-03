@@ -13,7 +13,9 @@ pub struct XmlTableSpec {
     pub namespaces: BTreeMap<String, String>,
     pub columns: Vec<XmlColumn>,
 }
+
 impl XmlTableSpec {
+    /// A mapping for records at `record_path` with these columns and no namespaces.
     pub fn new(record_path: impl Into<String>, columns: Vec<XmlColumn>) -> Self {
         Self {
             record_path: record_path.into(),
@@ -21,11 +23,14 @@ impl XmlTableSpec {
             columns,
         }
     }
+
+    /// Declares a namespace prefix usable in the paths.
     pub fn namespace(mut self, prefix: impl Into<String>, uri: impl Into<String>) -> Self {
         self.namespaces.insert(prefix.into(), uri.into());
         self
     }
 }
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct XmlColumn {
@@ -35,7 +40,9 @@ pub struct XmlColumn {
     #[serde(default)]
     pub repeated: Repeated,
 }
+
 impl XmlColumn {
+    /// A column `name` read with `selector`; several matches are rejected.
     pub fn new(name: impl Into<String>, selector: impl Into<String>) -> Self {
         Self {
             name: name.into(),
@@ -43,11 +50,14 @@ impl XmlColumn {
             repeated: Repeated::Reject,
         }
     }
+
+    /// Sets what to do when a selector matches several values.
     pub fn repeated(mut self, repeated: Repeated) -> Self {
         self.repeated = repeated;
         self
     }
 }
+
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(tag = "mode", content = "separator", rename_all = "snake_case")]
 pub enum Repeated {
@@ -57,6 +67,7 @@ pub enum Repeated {
     Json,
 }
 
+/// Parses XML without DTDs and within the node limit.
 pub(crate) fn parse<'a>(text: &'a str, options: &Options) -> Result<Xml<'a>> {
     Xml::parse_with_options(
         text,
@@ -68,11 +79,15 @@ pub(crate) fn parse<'a>(text: &'a str, options: &Options) -> Result<Xml<'a>> {
     )
     .map_err(|e| Error::Parse(format!("XML: {e}")))
 }
+
+/// All text inside a node.
 pub(crate) fn text(node: Node<'_, '_>) -> String {
     node.descendants()
         .filter_map(|n| if n.is_text() { n.text() } else { None })
         .collect()
 }
+
+/// The source span of a node: member, byte range, line and column.
 pub(crate) fn span(node: Node<'_, '_>, member: Option<&str>) -> SourceSpan {
     let range = node.range();
     let pos = node.document().text_pos_at(range.start);
@@ -86,6 +101,9 @@ pub(crate) fn span(node: Node<'_, '_>, member: Option<&str>) -> SourceSpan {
         ..Default::default()
     }
 }
+
+/// Splits a `prefix:name` into its namespace URI and local name; wildcards, predicates and
+/// other XPath features are rejected.
 fn expanded<'a>(
     name: &'a str,
     ns: &'a BTreeMap<String, String>,
@@ -113,10 +131,14 @@ fn expanded<'a>(
         Ok((None, name))
     }
 }
+
+/// True when an element has this (namespaced) name.
 fn matches(node: Node<'_, '_>, name: &str, ns: &BTreeMap<String, String>) -> Result<bool> {
     let (uri, local) = expanded(name, ns)?;
     Ok(node.is_element() && node.tag_name().name() == local && node.tag_name().namespace() == uri)
 }
+
+/// The child elements named `part` of all `nodes`.
 fn children<'a, 'input>(
     nodes: Vec<Node<'a, 'input>>,
     part: &str,
@@ -133,6 +155,8 @@ fn children<'a, 'input>(
     }
     Ok(out)
 }
+
+/// The values a column selector picks from a record: `.`, child paths and a final `@attribute`.
 fn select_values(
     record: Node<'_, '_>,
     selector: &str,
@@ -182,6 +206,9 @@ fn select_values(
     }
     Ok(nodes.into_iter().map(text).collect())
 }
+
+/// Builds one table from the records at the record path, one column per selector, applying the
+/// repeated-value rule.
 pub(crate) fn extract(
     doc: &mut Document,
     input: &str,

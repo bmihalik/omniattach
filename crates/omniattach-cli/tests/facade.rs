@@ -2,12 +2,16 @@
 #![cfg(feature = "facade")]
 use serde_json::Value;
 use std::process::Command;
+
+/// Runs the `omniattach` binary with `args`.
 fn run(args: &[&str]) -> std::process::Output {
     Command::new(env!("CARGO_BIN_EXE_omniattach"))
         .args(args)
         .output()
         .unwrap()
 }
+
+/// The export is complete before the result JSON is printed.
 #[test]
 fn actual_facade_markdown_conversion_exports_before_json_is_printed() {
     let d = tempfile::tempdir().unwrap();
@@ -37,6 +41,8 @@ fn actual_facade_markdown_conversion_exports_before_json_is_printed() {
         let _: Value = serde_json::from_str(line).unwrap();
     }
 }
+
+/// An Office file is planned on the documents route.
 #[test]
 fn actual_facade_routes_office_zip_to_documents_at_plan() {
     let d = tempfile::tempdir().unwrap();
@@ -49,6 +55,8 @@ fn actual_facade_routes_office_zip_to_documents_at_plan() {
         "documents"
     );
 }
+
+/// A broken Office package fails and exports nothing.
 #[test]
 fn actual_facade_malformed_office_package_fails_without_export() {
     let d = tempfile::tempdir().unwrap();
@@ -68,6 +76,8 @@ fn actual_facade_malformed_office_package_fails_without_export() {
     );
     assert!(!output.exists());
 }
+
+/// XML without a mapping fails and the message names `--xml-mapping`.
 #[test]
 fn xml_without_mapping_fails_with_clear_invalid_argument() {
     let d = tempfile::tempdir().unwrap();
@@ -91,6 +101,8 @@ fn xml_without_mapping_fails_with_clear_invalid_argument() {
     );
     assert!(!output.exists());
 }
+
+/// The tables goal exports CSV tables.
 #[test]
 fn csv_tables_goal_exports_table_csv_through_documents_route() {
     let d = tempfile::tempdir().unwrap();
@@ -113,6 +125,8 @@ fn csv_tables_goal_exports_table_csv_through_documents_route() {
     let csv = std::fs::read_to_string(output.join("table-0001.csv")).unwrap();
     assert!(csv.contains("sample,value") && csv.contains("001,1.2300"));
 }
+
+/// `plan` creates no output and converts nothing.
 #[test]
 fn actual_facade_plan_does_not_create_output_or_run_conversion() {
     let d = tempfile::tempdir().unwrap();
@@ -126,6 +140,8 @@ fn actual_facade_plan_does_not_create_output_or_run_conversion() {
     );
     assert_eq!(std::fs::read_dir(d.path()).unwrap().count(), 1);
 }
+
+/// A zero timeout exits with 124.
 #[test]
 fn actual_facade_immediate_deadline_maps_to_124() {
     let d = tempfile::tempdir().unwrap();
@@ -143,6 +159,8 @@ fn actual_facade_immediate_deadline_maps_to_124() {
     assert_eq!(o.status.code(), Some(124));
     assert!(!output.exists());
 }
+
+/// Registering external routes does not allow running them.
 #[cfg(feature = "backends")]
 #[test]
 fn external_route_permission_is_distinct_from_registration() {
@@ -162,6 +180,8 @@ fn external_route_permission_is_distinct_from_registration() {
         "EXTERNAL_DISABLED"
     );
 }
+
+/// `--xml-mapping` turns XML records into a table; for other formats it is rejected.
 #[cfg(feature = "documents")]
 #[test]
 fn xml_mapping_file_converts_records_to_a_table() {
@@ -202,6 +222,8 @@ fn xml_mapping_file_converts_records_to_a_table() {
     ]);
     assert_eq!(o.status.code(), Some(2));
 }
+
+/// An `.xls` workbook converts in process with its header row.
 #[cfg(feature = "documents")]
 #[test]
 fn legacy_xls_converts_in_process_with_header_row() {
@@ -226,6 +248,8 @@ fn legacy_xls_converts_in_process_with_header_row() {
         "{markdown}"
     );
 }
+
+/// `capabilities` reports the build features and lists `xls`.
 #[test]
 fn capabilities_report_build_features_and_xls() {
     let o = run(&["capabilities"]);

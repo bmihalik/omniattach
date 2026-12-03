@@ -17,19 +17,23 @@ pub struct FallbackCandidate {
     pub route: String,
     pub options: Option<serde_json::Value>,
 }
+
 impl FallbackCandidate {
+    /// A candidate route without its own options.
     pub fn new(route: impl Into<String>) -> Self {
         Self {
             route: route.into(),
             options: None,
         }
     }
+
     /// Replace, not merge, the request options for this candidate.
     pub fn with_options(mut self, options: serde_json::Value) -> Self {
         self.options = Some(options);
         self
     }
 }
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum FallbackRetry {
@@ -37,6 +41,7 @@ pub enum FallbackRetry {
     ProcessFailure,
     AttemptTimeout,
 }
+
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum FallbackAcceptance {
@@ -47,6 +52,7 @@ pub enum FallbackAcceptance {
         min: usize,
     },
 }
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct FallbackPolicy {
@@ -55,7 +61,9 @@ pub struct FallbackPolicy {
     pub acceptance: FallbackAcceptance,
     pub per_attempt_timeout_ms: Option<u64>,
 }
+
 impl Default for FallbackPolicy {
+    /// No candidates; retry when a tool is missing or fails; accept non-empty text.
     fn default() -> Self {
         Self {
             candidates: Vec::new(),
@@ -68,7 +76,9 @@ impl Default for FallbackPolicy {
         }
     }
 }
+
 impl FallbackPolicy {
+    /// A policy trying `routes` in order.
     pub fn new<I, S>(routes: I) -> Self
     where
         I: IntoIterator<Item = S>,
@@ -79,11 +89,14 @@ impl FallbackPolicy {
             ..Default::default()
         }
     }
+
+    /// Sets the rule that decides whether a result is good enough.
     pub fn with_acceptance(mut self, acceptance: FallbackAcceptance) -> Self {
         self.acceptance = acceptance;
         self
     }
 }
+
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
 pub enum FallbackOutcome {
@@ -92,6 +105,7 @@ pub enum FallbackOutcome {
     RetryableError,
     TerminalError,
 }
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct FallbackAttempt {
     pub route: String,
@@ -100,6 +114,7 @@ pub struct FallbackAttempt {
     pub retry_class: Option<FallbackRetry>,
     pub detail: Option<String>,
 }
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct FallbackReport {
     pub schema_version: String,
@@ -110,9 +125,13 @@ pub struct FallbackReport {
     pub selected_route: Option<String>,
     pub elapsed_ms: u64,
 }
+
+/// Milliseconds since `start`.
 fn elapsed(start: Instant) -> u64 {
     start.elapsed().as_millis().min(u64::MAX as u128) as u64
 }
+
+/// Fails when cancelled or the overall timeout passed.
 fn check(context: &FacadeContext, start: Instant) -> Result<()> {
     if context.cancellation.is_cancelled() {
         return Err(Error::Cancelled);
@@ -122,6 +141,9 @@ fn check(context: &FacadeContext, start: Instant) -> Result<()> {
     }
     Ok(())
 }
+
+/// Checks the fallback policy: no fixed route in the request, candidates present and unique,
+/// sane limits.
 fn validate(request: &ConversionRequest, policy: &FallbackPolicy) -> Result<()> {
     if request.route.is_some() {
         return Err(Error::Configuration(
@@ -156,6 +178,8 @@ fn validate(request: &ConversionRequest, policy: &FallbackPolicy) -> Result<()> 
     }
     Ok(())
 }
+
+/// Whether an error allows trying the next route, and under which retry class.
 fn retry_class(error: &Error, attempt_cap: bool) -> Option<FallbackRetry> {
     match error {
         Error::Deadline if attempt_cap => Some(FallbackRetry::AttemptTimeout),
@@ -176,6 +200,9 @@ fn retry_class(error: &Error, attempt_cap: bool) -> Option<FallbackRetry> {
         _ => None,
     }
 }
+
+/// True when the result meets the acceptance rule (any success, non-empty text or a minimum
+/// number of characters).
 fn accepted(bundle: &FacadeBundle, rule: &FallbackAcceptance) -> bool {
     let count = || {
         bundle
@@ -192,6 +219,8 @@ fn accepted(bundle: &FacadeBundle, rule: &FallbackAcceptance) -> bool {
         FallbackAcceptance::MinTextChars { min } => count() >= *min,
     }
 }
+
+/// A record of one route attempt for the fallback report.
 fn attempt(
     route: &str,
     outcome: FallbackOutcome,
@@ -207,6 +236,8 @@ fn attempt(
         detail: detail.map(|s| s.chars().take(1024).collect()),
     }
 }
+
+/// Copies the input once into a private folder so every attempt reads the same bytes.
 fn snapshot(
     request: &ConversionRequest,
     context: &FacadeContext,
@@ -269,6 +300,7 @@ fn snapshot(
         },
     ))
 }
+
 impl OmniAttach {
     /// Run an explicit ordered chain; ordinary convert remains single-route.
     /// Success includes an audit payload; failure is Error::Fallback with typed source/report.
@@ -309,6 +341,9 @@ impl OmniAttach {
             }
         }
     }
+
+    /// Tries the candidate routes in order on one snapshot of the input until a result is
+    /// accepted; every attempt is recorded in the report.
     fn run_fallback(
         &self,
         request: &ConversionRequest,
@@ -447,9 +482,12 @@ impl OmniAttach {
         Err(Error::FallbackExhausted)
     }
 }
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Policies are validated and JSON defaults apply.
     #[test]
     fn policy_validation_and_json_defaults() {
         let request = ConversionRequest::new("a.pdf", Goal::Markdown);
@@ -468,6 +506,8 @@ mod tests {
         assert_eq!(policy.retry_on.len(), 2);
         assert!(policy.candidates[0].options.is_none());
     }
+
+    /// Errors such as cancellation can never be retried.
     #[test]
     fn terminal_classes_cannot_be_enabled_as_retries() {
         for error in [

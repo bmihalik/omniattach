@@ -82,6 +82,7 @@ impl super::PdfTableConversion {
     }
 }
 
+/// Undoes the Markdown and HTML escaping of a rendered cell, for comparing header rows.
 fn unrender(cell: &str) -> String {
     const ENTITIES: [(&str, char); 11] = [
         ("&amp;", '&'),
@@ -260,11 +261,13 @@ struct Piece {
 }
 
 impl Piece {
+    /// The top edge of the table part on its page.
     fn top(&self) -> f64 {
         *self.conversion.grid.y_boundaries.last().unwrap_or(&0.0)
     }
 }
 
+/// A new joined table from its first part.
 fn start(piece: Piece) -> PdfTable {
     let c = piece.conversion;
     PdfTable {
@@ -510,6 +513,7 @@ fn marker(text: &str, markers: &[String]) -> bool {
     text.chars().count() <= 80 && markers.iter().any(|m| lower.contains(&m.to_lowercase()))
 }
 
+/// True for a short line without letters, such as a page number.
 fn page_number(text: &str) -> bool {
     let text = text.trim();
     text.chars().count() <= 10 && !text.chars().any(char::is_alphabetic)

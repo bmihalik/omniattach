@@ -1,6 +1,10 @@
+//! Example: reads the bundled measurements XML with a column mapping and prints it as CSV.
+
 use omniattach_documents::{
     CsvOptions, Options, Repeated, XmlColumn, XmlTableSpec, extract_xml_table,
 };
+
+/// Maps the sample records to a table and prints it as CSV, with `\N` for missing values.
 fn main() -> omniattach_documents::Result<()> {
     let spec = XmlTableSpec::new(
         "/m:measurements/m:sample",

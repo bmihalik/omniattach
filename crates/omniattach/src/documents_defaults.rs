@@ -1,6 +1,7 @@
 //! Document routes backed by omniattach-documents.
 use crate::*;
 use omniattach_documents::{Format as DocFormat, Limits, Options, PdfTableJoin};
+
 pub(crate) struct DocumentConverter {
     #[cfg(feature = "backends")]
     runner: std::sync::Arc<dyn omniattach_backends::Runner>,
@@ -8,7 +9,9 @@ pub(crate) struct DocumentConverter {
     #[cfg(feature = "backends")]
     formula: Option<omniattach_backends::FormulaWorkerConfig>,
 }
+
 impl DocumentConverter {
+    /// A document converter running OCR tools as local processes.
     pub(crate) fn new() -> Self {
         Self {
             #[cfg(feature = "backends")]
@@ -17,6 +20,8 @@ impl DocumentConverter {
             formula: None,
         }
     }
+
+    /// A document converter running OCR tools through `runner`.
     #[cfg(feature = "backends")]
     pub(crate) fn with_runner(runner: std::sync::Arc<dyn omniattach_backends::Runner>) -> Self {
         Self {
@@ -25,9 +30,13 @@ impl DocumentConverter {
         }
     }
 }
+
+/// Wraps a documents crate error.
 fn document_error(error: omniattach_documents::Error) -> Error {
     Error::Document(error)
 }
+
+/// The documents crate format for a facade format, if it has one.
 fn document_format(format: Format) -> Option<DocFormat> {
     Some(match format {
         Format::Docx => DocFormat::Docx,
@@ -48,6 +57,7 @@ fn document_format(format: Format) -> Option<DocFormat> {
         _ => return None,
     })
 }
+
 struct DocumentConfig {
     enabled: bool,
     language: String,
@@ -84,6 +94,9 @@ pub(crate) fn parse_limits(value: &serde_json::Value) -> Result<Limits> {
     serde_json::from_value(value.clone())
         .map_err(|e| Error::Configuration(format!("limits option: {e}")))
 }
+
+/// Reads the document route options (OCR, de-hyphenation, limits, PDF element switches, table
+/// joining, XML mapping) and checks their types and ranges.
 fn parse_document_options(options: &serde_json::Value) -> Result<DocumentConfig> {
     let mut cfg = DocumentConfig {
         enabled: false,
@@ -155,7 +168,10 @@ fn parse_document_options(options: &serde_json::Value) -> Result<DocumentConfig>
         )),
     }
 }
+
 impl Converter for DocumentConverter {
+    /// Converts the staged input with omniattach-documents: sets up OCR and the formula worker
+    /// when asked, runs the extractor and returns the document, Markdown and table artifacts.
     fn convert(
         &self,
         input: &StagedInput,
@@ -332,6 +348,7 @@ impl Converter for DocumentConverter {
         Ok(data)
     }
 }
+
 impl DocumentConverter {
     /// The `pdf_image_equations` callback: the configured formula worker,
     /// run once per document on every equation image.
@@ -427,6 +444,8 @@ impl DocumentConverter {
             },
         ))))
     }
+
+    /// Image equations need the backends feature; without it the option is an error.
     #[cfg(not(feature = "backends"))]
     fn pdf_formula(
         &self,
@@ -442,6 +461,7 @@ impl DocumentConverter {
         Ok(None)
     }
 }
+
 impl OmniAttachBuilder {
     /// Document routes whose PDF conversion can recognize equation images
     /// with `config` when a request sets `pdf_image_equations` (and the job
@@ -456,6 +476,7 @@ impl OmniAttachBuilder {
         converter.formula = Some(config);
         self.with_document_converter(converter)
     }
+
     /// [`Self::with_document_defaults_and_formula_worker`] with an injected runner.
     #[cfg(feature = "backends")]
     pub fn with_document_defaults_and_formula_worker_runner(
@@ -468,9 +489,13 @@ impl OmniAttachBuilder {
         converter.formula = Some(config);
         self.with_document_converter(converter)
     }
+
+    /// Adds the `documents` route with local OCR tools.
     pub fn with_document_defaults(self) -> Result<Self> {
         self.with_document_converter(DocumentConverter::new())
     }
+
+    /// Adds the `documents` route, running OCR tools through `runner`.
     #[cfg(feature = "backends")]
     pub fn with_document_defaults_runner(
         self,
@@ -478,14 +503,19 @@ impl OmniAttachBuilder {
     ) -> Result<Self> {
         self.with_document_converter(DocumentConverter::with_runner(runner))
     }
+
+    /// Registers `converter` as the `documents` route.
     fn with_document_converter(self, converter: DocumentConverter) -> Result<Self> {
         self.register(Route::new("documents",vec![Format::Docx,Format::Pptx,Format::Odt,Format::Odp,Format::Xlsx,Format::Xls,Format::Ods,Format::Epub,Format::Mobi,Format::Azw3,Format::Pdf,Format::Html,Format::Csv,Format::Tsv,Format::Json,Format::JsonLines,Format::Xml],vec![Goal::Extract,Goal::Markdown,Goal::Tables],ExecutionKind::InProcess).described("omniattach-documents: Office (DOCX, PPTX, XLSX, XLS), ODF, EPUB, MOBI, experimental AZW3, PDF, HTML, CSV, JSON; XML with the xml_table mapping option"),converter)
     }
 }
+
 #[cfg(test)]
 mod option_tests {
     use super::*;
     use serde_json::json;
+
+    /// The PDF element switches and table joining are read and checked.
     #[test]
     fn pdf_element_options() {
         let cfg = parse_document_options(&json!({})).unwrap();
@@ -513,6 +543,8 @@ mod option_tests {
             assert!(parse_document_options(&bad).is_err(), "{bad}");
         }
     }
+
+    /// Defaults apply, valid values are accepted and zero disables de-hyphenation.
     #[test]
     fn document_option_defaults_valid_values_and_zero_disable() {
         assert_eq!(
@@ -539,6 +571,8 @@ mod option_tests {
         assert!(cfg.enabled);
         assert_eq!(cfg.dehyphenate_max_tokens, 0);
     }
+
+    /// `limits` may set any subset, but not the input size and not zero or non-integers.
     #[test]
     fn limits_option_sets_a_subset_and_rejects_policy_and_bad_values() {
         let cfg =
@@ -558,6 +592,9 @@ mod option_tests {
             );
         }
     }
+
+    /// Wrong types, out-of-range values, unknown keys and OCR settings without `ocr` are
+    /// errors.
     #[test]
     fn document_option_types_ranges_unknown_keys_and_ocr_rules() {
         for value in [
@@ -581,6 +618,8 @@ mod option_tests {
             assert!(parse_document_options(&value).is_err());
         }
     }
+
+    /// Errors from the documents crate keep their kind.
     #[test]
     fn native_errors_are_not_flattened() {
         assert!(matches!(

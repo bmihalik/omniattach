@@ -1,4 +1,9 @@
+//! Example: converts a file with the default facade routes and prints the manifest. Usage:
+//! `convert INPUT [NEW_EXPORT_DIRECTORY]`.
+
 use omniattach::*;
+
+/// Converts the input to Markdown and optionally exports the bundle.
 fn main() -> Result<()> {
     let args: Vec<_> = std::env::args().skip(1).collect();
     if args.is_empty() {

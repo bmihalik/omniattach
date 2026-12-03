@@ -1,28 +1,45 @@
 //! Explicit synchronous conversion facade; fallback is opt-in.
 #[cfg(feature = "backends")]
 mod backend_adapter;
+
 mod bundle;
+
 mod context;
+
 mod documents_adapter;
+
 #[cfg(feature = "documents")]
 mod documents_defaults;
+
 mod engine;
+
 mod error;
+
 mod fallback;
+
 mod format;
+
 #[cfg(feature = "backends")]
 mod layout_adapter;
+
 #[cfg(feature = "backends")]
 pub mod model_progress;
+
 #[cfg(feature = "backends")]
 pub mod model_store;
+
 #[cfg(all(feature = "documents", feature = "backends"))]
 pub mod pdf_equations_adapter;
+
 #[cfg(feature = "documents")]
 mod pdf_images_adapter;
+
 mod pipeline;
+
 mod portable;
+
 mod request;
+
 #[cfg(feature = "backends")]
 pub use backend_adapter::*;
 pub use bundle::*;

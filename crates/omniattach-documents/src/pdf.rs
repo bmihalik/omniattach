@@ -1,7 +1,14 @@
+//! PDF reader: text lines per page with page furniture removed, paragraphs, outline headings,
+//! images, and in place of their text the tables and equations found by the element detectors;
+//! also the raw content inspection report.
+
 use crate::{BlockKind, Diagnostic, Document, Error, Options, Result, Source, SourceSpan};
 use std::collections::{BTreeMap, BTreeSet};
+
 mod elements;
+
 pub(crate) mod lines;
+
 pub use lines::{PdfBounds, PdfElement, PdfElementAnchor, PdfElementKind};
 const MAX_OUTLINE_ITEMS: usize = 10_000;
 const MAX_OUTLINE_DEPTH: u32 = 32;
@@ -16,11 +23,15 @@ pub struct PdfInspection {
     pub elements: Vec<PdfElement>,
     pub diagnostics: Vec<Diagnostic>,
 }
+
 impl PdfInspection {
+    /// The inspection report as indented JSON.
     pub fn to_json(&self) -> Result<String> {
         Ok(serde_json::to_string_pretty(self)?)
     }
 }
+
+/// Loads a PDF within the input limit; encrypted files are rejected.
 fn load_pdf(bytes: &[u8], options: &Options) -> Result<lopdf::Document> {
     if bytes.len() > options.limits.input_bytes {
         return Err(Error::LimitExceeded("input bytes".into()));
@@ -42,6 +53,7 @@ fn load_pdf(bytes: &[u8], options: &Options) -> Result<lopdf::Document> {
     }
     Ok(pdf)
 }
+
 /// Inspect a local PDF without writing sidecars, running OCR or invoking external tools.
 pub fn inspect_pdf(path: impl AsRef<std::path::Path>, options: &Options) -> Result<PdfInspection> {
     use std::io::Read;
@@ -57,6 +69,7 @@ pub fn inspect_pdf(path: impl AsRef<std::path::Path>, options: &Options) -> Resu
         .read_to_end(&mut bytes)?;
     inspect_pdf_bytes(&path.to_string_lossy(), &bytes, options)
 }
+
 /// Collect raw runs/image occurrences and heuristic hints; this does not recognize equations/tables.
 pub fn inspect_pdf_bytes(name: &str, bytes: &[u8], options: &Options) -> Result<PdfInspection> {
     use sha2::{Digest, Sha256};
@@ -117,6 +130,9 @@ pub fn inspect_pdf_bytes(name: &str, bytes: &[u8], options: &Options) -> Result<
     Ok(report)
 }
 
+/// Reads a PDF into the document: per page the text lines become paragraphs (with inline math),
+/// detected tables and display equations replace their lines, OCR pages are used when
+/// configured, and outline entries become headings.
 pub(crate) fn extract(doc: &mut Document, bytes: &[u8], options: &Options) -> Result<()> {
     let pdf = load_pdf(bytes, options)?;
     let pages = pdf.get_pages();
@@ -387,6 +403,7 @@ pub(crate) fn extract(doc: &mut Document, bytes: &[u8], options: &Options) -> Re
     doc.warn("PDF_TEXT_ONLY","Line-aware PDF text in content-stream order, with geometric line/paragraph heuristics and page-edge furniture removal. Paragraphs may span pages; source.page is the first page. No de-hyphenation, column sorting, vertical-writing or general rotated-layout reconstruction; tables, display equations and inline math only as reported by PDF_ELEMENTS (inline math in Block.math; Markdown $...$). Bookmarks become headings; empty pages use only a supplied PdfOcr callback. Embedded JPEG/JP2 assets are retained; other image encodings are reported as skipped.");
     Ok(())
 }
+
 /// End the paragraph and add element `item` unless it is already in.
 fn emit_once(
     doc: &mut Document,
@@ -404,12 +421,15 @@ fn emit_once(
     }
     Ok(())
 }
+
 /// Paragraph text being assembled, with its inline math.
 #[derive(Default)]
 struct Paragraph {
     text: String,
     math: Vec<crate::InlineMath>,
 }
+
+/// Adds the collected paragraph text and its math spans as a block.
 fn flush_paragraph(
     doc: &mut Document,
     paragraph: &mut Paragraph,
@@ -428,6 +448,8 @@ fn flush_paragraph(
     }
     Ok(())
 }
+
+/// The dictionary an object is or refers to.
 fn dict_of<'a>(
     pdf: &'a lopdf::Document,
     object: &'a lopdf::Object,
@@ -438,6 +460,8 @@ fn dict_of<'a>(
         _ => None,
     }
 }
+
+/// Decodes a PDF text string: UTF-16 with BOM, else UTF-8, else each byte as Latin-1.
 fn decode_pdf_text(bytes: &[u8]) -> String {
     if let Some(rest) = bytes.strip_prefix(&[0xFE, 0xFF]) {
         let units: Vec<u16> = rest
@@ -450,6 +474,8 @@ fn decode_pdf_text(bytes: &[u8]) -> String {
     }
     String::from_utf8(bytes.to_vec()).unwrap_or_else(|_| bytes.iter().map(|&b| b as char).collect())
 }
+
+/// Adds the document outline (bookmarks) as headings with their pages.
 fn outline_headings(
     doc: &mut Document,
     pdf: &lopdf::Document,
@@ -481,6 +507,9 @@ fn outline_headings(
         &mut count,
     );
 }
+
+/// Walks one level of outline items and their children, guarding against cycles and the depth
+/// and item limits.
 fn walk_outline<'a>(
     doc: &mut Document,
     pdf: &'a lopdf::Document,
@@ -534,6 +563,8 @@ fn walk_outline<'a>(
         current = item.get(b"Next").ok();
     }
 }
+
+/// The page number an outline item points to.
 fn destination_page(
     pdf: &lopdf::Document,
     item: &lopdf::Dictionary,
@@ -551,6 +582,8 @@ fn destination_page(
     };
     page_numbers.get(id).copied()
 }
+
+/// Records an image that was not extracted, with its page and object.
 fn skip_image(doc: &mut Document, page: u32, id: lopdf::ObjectId, message: String) {
     doc.diagnostics.push(Diagnostic {
         code: "PDF_IMAGE_SKIPPED".into(),
@@ -562,6 +595,8 @@ fn skip_image(doc: &mut Document, page: u32, id: lopdf::ObjectId, message: Strin
         }),
     });
 }
+
+/// The stream filter names of an image.
 fn filter_names(dict: &lopdf::Dictionary) -> Vec<String> {
     match dict.get(b"Filter") {
         Ok(lopdf::Object::Name(name)) => vec![String::from_utf8_lossy(name).into_owned()],
@@ -573,6 +608,9 @@ fn filter_names(dict: &lopdf::Dictionary) -> Vec<String> {
         _ => Vec::new(),
     }
 }
+
+/// Extracts one image XObject as an asset when it is JPEG or JPEG 2000; other encodings are
+/// skipped with a diagnostic.
 fn attach_image(
     doc: &mut Document,
     pdf: &lopdf::Document,

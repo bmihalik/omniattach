@@ -1,5 +1,9 @@
+//! CLI errors with stable codes and exit codes, printed as JSON, and the build facts reported
+//! by `capabilities`.
+
 use serde::Serialize;
 pub type Result<T> = std::result::Result<T, CliError>;
+
 #[derive(Debug, thiserror::Error)]
 #[error("{message}")]
 pub struct CliError {
@@ -7,7 +11,9 @@ pub struct CliError {
     pub message: String,
     pub exit: u8,
 }
+
 impl CliError {
+    /// An error with a code, message and exit code.
     pub fn new(code: &'static str, message: impl Into<String>, exit: u8) -> Self {
         Self {
             code,
@@ -15,34 +21,48 @@ impl CliError {
             exit,
         }
     }
+
+    /// INVALID_ARGUMENT, exit 2.
     pub fn usage(message: impl Into<String>) -> Self {
         Self::new("INVALID_ARGUMENT", message, 2)
     }
+
+    /// UNSUPPORTED, exit 4.
     pub fn unsupported(message: impl Into<String>) -> Self {
         Self::new("UNSUPPORTED", message, 4)
     }
+
+    /// INVALID_INPUT, exit 3.
     pub fn input(message: impl Into<String>) -> Self {
         Self::new("INVALID_INPUT", message, 3)
     }
+
     /// LIMIT_EXCEEDED; names the `--max-*` flag when the message names a
     /// configurable limit, e.g. `PDF Form invocations (pdf_form_invocations)`.
     pub fn limit(message: impl Into<String>) -> Self {
         Self::new("LIMIT_EXCEEDED", limit_hint(message.into()), 6)
     }
+
+    /// The error as the JSON object printed on stderr.
     pub fn as_json(&self) -> serde_json::Value {
         serde_json::json!({"schema":"omniattach-cli/error/0.1","error":{"code":self.code,"message":self.message},"exit_code":self.exit})
     }
 }
+
 impl From<std::io::Error> for CliError {
+    /// I/O errors are IO_ERROR, exit 3.
     fn from(error: std::io::Error) -> Self {
         Self::new("IO_ERROR", error.to_string(), 3)
     }
 }
+
 impl From<serde_json::Error> for CliError {
+    /// JSON errors are usage errors.
     fn from(error: serde_json::Error) -> Self {
         Self::usage(error.to_string())
     }
 }
+
 #[derive(Debug, Serialize)]
 pub struct BuildSupport {
     pub facade: bool,
@@ -56,7 +76,9 @@ pub struct BuildSupport {
     pub external_adapter: bool,
     pub version: &'static str,
 }
+
 impl Default for BuildSupport {
+    /// The features this binary was built with.
     fn default() -> Self {
         Self {
             facade: cfg!(feature = "facade"),

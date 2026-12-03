@@ -1,3 +1,4 @@
+//! Tests for word spacing in PDF text: TJ gaps, kerning and explicit spaces.
 #![cfg(feature = "pdf")]
 use lopdf::{
     Document, Object, Stream,
@@ -6,6 +7,7 @@ use lopdf::{
 };
 use omniattach_documents::{Options, extract_bytes};
 
+/// A one-page PDF showing `items` with one TJ operator.
 fn fixture(items: Vec<Object>) -> Vec<u8> {
     let mut pdf = Document::with_version("1.5");
     let pages = pdf.new_object_id();
@@ -39,6 +41,7 @@ fn fixture(items: Vec<Object>) -> Vec<u8> {
     bytes
 }
 
+/// TJ items for a sentence with `gap` between the words.
 fn words(gap: Object) -> Vec<Object> {
     let mut items = Vec::new();
     for word in ["William", "Blanchard", "who", "said", "he", "possessed"] {
@@ -50,6 +53,7 @@ fn words(gap: Object) -> Vec<Object> {
     items
 }
 
+/// Word gaps become spaces in text and Markdown.
 #[test]
 fn real_word_gaps_survive_in_text_and_markdown() {
     let bytes = fixture(words(Object::Real(-249.102)));
@@ -69,6 +73,7 @@ fn real_word_gaps_survive_in_text_and_markdown() {
     );
 }
 
+/// Integer and real gaps give the same text.
 #[test]
 fn integer_and_real_word_gaps_extract_equally() {
     let options = Options::default();
@@ -77,6 +82,7 @@ fn integer_and_real_word_gaps_extract_equally() {
     assert_eq!(a.to_text(), b.to_text());
 }
 
+/// Small kerning does not split words.
 #[test]
 fn small_kerning_and_positive_adjustments_do_not_split_words() {
     let bytes = fixture(vec![
@@ -95,6 +101,7 @@ fn small_kerning_and_positive_adjustments_do_not_split_words() {
     );
 }
 
+/// Spaces in the text are kept as they are.
 #[test]
 fn explicit_spaces_are_preserved_without_normalization() {
     let bytes = fixture(vec![Object::string_literal(
@@ -112,6 +119,7 @@ fn explicit_spaces_are_preserved_without_normalization() {
     );
 }
 
+/// A real PDF gives back the phrase reported as broken.
 #[test]
 #[ignore = "requires an explicitly supplied local regression PDF"]
 fn supplied_timeline_pdf_recovers_the_reported_phrase() {

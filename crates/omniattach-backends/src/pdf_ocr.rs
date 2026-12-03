@@ -1,3 +1,6 @@
+//! Page OCR for scanned PDFs: renders a page with pdftoppm and reads its words with Tesseract
+//! (TSV output with boxes and confidence).
+
 use crate::{BackendContext, Error, Result, TextUnit, Tool, parse_tesseract_tsv};
 use std::path::Path;
 
@@ -8,7 +11,9 @@ pub struct PdfPageOcr {
     pub language: String,
     pub dpi: u32,
 }
+
 impl Default for PdfPageOcr {
+    /// pdftoppm and tesseract from PATH, English, 300 DPI.
     fn default() -> Self {
         Self {
             rasterizer: Tool::new("pdftoppm"),
@@ -20,11 +25,13 @@ impl Default for PdfPageOcr {
 }
 
 impl PdfPageOcr {
+    /// Sets the Tesseract language code (for example `eng` or `deu+eng`).
     pub fn with_language(mut self, language: impl Into<String>) -> Self {
         self.language = language.into();
         self
     }
 
+    /// Sets the rendering resolution in dots per inch.
     pub fn with_dpi(mut self, dpi: u32) -> Self {
         self.dpi = dpi;
         self
@@ -130,6 +137,7 @@ impl PdfPageOcr {
         parse_tesseract_tsv(output.stdout_text()?)
     }
 
+    /// Checks the DPI range (72..=1200) and the language code.
     fn validate(&self) -> Result<()> {
         if !(72..=1200).contains(&self.dpi) {
             return Err(Error::Configuration(
@@ -173,7 +181,9 @@ mod tests {
     struct FakeRunner {
         calls: std::sync::Mutex<Vec<Vec<String>>>,
     }
+
     impl Runner for FakeRunner {
+        /// Records the call and returns a canned image for pdftoppm or TSV for tesseract.
         fn run(&self, spec: &CommandSpec, _: &RunOptions) -> Result<ProcessOutput> {
             let program = spec
                 .program
@@ -208,6 +218,7 @@ mod tests {
         }
     }
 
+    /// The page is rendered first, then OCR runs on the rendered image.
     #[test]
     fn renders_requested_page_then_runs_tesseract() {
         let runner = FakeRunner {
@@ -237,6 +248,7 @@ mod tests {
         assert!(calls[1].windows(2).any(|w| w == ["-l", "hun+eng"]));
     }
 
+    /// Gray rendering and OCR of in-memory image bytes work as separate steps.
     #[test]
     fn renders_gray_page_and_recognizes_image_bytes() {
         let runner = FakeRunner {
@@ -255,6 +267,7 @@ mod tests {
         assert!(calls[1][1].ends_with("image.pgm"));
     }
 
+    /// Out-of-range DPI and empty languages are configuration errors.
     #[test]
     fn rejects_invalid_dpi_or_empty_language() {
         let runner = FakeRunner {

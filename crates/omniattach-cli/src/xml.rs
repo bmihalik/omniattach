@@ -1,3 +1,6 @@
+//! The `xml-probe` command: a namespace-aware summary of an XML file's structure (element and
+//! attribute paths with counts), without its text or attribute values.
+
 use crate::{CliError, Result, Runtime, args::XmlArgs};
 use quick_xml::{
     NsReader,
@@ -16,11 +19,13 @@ pub struct ExpandedName {
     pub namespace: Option<String>,
     pub local: String,
 }
+
 #[derive(Debug, Serialize, Deserialize)]
 pub struct AttributeCount {
     pub name: ExpandedName,
     pub occurrences: u64,
 }
+
 #[derive(Debug, Serialize, Deserialize)]
 pub struct XmlPath {
     /// Each element name is namespace URI + local name, not a prefix-dependent XPath string.
@@ -30,6 +35,7 @@ pub struct XmlPath {
     pub text_events: u64,
     pub attributes: Vec<AttributeCount>,
 }
+
 #[derive(Debug, Serialize, Deserialize)]
 pub struct XmlReport {
     pub schema: String,
@@ -40,6 +46,7 @@ pub struct XmlReport {
     pub paths: Vec<XmlPath>,
     pub warnings: Vec<String>,
 }
+
 #[derive(Default)]
 struct Stats {
     occurrences: u64,
@@ -47,16 +54,23 @@ struct Stats {
     text: u64,
     attributes: BTreeMap<ExpandedName, u64>,
 }
+
 struct Frame {
     index: Vec<ExpandedName>,
     children: BTreeMap<Vec<ExpandedName>, u64>,
 }
+
+/// An invalid-input error for an XML problem.
 fn invalid(error: impl std::fmt::Display) -> CliError {
     CliError::input(format!("XML: {error}"))
 }
+
+/// Bytes as an owned UTF-8 string.
 fn string(bytes: &[u8]) -> Result<String> {
     Ok(std::str::from_utf8(bytes).map_err(invalid)?.to_owned())
 }
+
+/// The namespace URI and local name of an element or attribute name.
 fn resolve(reader: &NsReader<&[u8]>, name: QName<'_>, attribute: bool) -> Result<ExpandedName> {
     let (namespace, local) = if attribute {
         reader.resolver().resolve_attribute(name)
@@ -79,6 +93,8 @@ fn resolve(reader: &NsReader<&[u8]>, name: QName<'_>, attribute: bool) -> Result
     }
     Ok(ExpandedName { namespace, local })
 }
+
+/// Fails when cancelled or past the probe deadline.
 fn check(runtime: &Runtime, deadline: Instant) -> Result<()> {
     runtime.check()?;
     if Instant::now() >= deadline {
@@ -87,9 +103,13 @@ fn check(runtime: &Runtime, deadline: Instant) -> Result<()> {
         Ok(())
     }
 }
+
+/// True for characters allowed in XML 1.0.
 fn valid_char(c: char) -> bool {
     matches!(c,'\u{9}'|'\u{a}'|'\u{d}'|'\u{20}'..='\u{d7ff}'|'\u{e000}'..='\u{fffd}'|'\u{10000}'..='\u{10ffff}')
 }
+
+/// Checks that entity and character references expand to allowed characters.
 fn entities(text: &str) -> Result<()> {
     let expanded = quick_xml::escape::unescape(text).map_err(invalid)?;
     if expanded.chars().any(|c| !valid_char(c)) {
@@ -98,6 +118,7 @@ fn entities(text: &str) -> Result<()> {
     Ok(())
 }
 
+/// Reads the input file within the size limit, checking cancellation and the deadline.
 fn read(args: &XmlArgs, runtime: &Runtime, deadline: Instant) -> Result<Vec<u8>> {
     let meta = std::fs::metadata(&args.input)?;
     if !meta.is_file() {
@@ -122,6 +143,9 @@ fn read(args: &XmlArgs, runtime: &Runtime, deadline: Instant) -> Result<Vec<u8>>
     }
     Ok(bytes)
 }
+
+/// Reads the XML (UTF-8 only, no DTDs) and counts each element and attribute path up to the
+/// depth and path limits.
 pub fn xml_probe(args: &XmlArgs, runtime: &Runtime) -> Result<XmlReport> {
     if args.max_depth == 0 || args.max_paths == 0 {
         return Err(CliError::usage(

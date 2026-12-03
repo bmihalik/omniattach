@@ -19,6 +19,8 @@ impl MathNode {
     pub(crate) fn from_xml(node: roxmltree::Node<'_, '_>) -> Self {
         Self::from_xml_depth(node, 0)
     }
+
+    /// Copies an XML element and its children, stopping below the depth limit.
     fn from_xml_depth(node: roxmltree::Node<'_, '_>, depth: usize) -> Self {
         if node.is_text() {
             return Self::Text(node.text().unwrap_or("").to_owned());
@@ -40,12 +42,16 @@ impl MathNode {
             children,
         }
     }
+
+    /// The local element name, without prefix.
     fn name(&self) -> &str {
         match self {
             Self::Element { name, .. } => name.rsplit(':').next().unwrap_or(name),
             Self::Text(_) => "",
         }
     }
+
+    /// An attribute value by name, with or without prefix.
     fn attr(&self, key: &str) -> Option<&str> {
         match self {
             Self::Element { attrs, .. } => attrs
@@ -55,6 +61,8 @@ impl MathNode {
             Self::Text(_) => None,
         }
     }
+
+    /// The child elements, text nodes skipped.
     fn elements(&self) -> Vec<&MathNode> {
         match self {
             Self::Element { children, .. } => children
@@ -64,12 +72,15 @@ impl MathNode {
             Self::Text(_) => Vec::new(),
         }
     }
+
+    /// All text inside the node.
     fn text(&self) -> String {
         match self {
             Self::Text(t) => t.clone(),
             Self::Element { children, .. } => children.iter().map(Self::text).collect(),
         }
     }
+
     /// `display="block"` on the `math` element.
     pub(crate) fn is_block(&self) -> bool {
         self.attr("display") == Some("block") || self.attr("mode") == Some("display")
@@ -97,6 +108,7 @@ pub(crate) fn mathml_latex(node: &MathNode) -> String {
     convert(node, 0)
 }
 
+/// The TeX annotation (`application/x-tex`) inside a formula, if any.
 fn tex_annotation(node: &MathNode, depth: usize) -> Option<String> {
     if depth > MAX_DEPTH {
         return None;
@@ -114,6 +126,7 @@ fn tex_annotation(node: &MathNode, depth: usize) -> Option<String> {
         .find_map(|c| tex_annotation(c, depth + 1))
 }
 
+/// The LaTeX of several nodes in a row.
 fn seq(nodes: &[&MathNode], depth: usize) -> String {
     let mut out = Out::default();
     for n in nodes {
@@ -122,6 +135,7 @@ fn seq(nodes: &[&MathNode], depth: usize) -> String {
     out.finish()
 }
 
+/// The LaTeX of the child element at `index`.
 fn arg(node: &MathNode, index: usize, depth: usize) -> String {
     node.elements()
         .get(index)
@@ -136,6 +150,8 @@ fn base(node: &MathNode, depth: usize) -> String {
     if simple { e } else { format!("{{{e}}}") }
 }
 
+/// True when the node is a large operator (sum, integral, ...) or a limit word, whose scripts
+/// go under and over it.
 fn big_operator(node: Option<&&MathNode>) -> bool {
     node.is_some_and(|n| {
         n.name() == "mo" && super::chars::big_operator(n.text().trim())
@@ -143,6 +159,8 @@ fn big_operator(node: Option<&&MathNode>) -> bool {
     })
 }
 
+/// The LaTeX of one MathML element: tokens, scripts, fractions, roots, accents, fences, tables
+/// and enclosures.
 fn convert(node: &MathNode, depth: usize) -> String {
     if depth > MAX_DEPTH {
         return String::new();

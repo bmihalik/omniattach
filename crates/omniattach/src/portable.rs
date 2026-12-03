@@ -1,4 +1,7 @@
+//! The portable text route: exact UTF-8/UTF-16 text and Markdown files, with no external tools.
+
 use crate::*;
+
 /// Exact text preservation for UTF-8/UTF-16 files; not an HTML/Office/PDF parser.
 fn read(input: &StagedInput, context: &JobContext) -> Result<String> {
     use std::io::Read;
@@ -40,8 +43,12 @@ fn read(input: &StagedInput, context: &JobContext) -> Result<String> {
     context.check()?;
     Ok(text)
 }
+
 struct TextConverter;
+
 impl Converter for TextConverter {
+    /// Reads the text strictly (no options) and returns it as a text unit, plus a Markdown
+    /// artifact for the Markdown goal.
     fn convert(
         &self,
         input: &StagedInput,
@@ -82,6 +89,8 @@ impl Converter for TextConverter {
         Ok(result)
     }
 }
+
+/// Registers the `portable-text` route.
 pub(crate) fn register(builder: OmniAttachBuilder) -> Result<OmniAttachBuilder> {
     builder.register(
         Route::new(

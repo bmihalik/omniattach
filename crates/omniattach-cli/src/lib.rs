@@ -11,13 +11,20 @@
 //! assert!(matches!(cli.command,Command::Probe(_)));
 //! ```
 pub mod args;
+
 pub mod error;
+
 #[cfg(feature = "facade")]
 pub mod facade;
+
 pub mod probe;
+
 pub mod runtime;
+
 pub mod service;
+
 pub mod xml;
+
 pub use error::{CliError, Result};
 pub use runtime::Runtime;
 

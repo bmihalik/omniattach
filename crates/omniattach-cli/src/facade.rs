@@ -13,7 +13,10 @@ pub struct FacadeEngine {
     base_context: FacadeContext,
     legacy_routes: bool,
 }
+
 impl FacadeEngine {
+    /// Builds the facade engine for the CLI: document defaults, and with `--external-backends`
+    /// the external routes, whisper.cpp and the equation worker from the environment.
     pub fn new(config: &EngineConfig) -> Result<Self> {
         let equation_config = std::env::var_os("OMNIATTACH_PDF_EQUATION_WORKER_CONFIG");
         if equation_config.is_some() && !config.external_backends {
@@ -94,6 +97,7 @@ impl FacadeEngine {
             legacy_routes,
         })
     }
+
     /// Embed a real preconfigured engine, e.g. register the actual document extractor.
     pub fn from_engine(engine: OmniAttach) -> Self {
         Self {
@@ -102,10 +106,15 @@ impl FacadeEngine {
             legacy_routes: false,
         }
     }
+
+    /// A runtime whose cancellation also cancels running conversions.
     pub fn runtime(&self) -> Runtime {
         let cancellation = self.base_context.cancellation.clone();
         Runtime::with_cancel_callback(move || cancellation.cancel())
     }
+
+    /// The facade context of one request: permissions, size limits, timeout and progress
+    /// output.
     fn context(&self, request: &EngineRequest, progress: ProgressMode) -> FacadeContext {
         let mut context = self.base_context.clone();
         context.policy.allow_external = request.allow_external;
@@ -119,6 +128,7 @@ impl FacadeEngine {
         }
         context
     }
+
     /// Probes LibreOffice only for permitted legacy Office requests before staging.
     fn ensure_legacy_tooling(&self, input: &EngineRequest) -> Result<()> {
         if !self.legacy_routes || !input.allow_external || !legacy_selected(input)? {
@@ -127,6 +137,8 @@ impl FacadeEngine {
         probe_libreoffice()
     }
 }
+
+/// True when the request uses a legacy Office route (DOC, RTF, PPT through LibreOffice).
 fn legacy_selected(input: &EngineRequest) -> Result<bool> {
     if let Some(route) = &input.route {
         return Ok(LEGACY_ROUTES.contains(&route.as_str()));
@@ -138,6 +150,9 @@ fn legacy_selected(input: &EngineRequest) -> Result<bool> {
     };
     Ok(matches!(format, Format::Doc | Format::Rtf | Format::Ppt))
 }
+
+/// Checks that LibreOffice runs, so a missing install gives TOOL_UNAVAILABLE instead of a later
+/// failure.
 #[cfg(feature = "backends")]
 fn probe_libreoffice() -> Result<()> {
     let runner = omniattach::backends::ProcessRunner;
@@ -146,11 +161,14 @@ fn probe_libreoffice() -> Result<()> {
         CliError::new("TOOL_UNAVAILABLE", format!("LibreOffice is required for .doc, .rtf and .ppt conversion but did not run: {e}"), 8)
     })
 }
+
+/// Without the backends feature there is nothing to check.
 #[cfg(not(feature = "backends"))]
 fn probe_libreoffice() -> Result<()> {
     Ok(())
 }
 
+/// Turns CLI request arguments into a facade conversion request (goal, format, route, options).
 fn request(input: &EngineRequest) -> Result<ConversionRequest> {
     let goal = match input.goal.as_str() {
         "extract" => Goal::Extract,
@@ -205,12 +223,16 @@ fn request(input: &EngineRequest) -> Result<ConversionRequest> {
     }
     Ok(converted)
 }
+
 impl Engine for FacadeEngine {
+    /// The registered routes and conversion facts.
     fn capabilities(&self) -> Result<Value> {
         Ok(
             json!({"routes":self.engine.capabilities(),"conversion_enabled":true,"installed_tools_probed":false,"documents_auto_registered":cfg!(feature = "documents")}),
         )
     }
+
+    /// The route and detection the conversion would use, without running it.
     fn plan(&self, input: &EngineRequest) -> Result<Value> {
         self.ensure_legacy_tooling(input)?;
         let plan = self
@@ -219,6 +241,9 @@ impl Engine for FacadeEngine {
             .map_err(map_error)?;
         Ok(serde_json::to_value(plan)?)
     }
+
+    /// Converts the input, exports the bundle into the new output directory and returns the
+    /// manifest.
     fn convert(
         &self,
         input: &EngineRequest,
@@ -237,6 +262,8 @@ impl Engine for FacadeEngine {
         Ok(ConversionOutcome { manifest, text })
     }
 }
+
+/// The CLI error code and exit code for a facade error.
 pub fn map_error(error: omniattach::Error) -> CliError {
     use omniattach::Error as E;
     let (code, exit) = match &error {

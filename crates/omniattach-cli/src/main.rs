@@ -1,3 +1,6 @@
+//! The `omniattach` command-line program: parses the arguments, builds the engine and prints
+//! results or a JSON error.
+
 use clap::Parser;
 use omniattach_cli::{
     CliError, Runtime,
@@ -6,6 +9,8 @@ use omniattach_cli::{
 };
 use std::io::Write;
 
+/// Builds the engine for the command (inspection commands need none), installs the Ctrl-C
+/// handler and dispatches.
 fn run(cli: &Cli) -> omniattach_cli::Result<()> {
     let config = EngineConfig::from_cli(cli)?;
     let inspect = matches!(
@@ -45,6 +50,8 @@ fn run(cli: &Cli) -> omniattach_cli::Result<()> {
     stdout.flush()?;
     Ok(())
 }
+
+/// Parses the command line and runs it; errors are printed as JSON with their exit code.
 fn main() -> std::process::ExitCode {
     let cli = match Cli::try_parse() {
         Ok(cli) => cli,
@@ -69,6 +76,8 @@ fn main() -> std::process::ExitCode {
         }
     }
 }
+
+/// Writes an error as one JSON line to stderr.
 fn emit(error: &CliError) {
     let mut stderr = std::io::stderr().lock();
     let _ = serde_json::to_writer(&mut stderr, &error.as_json());

@@ -2,6 +2,7 @@
 use crate::{Error, Result};
 use lopdf::{Object, Stream};
 use std::io::{self, Write};
+
 mod predictor;
 
 pub(crate) struct EncodedImage {
@@ -9,14 +10,20 @@ pub(crate) struct EncodedImage {
     pub extension: &'static str,
     pub media_type: &'static str,
 }
+
 pub(crate) enum ImageData {
     Encoded(EncodedImage),
     Skipped(String),
 }
+
+/// An image result that was not exported, with the reason.
 fn skip(reason: &str) -> ImageData {
     ImageData::Skipped(reason.into())
 }
 
+/// Turns one PDF image stream into a file: JPEG and JPEG 2000 are kept as they are, Flate
+/// images (with PNG predictors) become PNG. Masks, decode arrays and other color spaces are
+/// skipped.
 pub(crate) fn extract(
     stream: &Stream,
     decoded_left: &mut u64,
@@ -205,12 +212,15 @@ pub(crate) fn extract(
         media_type: "image/png",
     }))
 }
+
 struct CappedOutput {
     bytes: Vec<u8>,
     limit: usize,
     exceeded: bool,
 }
+
 impl Write for CappedOutput {
+    /// Accepts bytes until the output limit is reached.
     fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
         if bytes.len() > self.limit.saturating_sub(self.bytes.len()) {
             self.exceeded = true;
@@ -219,13 +229,18 @@ impl Write for CappedOutput {
         self.bytes.extend_from_slice(bytes);
         Ok(bytes.len())
     }
+
+    /// Nothing to flush.
     fn flush(&mut self) -> io::Result<()> {
         Ok(())
     }
 }
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A 2×2 gray Flate image stream using PNG predictors.
     fn predicted_stream() -> Stream {
         Stream::new(
             lopdf::dictionary! {
@@ -236,6 +251,8 @@ mod tests {
             vec![120, 156, 99, 224, 18, 97, 18, 17, 1, 0, 0, 202, 0, 73],
         )
     }
+
+    /// A predictor stream becomes a PNG with the same pixels, and the input is not changed.
     #[test]
     fn predictor_stream_to_png_round_trips_and_preserves_input() {
         let stream = predicted_stream();
@@ -255,6 +272,8 @@ mod tests {
         assert_eq!((frame.width, frame.height), (2, 2));
         assert_eq!(&out[..frame.buffer_size()], &[10, 20, 30, 40]);
     }
+
+    /// Byte budgets and unsupported predictor parameters are enforced.
     #[test]
     fn predictor_budgets_and_unsupported_parameters_are_enforced() {
         let stream = predicted_stream();
@@ -292,6 +311,8 @@ mod tests {
             Ok(ImageData::Skipped(_))
         ));
     }
+
+    /// The PNG output budget is enforced.
     #[test]
     fn encoded_output_budget_is_enforced() {
         let mut output = CappedOutput {

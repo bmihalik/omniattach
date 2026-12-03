@@ -2,18 +2,26 @@
 use crate::{Error, Options, Result};
 use lopdf::{Dictionary, Document, Encoding, Object, ObjectId, content::Content};
 use std::{collections::BTreeMap, ops::Range, rc::Rc};
+
 mod candidates;
+
 mod tex_encoding;
+
 use candidates::{Collector, PathTrace, TextRun, bounds};
 pub use candidates::{PdfBounds, PdfElement, PdfElementAnchor, PdfElementKind};
 
 #[derive(Clone, Copy)]
 struct Matrix([f64; 6]);
+
 impl Matrix {
     const ID: Self = Self([1., 0., 0., 1., 0., 0.]);
+
+    /// A translation matrix.
     fn translate(x: f64, y: f64) -> Self {
         Self([1., 0., 0., 1., x, y])
     }
+
+    /// This transformation followed by `other`.
     fn then(self, other: Self) -> Self {
         let [a, b, c, d, e, f] = self.0;
         let [g, h, i, j, k, l] = other.0;
@@ -26,22 +34,31 @@ impl Matrix {
             e * h + f * j + l,
         ])
     }
+
+    /// Where the matrix maps the origin.
     fn origin(self) -> (f64, f64) {
         (self.0[4], self.0[5])
     }
+
+    /// Transforms a point.
     fn point(self, x: f64, y: f64) -> [f64; 2] {
         let (x, y) = Self::translate(x, y).then(self).origin();
         [x, y]
     }
+
+    /// The vertical scale factor (used for the font size on the page).
     fn y_scale(self) -> f64 {
         self.0[2].hypot(self.0[3])
     }
 }
+
 /// Baseline angle in degrees (counter-clockwise), when at least 0.5 degrees.
 fn text_angle(device: Matrix) -> Option<f64> {
     let angle = device.0[1].atan2(device.0[0]).to_degrees();
     (angle.is_finite() && angle.abs() >= 0.5).then_some(angle)
 }
+
+/// A PDF number as f64.
 fn number(o: &Object) -> Option<f64> {
     let n = match o {
         Object::Integer(n) => *n as f64,
@@ -50,15 +67,21 @@ fn number(o: &Object) -> Option<f64> {
     };
     n.is_finite().then_some(n)
 }
+
+/// Follows a reference to its object.
 fn resolve<'a>(pdf: &'a Document, o: &'a Object) -> &'a Object {
     match o {
         Object::Reference(id) => pdf.get_object(*id).unwrap_or(o),
         _ => o,
     }
 }
+
+/// The dictionary an object is or refers to.
 fn dict<'a>(pdf: &'a Document, o: &'a Object) -> Option<&'a Dictionary> {
     resolve(pdf, o).as_dict().ok()
 }
+
+/// A matrix from six PDF numbers.
 fn matrix(items: &[Object]) -> Option<Matrix> {
     if items.len() != 6 {
         return None;
@@ -66,9 +89,13 @@ fn matrix(items: &[Object]) -> Option<Matrix> {
     let v: Vec<_> = items.iter().map(number).collect::<Option<_>>()?;
     Some(Matrix([v[0], v[1], v[2], v[3], v[4], v[5]]))
 }
+
+/// Two numbers at `index` as a point.
 fn xy(items: &[Object], index: usize) -> Option<[f64; 2]> {
     Some([number(items.get(index)?)?, number(items.get(index + 1)?)?])
 }
+
+/// The resource dictionary of a page, inherited from its parents when missing.
 fn resources(pdf: &Document, page: ObjectId) -> Option<&Dictionary> {
     let mut current = pdf.get_dictionary(page).ok()?;
     for _ in 0..32 {
@@ -79,6 +106,8 @@ fn resources(pdf: &Document, page: ObjectId) -> Option<&Dictionary> {
     }
     None
 }
+
+/// A named resource of a category (`Font`, `XObject`, ...).
 fn resource<'a>(
     pdf: &'a Document,
     r: Option<&'a Dictionary>,
@@ -87,6 +116,7 @@ fn resource<'a>(
 ) -> Option<&'a Object> {
     dict(pdf, r?.get(category).ok()?)?.get(name).ok()
 }
+
 struct Font<'a> {
     /// BaseFont without a subset prefix (`ABCDEF+CMMI10` -> `CMMI10`).
     name: Option<String>,
@@ -100,7 +130,10 @@ struct Font<'a> {
     ranges: BTreeMap<u32, (u32, f64)>,
     default_width: f64,
 }
+
 impl<'a> Font<'a> {
+    /// Reads what text extraction needs from a font: name without subset prefix, encoding and
+    /// ToUnicode map, widths, and whether it uses two-byte codes.
     fn new(pdf: &'a Document, d: &'a Dictionary) -> Self {
         let cid = d.get(b"Subtype").and_then(Object::as_name).ok() == Some(b"Type0".as_slice());
         let name = d
@@ -212,6 +245,8 @@ impl<'a> Font<'a> {
         }
         font
     }
+
+    /// The advance width of a character code in text space units.
     fn width(&self, code: u32) -> f64 {
         self.widths
             .get(&code)
@@ -224,6 +259,8 @@ impl<'a> Font<'a> {
             })
             .unwrap_or(self.default_width)
     }
+
+    /// How far a string moves the text position, with character and word spacing.
     fn advance(&self, bytes: &[u8], state: &State<'_>) -> f64 {
         let codes: Vec<u32> = if self.cid {
             bytes
@@ -250,6 +287,7 @@ impl<'a> Font<'a> {
             * state.scale
     }
 }
+
 #[derive(Clone)]
 struct State<'a> {
     ctm: Matrix,
@@ -261,7 +299,9 @@ struct State<'a> {
     leading: f64,
     rise: f64,
 }
+
 impl Default for State<'_> {
+    /// The initial graphics state: identity matrix, no font.
     fn default() -> Self {
         Self {
             ctm: Matrix::ID,
@@ -275,6 +315,7 @@ impl Default for State<'_> {
         }
     }
 }
+
 struct Run {
     x: f64,
     end: f64,
@@ -283,6 +324,7 @@ struct Run {
     text: String,
     space: bool,
 }
+
 pub(super) struct Page {
     pub lines: Vec<String>,
     /// Per line, the page's text runs (in content order) it holds.
@@ -299,6 +341,7 @@ pub(super) struct Page {
     pub elements: Vec<PdfElement>,
     pub unsupported_inline_images: usize,
 }
+
 struct Reader {
     runs: Vec<Run>,
     undecoded: usize,
@@ -313,7 +356,9 @@ struct Reader {
     max_segments: usize,
     unsupported_inline_images: usize,
 }
+
 impl Reader {
+    /// Decodes a shown string to text, records its position and gap, and moves the text matrix.
     fn show(
         &mut self,
         bytes: &[u8],
@@ -441,6 +486,9 @@ impl Reader {
         }
         Ok(())
     }
+
+    /// Interprets a content stream: graphics and text state, text showing, paths, marked
+    /// content and Form XObjects (recursively, within the limits).
     fn content<'a>(
         &mut self,
         pdf: &'a Document,
@@ -740,11 +788,16 @@ impl Reader {
         Ok(())
     }
 }
+
+/// The text lines of a page without element inspection.
 pub(super) fn page(pdf: &Document, id: ObjectId, options: &Options) -> Result<Page> {
     let page = analyze_page(pdf, id, options, None)?;
     debug_assert!(page.elements.is_empty() && page.unsupported_inline_images == 0);
     Ok(page)
 }
+
+/// Reads one page: its text lines with runs and ranges, and with a page number its inspection
+/// elements.
 pub(super) fn analyze_page(
     pdf: &Document,
     id: ObjectId,
@@ -813,6 +866,7 @@ pub(super) fn analyze_page(
         unsupported_inline_images: reader.unsupported_inline_images,
     })
 }
+
 /// Positioned text used by the line builder. Shared by ordinary extraction and
 /// the image projection so both apply identical spacing and paragraph rules.
 pub(crate) struct LineRun<'a> {
@@ -823,12 +877,14 @@ pub(crate) struct LineRun<'a> {
     pub text: &'a str,
     pub space: bool,
 }
+
 /// Join runs into lines. Baseline changes above 0.5 x height start a line,
 /// horizontal gaps above 0.18 x height insert a space, and gaps above 2.6 x
 /// height or 1.45 x the modal line gap start a paragraph (empty line).
 pub(crate) fn build_lines(runs: &[LineRun<'_>]) -> Vec<String> {
     build_lines_indexed(runs).lines
 }
+
 /// Lines with, per line, the indices of the runs in it and their byte
 /// ranges in the line text.
 pub(crate) struct IndexedLines {
@@ -836,6 +892,7 @@ pub(crate) struct IndexedLines {
     pub runs: Vec<Vec<usize>>,
     pub ranges: Vec<Vec<Range<usize>>>,
 }
+
 /// [`build_lines`] with the runs of every line.
 pub(crate) fn build_lines_indexed(runs: &[LineRun<'_>]) -> IndexedLines {
     let mut gaps = BTreeMap::<i64, usize>::new();
@@ -910,11 +967,15 @@ pub(crate) fn build_lines_indexed(runs: &[LineRun<'_>]) -> IndexedLines {
         ranges,
     }
 }
+
+/// Adds a space unless the text is empty or already ends with one.
 fn push_space(out: &mut String) {
     if !out.is_empty() && !out.ends_with([' ', '\n']) {
         out.push(' ');
     }
 }
+
+/// The index of the first (or last) non-empty line.
 fn edge(lines: &[String], first: bool) -> Option<usize> {
     if first {
         lines.iter().position(|l| !l.trim().is_empty())
@@ -922,12 +983,16 @@ fn edge(lines: &[String], first: bool) -> Option<usize> {
         lines.iter().rposition(|l| !l.trim().is_empty())
     }
 }
+
+/// True when a line is only a page number (digits or roman numerals, maybe between dashes).
 fn page_number(line: &str) -> bool {
     let s = line.trim().trim_matches(['-', '–', '—', ' ']);
     !s.is_empty()
         && s.len() <= 8
         && (s.chars().all(|c| c.is_ascii_digit()) || s.chars().all(|c| "ivxlcdm".contains(c)))
 }
+
+/// A line without digits and with collapsed spaces, to recognize running headers and footers.
 fn furniture_key(line: &str) -> String {
     line.chars()
         .filter(|c| !c.is_ascii_digit())
@@ -936,6 +1001,9 @@ fn furniture_key(line: &str) -> String {
         .collect::<Vec<_>>()
         .join(" ")
 }
+
+/// Removes page numbers and running headers and footers (the same first or last line on many
+/// pages); returns how many lines were removed.
 pub(super) fn remove_furniture(pages: &mut [Page]) -> usize {
     let mut removed = 0;
     for _ in 0..2 {

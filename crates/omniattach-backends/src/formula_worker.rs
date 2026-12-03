@@ -42,6 +42,7 @@ pub struct FormulaWorkerArtifact {
     pub sha256: String,
 }
 
+/// Default worker timeout in milliseconds (10 minutes).
 fn default_timeout() -> u64 {
     600_000
 }
@@ -61,6 +62,7 @@ pub struct FormulaWorkerOutput {
 }
 
 impl FormulaWorkerConfig {
+    /// Reads and validates a worker configuration from a JSON file of at most 1 MiB.
     pub fn from_file(path: impl AsRef<Path>) -> Result<Self> {
         let mut data = Vec::new();
         fs::File::open(path)?
@@ -74,6 +76,8 @@ impl FormulaWorkerConfig {
         Ok(config)
     }
 
+    /// Checks that the command is an absolute program path with sane arguments, and that the
+    /// timeout and limits are within range.
     pub fn validate(&self) -> Result<()> {
         if self.argv.is_empty()
             || self.argv.len() > 128

@@ -1,3 +1,7 @@
+//! Example: converts a PDF with an external layout backend (MinerU or Marker) through the
+//! facade. Needs the `backends` feature.
+
+/// Parses the backend, input and output arguments and runs the layout route.
 #[cfg(feature = "backends")]
 fn main() -> omniattach::Result<()> {
     use omniattach::*;
@@ -47,6 +51,8 @@ fn main() -> omniattach::Result<()> {
     println!("{}", bundle.manifest().to_json()?);
     Ok(())
 }
+
+/// Explains that the example needs the `backends` feature.
 #[cfg(not(feature = "backends"))]
 fn main() {
     eprintln!("layout_pdf requires --features backends");

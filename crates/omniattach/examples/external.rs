@@ -1,5 +1,8 @@
 //! Requires --features backends and the actual sibling backend sources.
 use omniattach::*;
+
+/// Runs one external route (poppler, ffmpeg-frames, ffprobe or office-to-docx) on the input and
+/// exports the result.
 fn main() -> Result<()> {
     let args: Vec<_> = std::env::args().skip(1).collect();
     if args.len() < 3 {

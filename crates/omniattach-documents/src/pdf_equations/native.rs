@@ -56,6 +56,7 @@ pub struct PdfEquation {
     pub warnings: Vec<String>,
 }
 
+/// Equations are display equations unless the JSON says otherwise.
 fn display_default() -> bool {
     true
 }
@@ -197,6 +198,7 @@ struct Found {
 }
 
 impl Found {
+    /// A found equation without layout rows (inline math or an image).
     fn other(equation: PdfEquation) -> Self {
         Self {
             equation,
@@ -325,6 +327,8 @@ struct Run {
 }
 
 impl Run {
+    /// A text run with its font facts: size, math or extension font, and whether it is neutral
+    /// punctuation.
     fn new(sequence: usize, text: &str, font: Option<&str>, b: &PdfBounds) -> Self {
         let font = font.unwrap_or("").to_string();
         let size = b.top - b.bottom;
@@ -363,11 +367,13 @@ impl Run {
         }
     }
 
+    /// Height of the run's box.
     fn height(&self) -> f64 {
         self.t - self.b
     }
 }
 
+/// True for the font names of TeX, Word and other math fonts.
 fn math_font(upper: &str) -> bool {
     const MARKERS: &[&str] = &[
         "CMMI", "CMSY", "CMEX", "CMBSY", "MSAM", "MSBM", "EUFM", "EUFB", "EUSM", "EUEX", "RSFS",
@@ -377,6 +383,8 @@ fn math_font(upper: &str) -> bool {
     MARKERS.iter().any(|m| upper.contains(m))
 }
 
+/// The math style a font gives a character: double-struck, script, fraktur, bold, italic or
+/// upright.
 fn style(font: &str, c: char) -> Style {
     let upper = font.to_ascii_uppercase();
     if upper.starts_with("MSBM") || upper.starts_with("BBM") || upper.starts_with("DSROM") {
@@ -445,6 +453,7 @@ struct Segment {
 }
 
 impl Segment {
+    /// Adds a run to the segment and grows its box.
     fn add(&mut self, index: usize, run: &Run) {
         if self.runs.is_empty() {
             (self.l, self.b, self.r, self.t) = (run.l, run.b, run.r, run.t);
@@ -457,6 +466,8 @@ impl Segment {
         self.max_size = self.max_size.max(run.size);
         self.runs.push(index);
     }
+
+    /// Merges another segment into this one, keeping its equation number if this has none.
     fn absorb(&mut self, other: Segment, runs: &[Run]) {
         for i in other.runs {
             self.add(i, &runs[i]);
@@ -468,6 +479,7 @@ impl Segment {
     }
 }
 
+/// The median of the values (10 when empty).
 fn median(mut values: Vec<f64>) -> f64 {
     if values.is_empty() {
         return 10.0;
@@ -476,6 +488,9 @@ fn median(mut values: Vec<f64>) -> f64 {
     values[values.len() / 2]
 }
 
+/// Finds the equations of a page: groups runs into lines and segments, separates display
+/// equations from prose by fonts, gaps and centering, finds equation numbers and inline math,
+/// and records the page body's top and bottom.
 fn page_equations(
     page: u32,
     runs: Vec<Run>,
@@ -640,6 +655,7 @@ fn page_equations(
 
     // Group math segments into blocks.
     let mut parent: Vec<usize> = (0..math.len()).collect();
+    /// The representative of `i` in a union-find forest, with path halving.
     fn root(parent: &mut [usize], mut i: usize) -> usize {
         while parent[i] != i {
             parent[i] = parent[parent[i]];
@@ -843,6 +859,7 @@ fn glyphs_of(block: &Segment, runs: &[Run]) -> Vec<Glyph> {
     glyphs
 }
 
+/// The x of the first full-size relation symbol (`=`, `<`, ...) in a block, used to align rows.
 fn first_relation_x(block: &Segment, runs: &[Run], h: f64) -> Option<f64> {
     glyphs_of(block, runs)
         .into_iter()
@@ -894,6 +911,7 @@ fn environments(blocks: Vec<Segment>, runs: &[Run], h: f64) -> Vec<Vec<Segment>>
     groups
 }
 
+/// The rules inside a box (fraction bars, overlines).
 fn bars_in(bars: &[Bar], [l, b, r, t]: [f64; 4], h: f64) -> Vec<Bar> {
     bars.iter()
         .filter(|bar| {
@@ -903,6 +921,7 @@ fn bars_in(bars: &[Bar], [l, b, r, t]: [f64; 4], h: f64) -> Vec<Bar> {
         .collect()
 }
 
+/// The runs' text in content order, with spaces at gaps.
 fn plain_text(members: &[&Run]) -> String {
     let mut ordered = members.to_vec();
     ordered.sort_by_key(|r| r.sequence);
@@ -920,6 +939,7 @@ fn plain_text(members: &[&Run]) -> String {
     plain.trim().to_string()
 }
 
+/// A warning when the LaTeX still contains characters without a LaTeX mapping.
 fn warnings_for(latex: &str) -> Vec<String> {
     if latex.is_ascii() {
         Vec::new()
@@ -928,6 +948,8 @@ fn warnings_for(latex: &str) -> Vec<String> {
     }
 }
 
+/// Rebuilds a display equation from its segments: glyph layout per row, LaTeX, alignment points
+/// and number.
 fn display(page: u32, group: Vec<Segment>, runs: &[Run], bars: &[Bar], h: f64) -> Found {
     let mut rows: Vec<Vec<layout::Node>> = Vec::new();
     for block in &group {
@@ -1287,10 +1309,13 @@ fn weight(c: char) -> f64 {
     }
 }
 
+/// True for combining diacritical marks.
 fn combining(c: char) -> bool {
     matches!(c as u32, 0x300..=0x36F | 0x20D0..=0x20FF)
 }
 
+/// Splits a run into glyphs, sharing its width among its characters; combining marks stay with
+/// their base.
 fn split(run: &Run, out: &mut Vec<Glyph>) {
     let chars: Vec<char> = run.text.chars().collect();
     let total: f64 = chars
@@ -1340,6 +1365,8 @@ fn split(run: &Run, out: &mut Vec<Glyph>) {
 mod tests {
     use super::*;
 
+    /// Equation numbers like (1), (2.3), (A.1) and (4b) are recognized; other parentheses are
+    /// not.
     #[test]
     fn equation_numbers() {
         assert_eq!(equation_number("(1)").as_deref(), Some("1"));
@@ -1350,6 +1377,7 @@ mod tests {
         assert_eq!(equation_number("(see 3)"), None);
     }
 
+    /// Math fonts are recognized by name.
     #[test]
     fn fonts_classify() {
         assert!(math_font("CMMI10"));

@@ -1,3 +1,6 @@
+//! The document model every reader produces: blocks (headings, paragraphs, lists, tables,
+//! equations, images) with source spans, tables of cells, assets and diagnostics.
+
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
@@ -14,6 +17,7 @@ pub struct Document {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub assets: Vec<ExtractedAsset>,
 }
+
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct Source {
     pub name: String,
@@ -21,6 +25,7 @@ pub struct Source {
     pub byte_length: usize,
     pub encoding: Option<String>,
 }
+
 /// In-memory asset bytes remain serialized as before; binary-file export is separate.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 pub struct ExtractedAsset {
@@ -32,6 +37,7 @@ pub struct ExtractedAsset {
     pub bytes: Vec<u8>,
     pub source: SourceSpan,
 }
+
 /// One-based positions except zero-based, half-open decoded UTF-8 offsets.
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq)]
 pub struct SourceSpan {
@@ -58,6 +64,7 @@ pub struct SourceSpan {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub path: Option<String>,
 }
+
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum BlockKind {
@@ -86,6 +93,7 @@ pub enum BlockKind {
         number: Option<String>,
     },
 }
+
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 pub struct Block {
     pub id: String,
@@ -99,6 +107,7 @@ pub struct Block {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub math: Vec<InlineMath>,
 }
+
 /// A stretch of `Block.text` that is inline math. Markdown renders it as
 /// `$latex$`; plain text keeps the original characters.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
@@ -108,6 +117,7 @@ pub struct InlineMath {
     pub end: usize,
     pub latex: String,
 }
+
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(tag = "type", content = "value", rename_all = "snake_case")]
 pub enum CellValue {
@@ -122,6 +132,7 @@ pub enum CellValue {
     DateTime(String),
     Error(String),
 }
+
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
 pub struct Cell {
     pub raw: Option<String>,
@@ -129,7 +140,9 @@ pub struct Cell {
     pub formula: Option<String>,
     pub source: SourceSpan,
 }
+
 impl Cell {
+    /// A text cell whose raw and typed value are `text`.
     pub fn text(text: impl Into<String>) -> Self {
         let text = text.into();
         Self {
@@ -138,10 +151,13 @@ impl Cell {
             ..Self::default()
         }
     }
+
+    /// The cell as written in the source (empty when missing).
     pub fn display(&self) -> &str {
         self.raw.as_deref().unwrap_or("")
     }
 }
+
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct Table {
     pub id: String,
@@ -151,18 +167,23 @@ pub struct Table {
     pub rows: Vec<Vec<Cell>>,
     pub source: SourceSpan,
 }
+
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 pub struct Diagnostic {
     pub code: String,
     pub message: String,
     pub source: Option<SourceSpan>,
 }
+
 impl Document {
+    /// The blocks whose parent is `block_id`.
     pub fn children_of<'a>(&'a self, block_id: &'a str) -> impl Iterator<Item = &'a Block> + 'a {
         self.blocks
             .iter()
             .filter(move |b| b.parent_id.as_deref() == Some(block_id))
     }
+
+    /// Appends a block with a new id; it starts in the section of the previous block.
     pub(crate) fn push(&mut self, kind: BlockKind, text: String, source: SourceSpan) {
         let (section_path, parent_id) = self
             .blocks
@@ -187,6 +208,9 @@ impl Document {
             math: Vec::new(),
         });
     }
+
+    /// Appends a heading under the nearest higher heading and extends the section path; the
+    /// first heading becomes the title when there is none.
     pub(crate) fn heading(&mut self, level: u8, text: String, span: SourceSpan) {
         let parent = self
             .blocks
@@ -205,6 +229,7 @@ impl Document {
             self.title = Some(text);
         }
     }
+
     /// A body block under the nearest heading (no parent before the first
     /// heading; list nesting is set by the readers afterwards).
     pub(crate) fn paragraph(&mut self, kind: BlockKind, text: String, span: SourceSpan) {
@@ -218,6 +243,8 @@ impl Document {
             .map(|b| b.id.clone());
         self.blocks.last_mut().unwrap().parent_id = parent;
     }
+
+    /// Stores a table with a new id and adds a table block pointing to it.
     pub(crate) fn add_table(&mut self, mut table: Table) {
         table.id = format!("{}:t{}", self.source.sha256, self.tables.len() + 1);
         self.paragraph(
@@ -229,6 +256,8 @@ impl Document {
         );
         self.tables.push(table);
     }
+
+    /// Stores an embedded file (image) with its hash and source, and returns its id.
     pub(crate) fn asset(
         &mut self,
         filename: String,
@@ -248,6 +277,8 @@ impl Document {
             source,
         });
     }
+
+    /// Adds a warning diagnostic.
     pub(crate) fn warn(&mut self, code: &str, message: impl Into<String>) {
         self.diagnostics.push(Diagnostic {
             code: code.into(),

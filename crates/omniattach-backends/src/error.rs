@@ -1,3 +1,5 @@
+//! The error type of the backends crate.
+
 use std::path::PathBuf;
 
 pub type Result<T> = std::result::Result<T, Error>;

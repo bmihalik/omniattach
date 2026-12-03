@@ -1,4 +1,9 @@
+//! Example: wraps any command-line tool that prints Markdown as a custom backend and shows its
+//! output. Usage: `custom_markdown WRAPPER_PROGRAM INPUT`.
+
 use omniattach_backends::*;
+
+/// Runs the wrapper program on the input (Markdown on stdout) and prints the manifest JSON.
 fn main() -> Result<()> {
     let args: Vec<_> = std::env::args().skip(1).collect();
     if args.len() < 2 {

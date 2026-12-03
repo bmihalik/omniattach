@@ -1,3 +1,6 @@
+//! Input formats and their detection from file content (magic bytes, ZIP members, OLE streams)
+//! with the extension only as a hint.
+
 use crate::Result;
 use serde::{Deserialize, Serialize};
 use std::{fs::File, io::Read, path::Path};
@@ -42,7 +45,9 @@ pub enum Format {
     Zip,
     Unknown,
 }
+
 impl Format {
+    /// The format an extension suggests (`.docx`, `.pdf`, ...), or `Unknown`.
     pub fn from_extension(extension: &str) -> Self {
         match extension
             .trim_start_matches('.')
@@ -80,6 +85,7 @@ impl Format {
         }
     }
 }
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum DetectionBasis {
@@ -87,6 +93,7 @@ pub enum DetectionBasis {
     Extension,
     Unknown,
 }
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Detection {
     pub format: Format,
@@ -94,6 +101,7 @@ pub struct Detection {
     pub extension_hint: Format,
     pub warnings: Vec<String>,
 }
+
 /// Conservative prefix/extension routing, not a replacement for the document crate detector.
 pub fn detect(path: impl AsRef<Path>) -> Result<Detection> {
     let path = path.as_ref();
@@ -125,6 +133,8 @@ fn cfbf_stream_format(bytes: &[u8]) -> Option<Format> {
     }
 }
 
+/// Detects the format from the first bytes of a file and its extension. Content wins over the
+/// extension; conflicts become warnings.
 pub fn detect_prefix(bytes: &[u8], extension: &str) -> Detection {
     let hint = Format::from_extension(extension);
     let ole = bytes.starts_with(OLE_CFBF_MAGIC);
@@ -218,6 +228,7 @@ pub fn detect_prefix(bytes: &[u8], extension: &str) -> Detection {
 mod tests {
     use super::*;
 
+    /// OLE files are recognized as legacy Office, and wrong extensions are not trusted.
     #[test]
     fn ole_cfbf_magic_detects_legacy_office_and_rejects_mislabeled_extensions() {
         let ole = b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1rest";
@@ -242,6 +253,7 @@ mod tests {
         );
     }
 
+    /// The streams inside an OLE file decide between DOC, XLS and PPT.
     #[test]
     fn cfbf_stream_names_override_a_wrong_extension() {
         let mut bytes = b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1".to_vec();
@@ -260,6 +272,7 @@ mod tests {
         );
     }
 
+    /// Ebook extensions only hint at the format; the content is checked by the reader.
     #[test]
     fn ebook_extensions_are_hints_not_content_validation() {
         for (ext, expected) in [("MOBI", Format::Mobi), ("AZW3", Format::Azw3)] {

@@ -1,9 +1,11 @@
+//! Test that DOCX tracked changes read as accepted.
 #![cfg(feature = "office")]
 use omniattach_documents::*;
 use std::io::{Cursor, Write};
 
 const DOC_NS: &str = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
 
+/// A DOCX whose body is `body`.
 fn docx_body(body: &str) -> Vec<u8> {
     let xml = format!(r#"<w:document xmlns:w="{DOC_NS}"><w:body>{body}</w:body></w:document>"#);
     let mut zip = zip::ZipWriter::new(Cursor::new(Vec::new()));
@@ -16,6 +18,7 @@ fn docx_body(body: &str) -> Vec<u8> {
     zip.finish().unwrap().into_inner()
 }
 
+/// Moved and tracked text reads as if the changes were accepted.
 #[test]
 fn docx_moved_and_tracked_text_follows_accepted_changes() {
     let body = r#"<w:p><w:r><w:t>Kept </w:t></w:r><w:del w:id="1"><w:r><w:delText>Removed</w:delText></w:r></w:del><w:ins w:id="2"><w:r><w:t>Inserted</w:t></w:r></w:ins></w:p><w:moveFrom w:id="3"><w:p><w:r><w:t>Moved away</w:t></w:r></w:p></w:moveFrom><w:moveTo w:id="4"><w:p><w:r><w:t>Moved here</w:t></w:r></w:p></w:moveTo>"#;

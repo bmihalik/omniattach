@@ -57,6 +57,7 @@ pub(super) fn frames(elements: &[PdfElement], page: u32) -> Vec<u16> {
 mod tests {
     use super::*;
 
+    /// The page frame rotation makes rotated text upright.
     #[test]
     fn rotation_makes_text_upright() {
         // A run going up the page at x 10..20, y 0..100.

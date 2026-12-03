@@ -1,3 +1,4 @@
+//! Tests for the `pdf-equations` route with a fake formula worker.
 #![cfg(all(feature = "documents", feature = "backends"))]
 use omniattach::{
     backends::{CommandSpec, ProcessOutput, RunOptions, Runner},
@@ -15,6 +16,7 @@ use std::{
     },
     time::Duration,
 };
+
 /// Two 1x1 images; `wide` places them like display equations.
 fn fixture(wide: bool) -> Vec<u8> {
     let content: &[u8] = if wide {
@@ -41,11 +43,15 @@ fn fixture(wide: bool) -> Vec<u8> {
     );
     bytes
 }
+
 struct Fake {
     calls: AtomicUsize,
     mode: u8,
 }
+
 impl Runner for Fake {
+    /// Checks the worker call and answers with LaTeX, a malformed reply or a timeout, depending
+    /// on the mode.
     fn run(&self, spec: &CommandSpec, options: &RunOptions) -> backends::Result<ProcessOutput> {
         self.calls.fetch_add(1, Ordering::SeqCst);
         assert_eq!(options.max_stdout_bytes, 8 * 1024 * 1024);
@@ -77,9 +83,13 @@ impl Runner for Fake {
         })
     }
 }
+
+/// An engine with the equation route and a request for a two-image PDF.
 fn setup(mode: u8) -> (tempfile::TempDir, OmniAttach, ConversionRequest, Arc<Fake>) {
     setup_with(mode, false)
 }
+
+/// Like `setup`, with the images placed like display equations when `wide` is set.
 fn setup_with(
     mode: u8,
     wide: bool,
@@ -114,6 +124,8 @@ fn setup_with(
         .with_options(json!({"block_ids":[format!("{hash}:b1"),format!("{hash}:b2")]}));
     (temp, engine, request, runner)
 }
+
+/// The route needs external permission and is not part of the defaults.
 #[test]
 fn permission_and_default_isolation() {
     let (_temp, engine, request, runner) = setup(0);
@@ -125,6 +137,8 @@ fn permission_and_default_isolation() {
     let _ = engine.convert(&normal, &FacadeContext::default());
     assert_eq!(runner.calls.load(Ordering::SeqCst), 0);
 }
+
+/// All images are recognized in one worker call and the export survives the job.
 #[test]
 fn batch_results_and_durable_exports() {
     let (temp, engine, request, runner) = setup(0);
@@ -148,6 +162,8 @@ fn batch_results_and_durable_exports() {
     assert!(out.join("document.md").is_file());
     assert!(out.join("manifest.json").is_file());
 }
+
+/// A malformed reply or a timeout fails the conversion.
 #[test]
 fn malformed_response_and_timeout_fail() {
     for mode in [1, 2] {
@@ -162,6 +178,8 @@ fn malformed_response_and_timeout_fail() {
         }
     }
 }
+
+/// Request options cannot change the worker command.
 #[test]
 fn options_are_not_executable_configuration() {
     let (_temp, engine, mut request, runner) = setup(0);
@@ -172,6 +190,8 @@ fn options_are_not_executable_configuration() {
     ));
     assert_eq!(runner.calls.load(Ordering::SeqCst), 0);
 }
+
+/// Empty or duplicate block selections fail without starting the worker.
 #[test]
 fn empty_and_duplicate_selections_do_not_spawn() {
     let (_temp, engine, mut request, runner) = setup(0);
@@ -190,6 +210,8 @@ fn empty_and_duplicate_selections_do_not_spawn() {
     );
     assert_eq!(runner.calls.load(Ordering::SeqCst), 0);
 }
+
+/// Without a selection the detected equation images are recognized.
 #[test]
 fn omitted_selection_recognizes_detected_equation_images() {
     for (wide, calls) in [(true, 1), (false, 0)] {
@@ -202,6 +224,7 @@ fn omitted_selection_recognizes_detected_equation_images() {
         assert_eq!(bundle.plain_text().matches("x=1").count(), 2 * calls);
     }
 }
+
 /// The documents route with a formula worker: `pdf_image_equations` turns
 /// the equation images into LaTeX blocks of the ordinary conversion.
 #[test]

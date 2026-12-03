@@ -2,6 +2,7 @@
 use omniattach_documents::{Format, Options, extract_as};
 use std::{fs::File, io::Read};
 
+/// Extracts an AZW3 book and prints it as JSON, Markdown or text.
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut args = std::env::args().skip(1);
     let input = args

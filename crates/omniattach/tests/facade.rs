@@ -1,3 +1,6 @@
+//! Tests for the facade engine: routes, planning, staging, limits, cancellation, artifacts,
+//! pipelines and the portable text route.
+
 use omniattach::*;
 use serde_json::json;
 use std::{
@@ -8,15 +11,21 @@ use std::{
     },
     time::Duration,
 };
+
+/// A temporary file `name` with `bytes`.
 fn input(name: &str, bytes: &[u8]) -> (tempfile::TempDir, std::path::PathBuf) {
     let temp = tempfile::tempdir().unwrap();
     let path = temp.path().join(name);
     std::fs::write(&path, bytes).unwrap();
     (temp, path)
 }
+
+/// A converter that produces nothing.
 fn empty(_: &StagedInput, _: &ConversionRequest, _: &JobContext) -> Result<ConversionData> {
     Ok(ConversionData::default())
 }
+
+/// An in-process test route for text extraction.
 fn route(id: &str) -> Route {
     Route::new(
         id,
@@ -25,12 +34,16 @@ fn route(id: &str) -> Route {
         ExecutionKind::InProcess,
     )
 }
+
+/// The default engine has only the portable text route.
 #[test]
 fn default_registry_contains_only_real_portable_support() {
     let engine = OmniAttach::new();
     assert_eq!(engine.capabilities().len(), 1);
     assert_eq!(engine.capabilities()[0].id, "portable-text");
 }
+
+/// Text conversion keeps the content unchanged and records the source hash.
 #[test]
 fn text_source_hash_and_unmodified_contents() {
     let (_d, p) = input("a.txt", b"abc");
@@ -48,6 +61,8 @@ fn text_source_hash_and_unmodified_contents() {
     assert_eq!(b.manifest().source.bytes, 3);
     assert_eq!(b.manifest().source.name, p.to_string_lossy());
 }
+
+/// Markdown conversion of text writes a fenced Markdown artifact.
 #[test]
 fn markdown_conversion_creates_owned_fenced_artifact() {
     let (_d, p) = input("a.txt", b"```\nhi");
@@ -63,6 +78,8 @@ fn markdown_conversion_creates_owned_fenced_artifact() {
     drop(b);
     assert!(!root.exists());
 }
+
+/// Markdown input is kept as written.
 #[test]
 fn markdown_input_is_preserved_not_reparsed() {
     let (_d, p) = input("a.md", b"# Heading\n\ntext\n");
@@ -77,6 +94,8 @@ fn markdown_input_is_preserved_not_reparsed() {
         b"# Heading\n\ntext\n"
     );
 }
+
+/// Export writes only declared artifacts and the manifest.
 #[test]
 fn export_only_contains_declared_artifacts_and_manifest() {
     let (_d, p) = input("a.txt", b"Hi");
@@ -96,6 +115,8 @@ fn export_only_contains_declared_artifacts_and_manifest() {
         serde_json::from_slice(&std::fs::read(path.join("manifest.json")).unwrap()).unwrap();
     assert_eq!(&parsed, b.manifest());
 }
+
+/// Several matching routes need an explicit choice.
 #[test]
 fn ambiguity_requires_explicit_choice() {
     let (_d, p) = input("a.txt", b"hi");
@@ -119,11 +140,15 @@ fn ambiguity_requires_explicit_choice() {
         "b"
     );
 }
+
+/// Registering a route id twice fails.
 #[test]
 fn duplicate_registration_fails() {
     let b = OmniAttach::builder().register(route("a"), empty).unwrap();
     assert!(b.register(route("a"), empty).is_err());
 }
+
+/// Without a layout route, PDF layout requests fail with no route.
 #[test]
 fn no_route_never_claims_pdf_layout_support() {
     let (_d, p) = input("a.pdf", b"%PDF-1.4");
@@ -135,6 +160,8 @@ fn no_route_never_claims_pdf_layout_support() {
         Err(Error::NoRoute { .. })
     ));
 }
+
+/// A failing route is not silently replaced by another.
 #[test]
 fn route_failure_does_not_fall_back() {
     let (_d, p) = input("a.txt", b"Hi");
@@ -159,6 +186,8 @@ fn route_failure_does_not_fall_back() {
     );
     assert_eq!(count.load(Ordering::SeqCst), 1);
 }
+
+/// External routes need permission.
 #[test]
 fn external_routes_require_permission() {
     let (_d, p) = input("a.txt", b"Hi");
@@ -179,6 +208,8 @@ fn external_routes_require_permission() {
             .is_ok()
     );
 }
+
+/// A requested external route never falls back to an in-process one.
 #[test]
 fn explicitly_selected_external_route_does_not_fall_back_to_inprocess() {
     let (_d, p) = input("a.txt", b"Hi");
@@ -200,6 +231,8 @@ fn explicitly_selected_external_route_does_not_fall_back_to_inprocess() {
         Err(Error::ExternalDisabled)
     ));
 }
+
+/// Unknown routes and routes that do not fit the request are different errors.
 #[test]
 fn unknown_and_mismatched_routes_are_distinct() {
     let (_d, p) = input("a.txt", b"Hi");
@@ -219,6 +252,8 @@ fn unknown_and_mismatched_routes_are_distinct() {
         Err(Error::RouteMismatch { .. })
     ));
 }
+
+/// A cancelled request never reaches the converter.
 #[test]
 fn cancelled_request_never_calls_converter() {
     let (_d, p) = input("a.txt", b"Hi");
@@ -229,6 +264,8 @@ fn cancelled_request_never_calls_converter() {
         Err(Error::Cancelled)
     ));
 }
+
+/// Cancellation during conversion discards the result.
 #[test]
 fn cancellation_during_converter_discards_result() {
     let (_d, p) = input("a.txt", b"Hi");
@@ -248,6 +285,8 @@ fn cancellation_during_converter_discards_result() {
         Err(Error::Cancelled)
     ));
 }
+
+/// Converters check the deadline, and results after it are rejected.
 #[test]
 fn deadline_is_cooperative_and_late_results_are_rejected() {
     let (_d, p) = input("a.txt", b"Hi");
@@ -266,6 +305,8 @@ fn deadline_is_cooperative_and_late_results_are_rejected() {
         Err(Error::Deadline)
     ));
 }
+
+/// Input and output size caps are enforced.
 #[test]
 fn input_and_output_caps_are_checked() {
     let (_d, p) = input("a.txt", b"long text");
@@ -282,6 +323,8 @@ fn input_and_output_caps_are_checked() {
         Err(Error::Limit(_))
     ));
 }
+
+/// Text must be valid UTF-8 or UTF-16 with a BOM.
 #[test]
 fn text_encoding_support_is_strict() {
     for (little, name) in [(true, "le.txt"), (false, "be.txt")] {
@@ -318,6 +361,8 @@ fn text_encoding_support_is_strict() {
         );
     }
 }
+
+/// An unknown format needs an explicit format.
 #[test]
 fn unknown_format_requires_override() {
     let (_d, p) = input("data", b"abc");
@@ -336,6 +381,8 @@ fn unknown_format_requires_override() {
         .unwrap();
     assert!(b.manifest().warnings.iter().any(|w| w.code == "DETECTION"));
 }
+
+/// File content wins over a misleading extension.
 #[test]
 fn signature_detection_overrides_misleading_extension() {
     let d = detect_prefix(b"%PDF-1.4", "txt");
@@ -346,6 +393,8 @@ fn signature_detection_overrides_misleading_extension() {
     assert_eq!(d.basis, DetectionBasis::Extension);
     assert!(!d.warnings.is_empty());
 }
+
+/// The document adapter stores the result as is under its schema.
 #[test]
 fn document_adapter_keeps_payload_schema_without_field_guessing() {
     let (_d, p) = input("a.txt", b"Hi");
@@ -368,6 +417,8 @@ fn document_adapter_keeps_payload_schema_without_field_guessing() {
     );
     assert!(b.manifest().text.is_empty());
 }
+
+/// Extractor errors are reported.
 #[test]
 fn document_extractor_errors_are_not_swallowed() {
     let (_d, p) = input("a.txt", b"Hi");
@@ -386,6 +437,8 @@ fn document_extractor_errors_are_not_swallowed() {
         Err(Error::Converter { .. })
     ));
 }
+
+/// Converters read a staged copy, and files next to the input are not copied.
 #[test]
 fn staged_input_is_not_the_original_and_sidecars_are_not_copied() {
     let (d, p) = input("weird $(name).txt", b"Hi");
@@ -407,6 +460,8 @@ fn staged_input_is_not_the_original_and_sidecars_are_not_copied() {
     )
     .unwrap();
 }
+
+/// Files a converter did not declare are not exported.
 #[test]
 fn undeclared_artifacts_do_not_export() {
     let (_d, p) = input("a.txt", b"Hi");
@@ -428,6 +483,8 @@ fn undeclared_artifacts_do_not_export() {
     b.export(d.path().join("out")).unwrap();
     assert_eq!(std::fs::read_dir(d.path().join("out")).unwrap().count(), 1);
 }
+
+/// Artifact paths outside the output, reserved names and duplicates are rejected.
 #[test]
 fn output_path_escape_reserved_and_duplicate_names_are_rejected() {
     for path in [
@@ -459,6 +516,8 @@ fn output_path_escape_reserved_and_duplicate_names_are_rejected() {
         );
     }
 }
+
+/// Artifact count, size and duplicate limits are enforced.
 #[test]
 fn multiple_artifact_limits_and_duplicates_are_enforced() {
     for kind in [0, 1, 2] {
@@ -491,6 +550,8 @@ fn multiple_artifact_limits_and_duplicates_are_enforced() {
         );
     }
 }
+
+/// Symlinked artifacts are rejected.
 #[cfg(unix)]
 #[test]
 fn artifact_symlinks_are_rejected() {
@@ -514,6 +575,8 @@ fn artifact_symlinks_are_rejected() {
         Err(Error::InvalidOutput(_))
     ));
 }
+
+/// A failed conversion removes its scratch directory.
 #[test]
 fn scratch_directory_cleans_on_failed_conversion() {
     let (_d, p) = input("a.txt", b"Hi");
@@ -533,6 +596,8 @@ fn scratch_directory_cleans_on_failed_conversion() {
     );
     assert_eq!(std::fs::read_dir(scratch.path()).unwrap().count(), 0);
 }
+
+/// Progress events arrive in stage order.
 #[test]
 fn progress_events_are_ordered_on_success() {
     let (_d, p) = input("a.txt", b"Hi");
@@ -548,6 +613,8 @@ fn progress_events_are_ordered_on_success() {
         vec![Stage::Staging, Stage::Converting, Stage::Completed]
     );
 }
+
+/// One engine can run several jobs at once.
 #[test]
 fn engine_can_be_shared_for_concurrent_jobs() {
     let (_d, p) = input("a.txt", b"Hi");
@@ -570,6 +637,8 @@ fn engine_can_be_shared_for_concurrent_jobs() {
         assert_eq!(t.join().unwrap(), "Hi");
     }
 }
+
+/// The portable route rejects options.
 #[test]
 fn portable_route_rejects_unrecognized_options() {
     let (_d, p) = input("a.txt", b"Hi");
@@ -581,6 +650,8 @@ fn portable_route_rejects_unrecognized_options() {
         Err(Error::Configuration(_))
     ));
 }
+
+/// A pipeline keeps the intermediate file's identity and the artifacts of both stages.
 #[test]
 fn pipeline_retains_intermediate_identity_and_both_asset_sets() {
     let (_d, p) = input("a.txt", b"original");
@@ -626,6 +697,8 @@ fn pipeline_retains_intermediate_identity_and_both_asset_sets() {
         10
     );
 }
+
+/// A failing first stage stops the pipeline.
 #[test]
 fn pipeline_does_not_run_second_stage_after_first_failure() {
     let (_d, p) = input("a.txt", b"Hi");
@@ -650,6 +723,8 @@ fn pipeline_does_not_run_second_stage_after_first_failure() {
             .is_err()
     );
 }
+
+/// A missing intermediate artifact is an error.
 #[test]
 fn pipeline_missing_intermediate_is_an_error() {
     let (_d, p) = input("a.txt", b"Hi");
@@ -666,6 +741,8 @@ fn pipeline_missing_intermediate_is_an_error() {
         Err(Error::InvalidOutput(_))
     ));
 }
+
+/// A zero timeout fails before the converter runs.
 #[test]
 fn zero_deadline_returns_before_converter_runs() {
     let (_d, p) = input("a.txt", b"Hi");
@@ -676,6 +753,8 @@ fn zero_deadline_returns_before_converter_runs() {
         Err(Error::Deadline)
     ));
 }
+
+/// Routes without id, formats or goals are rejected.
 #[test]
 fn invalid_route_contracts_are_rejected() {
     for r in [
@@ -701,6 +780,8 @@ fn invalid_route_contracts_are_rejected() {
         assert!(OmniAttach::builder().register(r, empty).is_err());
     }
 }
+
+/// Empty text and a lone BOM are valid input.
 #[test]
 fn empty_and_bom_only_text_remain_valid() {
     for bytes in [&b""[..], &b"\xef\xbb\xbf"[..], &b"\xff\xfe"[..]] {
@@ -714,6 +795,8 @@ fn empty_and_bom_only_text_remain_valid() {
         assert_eq!(b.plain_text(), "");
     }
 }
+
+/// A failing converter reports failure, not completion.
 #[test]
 fn failed_converter_reports_failure_without_completion() {
     let (_d, p) = input("a.txt", b"Hi");
@@ -738,6 +821,8 @@ fn failed_converter_reports_failure_without_completion() {
         vec![Stage::Staging, Stage::Converting, Stage::Failed]
     );
 }
+
+/// A directory as input is rejected at once.
 #[test]
 fn input_directory_is_rejected_without_hanging() {
     let temp = tempfile::tempdir().unwrap();
@@ -749,6 +834,8 @@ fn input_directory_is_rejected_without_hanging() {
         Err(Error::InvalidInput(_))
     ));
 }
+
+/// The UTF-8 BOM is dropped from the text but the source hash covers the original bytes.
 #[test]
 fn utf8_bom_is_removed_without_changing_source_hash() {
     let (_d, p) = input("a.txt", b"\xef\xbb\xbfHi");

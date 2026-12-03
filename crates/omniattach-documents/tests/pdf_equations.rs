@@ -1,7 +1,9 @@
+//! Tests for recognizing PDF equation images through a callback.
 #![cfg(feature = "pdf")]
 use lopdf::{Object, Stream, dictionary};
 use omniattach_documents::{pdf_equations::*, *};
 
+/// A one-page PDF using one image twice.
 fn pdf() -> Vec<u8> {
     let mut pdf = lopdf::Document::with_version("1.5");
     let pages = pdf.new_object_id();
@@ -19,9 +21,13 @@ fn pdf() -> Vec<u8> {
     pdf.save_to(&mut bytes).unwrap();
     bytes
 }
+
+/// The image projection of the fixture.
 fn images() -> Document {
     extract_pdf_with_images("math.pdf", &pdf(), &Options::default()).unwrap()
 }
+
+/// The ids of the image blocks.
 fn ids(doc: &Document) -> Vec<String> {
     doc.blocks
         .iter()
@@ -30,6 +36,7 @@ fn ids(doc: &Document) -> Vec<String> {
         .collect()
 }
 
+/// A recognized image renders as LaTeX and keeps its source and asset.
 #[test]
 fn selected_occurrence_renders_latex_and_retains_source_and_shared_asset() {
     let doc = images();
@@ -60,6 +67,8 @@ fn selected_occurrence_renders_latex_and_retains_source_and_shared_asset() {
     assert_eq!(json["schema_version"], "omniattach/pdf-equations/0.1");
     assert_eq!(json["equations"][0]["status"], "recognized");
 }
+
+/// One callback handles several uses of one image.
 #[test]
 fn reusable_callback_handles_distinct_occurrences_of_one_asset() {
     let doc = images();
@@ -83,6 +92,8 @@ fn reusable_callback_handles_distinct_occurrences_of_one_asset() {
     );
     assert_eq!(result.to_markdown().matches("x=1").count(), 2);
 }
+
+/// Callback errors and empty LaTeX keep the image.
 #[test]
 fn callback_errors_and_empty_math_keep_image_fallback() {
     for text in [None, Some(""), Some(r"\[ \]")] {
@@ -114,6 +125,8 @@ fn callback_errors_and_empty_math_keep_image_fallback() {
         );
     }
 }
+
+/// Invalid or duplicate selections fail before recognition.
 #[test]
 fn invalid_and_duplicate_selection_fail_before_inference() {
     let doc = images();
@@ -134,6 +147,8 @@ fn invalid_and_duplicate_selection_fail_before_inference() {
         ));
     }
 }
+
+/// Size limits fall back to the image.
 #[test]
 fn image_and_output_limits_have_safe_fallbacks() {
     let doc = images();
@@ -161,6 +176,8 @@ fn image_and_output_limits_have_safe_fallbacks() {
         Err(Error::LimitExceeded(_))
     ));
 }
+
+/// A missing or unsupported asset is not sent to the model.
 #[test]
 fn missing_or_unsupported_asset_does_not_invoke_model() {
     let mut model =
@@ -181,6 +198,8 @@ fn missing_or_unsupported_asset_does_not_invoke_model() {
         recognize_image_equations(doc, &selected, &mut model, &EquationLimits::default()).is_ok()
     );
 }
+
+/// An empty selection changes nothing and no OCR runs.
 #[test]
 fn empty_selection_and_ordinary_extraction_are_unchanged_and_no_ocr_runs() {
     let bytes = pdf();

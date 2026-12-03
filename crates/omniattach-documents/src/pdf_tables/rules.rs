@@ -17,6 +17,7 @@ pub(crate) struct Rule {
 }
 
 impl Rule {
+    /// The rule's length.
     pub fn len(&self) -> f64 {
         self.to - self.from
     }
@@ -72,10 +73,13 @@ impl Rule {
 
 /// Thin rectangles up to this thickness are rules, not shaded areas.
 const MAX_THICKNESS: f64 = 3.0;
+
 /// Axis tolerance for stroked segments.
 const SKEW: f64 = 0.5;
+
 /// Rules this close on the same axis line are merged.
 const JOIN: f64 = 1.5;
+
 /// Shaded rectangles larger than this in both directions are page or panel
 /// backgrounds, not table cells.
 const MAX_SHADE: f64 = 500.0;
@@ -136,6 +140,7 @@ pub(crate) fn collect_raw(
     Ok(rules)
 }
 
+/// A horizontal or vertical rule from a path segment, allowing a small skew.
 fn segment((a, b): Segment) -> Option<Rule> {
     let (dx, dy) = ((b[0] - a[0]).abs(), (b[1] - a[1]).abs());
     if dy <= SKEW && dx > SKEW {
@@ -228,6 +233,7 @@ pub(super) fn merge(mut rules: Vec<Rule>) -> Vec<Rule> {
     }
 }
 
+/// Merges collinear rules that touch or overlap.
 fn merge_pass(mut rules: Vec<Rule>) -> Vec<Rule> {
     rules.sort_by(|a, b| {
         (a.horizontal, a.at, a.from)
@@ -257,10 +263,12 @@ fn merge_pass(mut rules: Vec<Rule>) -> Vec<Rule> {
 mod tests {
     use super::*;
 
+    /// The rules found in a content stream.
     fn rules(data: &[u8]) -> Vec<Rule> {
         collect(&Content::decode(data).unwrap(), &Options::default(), None).unwrap()
     }
 
+    /// Strokes, thin fills and edges of shaded cells all give rules.
     #[test]
     fn mixes_strokes_thin_fills_and_shaded_edges() {
         let r = rules(b"0 0 m 100 0 l S 0 20 100 0.5 re f 0 40 100 10 re f");
@@ -269,6 +277,7 @@ mod tests {
         assert_eq!(r.iter().filter(|r| !r.horizontal).count(), 2);
     }
 
+    /// Filled polygons with many cells give their cell edges.
     #[test]
     fn filled_polygons_with_many_cells_give_cell_edges() {
         let r = rules(
@@ -279,12 +288,14 @@ mod tests {
         assert_eq!(r.iter().filter(|r| r.horizontal).count(), 2);
     }
 
+    /// White paint, clips and images are ignored.
     #[test]
     fn ignores_white_paint_clips_and_images() {
         let r = rules(b"q 1 g 0 0 100 0.5 re f Q 0 0 50 50 re W n /Im Do 1 G 0 0 m 9 0 l S");
         assert!(r.is_empty());
     }
 
+    /// Rules are cut to the clip area.
     #[test]
     fn rules_are_cut_to_clips() {
         let r = rules(b"q 0 0 50 50 re W n 0 10 m 100 10 l S 0 80 m 100 80 l S Q");
@@ -292,6 +303,7 @@ mod tests {
         assert_eq!((r[0].from, r[0].to), (0.0, 50.0));
     }
 
+    /// Collinear pieces are merged.
     #[test]
     fn merges_collinear_pieces() {
         let r = rules(b"0 0 m 50 0 l S 50.5 0.2 m 100 0.2 l S");
@@ -299,6 +311,7 @@ mod tests {
         assert_eq!((r[0].from, r[0].to), (0.0, 100.0));
     }
 
+    /// Rotation swaps the axes as expected.
     #[test]
     fn rotation_maps_axes() {
         let v = Rule {

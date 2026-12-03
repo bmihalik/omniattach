@@ -1,6 +1,10 @@
+//! Tests for package-based formats: DOCX, PPTX, ODT, ODP, ODS, EPUB and XLSX, plus archive
+//! limits.
 #![cfg(feature = "office")]
 use omniattach_documents::*;
 use std::io::{Cursor, Write};
+
+/// A ZIP package with the given members.
 fn package(entries: &[(&str, &str)]) -> Vec<u8> {
     let mut zip = zip::ZipWriter::new(Cursor::new(Vec::new()));
     for (name, text) in entries {
@@ -10,9 +14,13 @@ fn package(entries: &[(&str, &str)]) -> Vec<u8> {
     }
     zip.finish().unwrap().into_inner()
 }
+
+/// Extracts a package built from `entries`.
 fn read(name: &str, entries: &[(&str, &str)]) -> Document {
     extract_bytes(name, &package(entries), &Options::default()).unwrap()
 }
+
+/// DOCX headings, runs and tables keep their member and position.
 #[test]
 fn docx_heading_runs_table_and_member_provenance() {
     let doc = read(
@@ -34,6 +42,8 @@ fn docx_heading_runs_table_and_member_provenance() {
         Some("word/document.xml")
     );
 }
+
+/// Slides follow the presentation order, not file names.
 #[test]
 fn pptx_uses_relationship_order_not_filename_order() {
     let doc = read(
@@ -61,7 +71,10 @@ fn pptx_uses_relationship_order_not_filename_order() {
     assert_eq!(doc.blocks[0].source.slide, Some(1));
     assert_eq!(doc.blocks[1].text, "Second");
 }
+
 const ODF: &str = r#"<office:document-content xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" xmlns:draw="urn:oasis:names:tc:opendocument:xmlns:drawing:1.0" xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0"><office:body>BODY</office:body></office:document-content>"#;
+
+/// ODT headings and space runs are read.
 #[test]
 fn odt_headings_and_text_spaces() {
     let input = ODF.replace("BODY", "<office:text><text:h text:outline-level=\"2\">Title</text:h><text:p>A<text:s/>B<text:tab/>C</text:p></office:text>");
@@ -72,12 +85,16 @@ fn odt_headings_and_text_spaces() {
     ));
     assert_eq!(doc.blocks[1].text, "A B\tC");
 }
+
+/// ODP blocks know their slide.
 #[test]
 fn odp_slide_numbers() {
     let input = ODF.replace("BODY", "<office:presentation><draw:page><text:p>First</text:p></draw:page><draw:page><text:p>Second</text:p></draw:page></office:presentation>");
     let doc = read("a.odp", &[("content.xml", &input)]);
     assert_eq!(doc.blocks[1].source.slide, Some(2));
 }
+
+/// ODS values, formulas and repeats are read and blank tails trimmed.
 #[test]
 fn ods_values_formulas_repetitions_and_blank_tails() {
     let input = ODF.replace("BODY", r#"<office:spreadsheet><table:table table:name="Data"><table:table-row><table:table-cell office:value-type="string"><text:p>ID</text:p></table:table-cell><table:table-cell office:value-type="float" office:value="1.2300" table:formula="of:=1+0.23" table:number-columns-repeated="2"><text:p>1.23</text:p></table:table-cell><table:table-cell table:number-columns-repeated="999999"/></table:table-row><table:table-row table:number-rows-repeated="2"><table:table-cell office:value-type="boolean" office:boolean-value="true"/></table:table-row><table:table-row table:number-rows-repeated="99999999"><table:table-cell/></table:table-row></table:table></office:spreadsheet>"#);
@@ -94,6 +111,8 @@ fn ods_values_formulas_repetitions_and_blank_tails() {
         Some(CellValue::Boolean(true))
     ));
 }
+
+/// Huge repeats are rejected before they are expanded.
 #[test]
 fn ods_nonempty_repetition_budget_is_checked_before_expansion() {
     let input = ODF.replace("BODY", r#"<office:spreadsheet><table:table table:name="Data"><table:table-row table:number-rows-repeated="999999999"><table:table-cell office:value-type="float" office:value="42"/></table:table-row></table:table></office:spreadsheet>"#);
@@ -106,6 +125,8 @@ fn ods_nonempty_repetition_budget_is_checked_before_expansion() {
         Err(Error::LimitExceeded(_))
     ));
 }
+
+/// EPUB chapters follow the spine with relative paths.
 #[test]
 fn epub_follows_spine_and_internal_relative_paths() {
     let doc = read(
@@ -130,6 +151,8 @@ fn epub_follows_spine_and_internal_relative_paths() {
         Some("OPS/text/a.xhtml")
     );
 }
+
+/// XLSX keeps cached formula results and real cell addresses.
 #[test]
 fn xlsx_cached_formula_and_actual_cell_addresses() {
     let doc = read(
@@ -164,6 +187,8 @@ fn xlsx_cached_formula_and_actual_cell_addresses() {
     assert_eq!(table.rows[0][1].formula.as_deref(), Some("1+2"));
     assert_eq!(table.rows[0][1].display(), "3");
 }
+
+/// Archive limits hold and `..` paths are rejected.
 #[test]
 fn archive_budgets_and_traversal() {
     let mut options = Options::default();
@@ -179,6 +204,8 @@ fn archive_budgets_and_traversal() {
         Err(Error::InvalidInput(_))
     ));
 }
+
+/// An ODS without extension reads with an explicit format.
 #[test]
 fn explicit_workbook_format_handles_extensionless_ods() {
     let input = ODF.replace("BODY", r#"<office:spreadsheet><table:table table:name="Data"><table:table-row><table:table-cell office:value-type="string"><text:p>value</text:p></table:table-cell></table:table-row></table:table></office:spreadsheet>"#);

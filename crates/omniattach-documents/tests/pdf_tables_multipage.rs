@@ -74,10 +74,12 @@ fn pdf(pages_content: &[String]) -> Vec<u8> {
 const XS: [f64; 3] = [50.0, 200.0, 350.0];
 const HEADER: &[&str] = &["Name", "Value"];
 
+/// All tables of the generated pages with the given join settings.
 fn extract_with(pages: &[String], join: &PdfTableJoin) -> PdfTableSet {
     extract_pdf_tables_bytes("multi.pdf", &pdf(pages), None, join, &Options::default()).unwrap()
 }
 
+/// All tables of the generated pages, joined or not.
 fn extract(pages: &[String], join: bool) -> PdfTableSet {
     let settings = if join {
         PdfTableJoin::default()
@@ -103,6 +105,7 @@ fn next_page(above: &[(f64, &str)], rows: &[&[&str]], page_number: &str) -> Stri
         + &lines(&[(400.0, "Prose after the table."), (30.0, page_number)])
 }
 
+/// A continued table is joined and its repeated header dropped.
 #[test]
 fn joins_continued_table_and_drops_repeated_header() {
     let set = extract(
@@ -128,6 +131,7 @@ fn joins_continued_table_and_drops_repeated_header() {
     );
 }
 
+/// Tables stay apart without joining or with text between them.
 #[test]
 fn keeps_tables_apart_without_join_or_with_text_between() {
     let continued = [
@@ -156,6 +160,7 @@ fn keeps_tables_apart_without_join_or_with_text_between() {
     assert_eq!(extract(&prose, true).tables.len(), 2);
 }
 
+/// Tables with different columns stay apart.
 #[test]
 fn keeps_tables_apart_when_columns_differ() {
     let set = extract(
@@ -174,6 +179,7 @@ fn keeps_tables_apart_when_columns_differ() {
     assert_eq!(set.tables.len(), 2);
 }
 
+/// A table over three pages is one table, and the page range is respected.
 #[test]
 fn chains_over_three_pages_and_honours_page_range() {
     let pages = [
@@ -233,10 +239,12 @@ fn broken_row(first: &[&str], second: &[&str]) -> [String; 2] {
     ]
 }
 
+/// The body rows of a Markdown table.
 fn rows_of(markdown: &str) -> Vec<String> {
     markdown.lines().skip(2).map(String::from).collect()
 }
 
+/// A row split by the page break is merged.
 #[test]
 fn merges_a_row_broken_by_the_page() {
     // The continuation leaves the identity column (Study) empty.
@@ -265,6 +273,7 @@ fn merges_a_row_broken_by_the_page() {
     assert_eq!((t.rows, t.split_rows_merged), (7, 0));
 }
 
+/// Complete rows with an empty cell are not merged.
 #[test]
 fn keeps_full_rows_with_a_blank_cell_apart() {
     // A new row (Study filled) with an empty Result is not a continuation.
@@ -284,6 +293,7 @@ fn keeps_full_rows_with_a_blank_cell_apart() {
     );
 }
 
+/// The join settings change the result.
 #[test]
 fn join_rules_are_configurable() {
     let prose = [
@@ -341,6 +351,7 @@ fn join_rules_are_configurable() {
     assert_eq!(extract_with(&header, &marked).tables.len(), 1);
 }
 
+/// Join settings serialize and are validated.
 #[test]
 fn join_settings_serialize_and_validate() {
     let set = extract(&[first_page(&[HEADER, &["Alpha", "1"]])], true);
@@ -373,6 +384,7 @@ fn join_settings_serialize_and_validate() {
 mod samples {
     use super::*;
 
+    /// The sample PDFs' continued tables are joined (ignored unless samples are given).
     #[test]
     #[ignore = "needs OMNIATTACH_TABLE_SAMPLES (directory of layout samples)"]
     fn real_continued_tables() {
@@ -441,10 +453,12 @@ mod conversion {
     use super::*;
     use omniattach_documents::{BlockKind, Document, Format, extract_as};
 
+    /// Converts the generated pages as a document.
     fn convert(pages: &[String], options: &Options) -> Document {
         extract_as("multi.pdf", &pdf(pages), Format::Pdf, options).unwrap()
     }
 
+    /// Tables replace their text where they appear.
     #[test]
     fn tables_replace_their_text_in_place() {
         let pages = [lines(&[(760.0, "Intro text above the table.")])
@@ -471,6 +485,7 @@ mod conversion {
         assert!(plain.to_markdown().contains("Alpha"));
     }
 
+    /// A continued table is one table without its "continued" captions.
     #[test]
     fn continued_table_is_one_table_without_its_captions() {
         let pages = [
@@ -503,6 +518,7 @@ mod conversion {
         assert_eq!(convert(&pages, &apart).tables.len(), 2);
     }
 
+    /// Single-column boxes stay text.
     #[test]
     fn single_column_boxes_stay_text() {
         let pages = [table(

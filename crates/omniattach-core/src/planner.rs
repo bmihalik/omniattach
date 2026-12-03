@@ -20,11 +20,13 @@ pub struct BackendRegistry {
 }
 
 impl BackendRegistry {
+    /// Adds a backend; backends are kept sorted by priority, highest first.
     pub fn register(&mut self, backend: Arc<dyn Backend>) {
         self.backends.push(backend);
         self.backends.sort_by_key(|b| -b.descriptor().priority);
     }
 
+    /// Backends that accept `mime`, offer `profile` and report themselves ready.
     fn ready_for(&self, mime: &str, profile: &CapabilityProfile) -> Vec<Arc<dyn Backend>> {
         self.backends
             .iter()
@@ -38,6 +40,9 @@ impl BackendRegistry {
             .collect()
     }
 
+    /// The backends to try, in order, for `mime` and `profile`. A PDF layout request may fall
+    /// back to plain PDF text when `allow_downgrade` is set; the steps are then marked
+    /// downgraded. Fails with PROFILE_UNMET when nothing can run.
     #[allow(clippy::result_large_err)]
     pub fn resolve_chain(
         &self,

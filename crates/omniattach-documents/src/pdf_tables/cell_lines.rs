@@ -2,9 +2,14 @@
 use super::convert::Run;
 use super::invalid;
 use crate::Result;
+
+/// Height of a run's box.
 fn height(r: &Run) -> f64 {
     r.bounds[3] - r.bounds[1]
 }
+
+/// True when `r` belongs on the line of `anchor`: same baseline and height, or a smaller run
+/// (sub- or superscript) overlapping it by half its height.
 fn compatible(anchor: &Run, r: &Run) -> bool {
     if (anchor.bounds[3] - r.bounds[3]).abs() <= 1.0
         && (anchor.bounds[1] - r.bounds[1]).abs() <= 1.0
@@ -16,6 +21,7 @@ fn compatible(anchor: &Run, r: &Run) -> bool {
     let overlap = (anchor.bounds[3].min(r.bounds[3]) - anchor.bounds[1].max(r.bounds[1])).max(0.0);
     h <= 0.85 * ah && overlap >= 0.5 * h
 }
+
 /// Largest-height runs establish fixed anchors, preventing script chains from
 /// bridging real lines. Ambiguous matches stay separate. No run is discarded.
 pub(super) fn ordered<'a>(runs: &[&'a Run]) -> Result<Vec<Vec<&'a Run>>> {
@@ -89,9 +95,12 @@ pub(super) fn ordered<'a>(runs: &[&'a Run]) -> Result<Vec<Vec<&'a Run>>> {
     }
     Ok(lines)
 }
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A test run with a box, text and sequence number.
     fn run(bounds: [f64; 4], text: &str, sequence: usize) -> Run {
         Run {
             bounds,
@@ -100,6 +109,8 @@ mod tests {
             sequence,
         }
     }
+
+    /// The text of the runs as ordered lines.
     fn text(runs: &[Run]) -> String {
         let refs: Vec<&Run> = runs.iter().collect();
         ordered(&refs)
@@ -113,6 +124,8 @@ mod tests {
             .collect::<Vec<_>>()
             .join("<br>")
     }
+
+    /// Two subscripts are placed where they appear on the line.
     #[test]
     fn puts_two_subscripts_in_their_horizontal_positions() {
         let runs = [
@@ -124,6 +137,8 @@ mod tests {
         ];
         assert_eq!(text(&runs), "CO2 (CO2 curve)");
     }
+
+    /// A superscript stays inline while the next real line stays separate.
     #[test]
     fn keeps_superscript_inline_and_real_next_line_separate() {
         let runs = [
@@ -133,6 +148,8 @@ mod tests {
         ];
         assert_eq!(text(&runs), "x2<br>Next");
     }
+
+    /// A shifted run of the same height is not a script.
     #[test]
     fn equal_height_shifted_line_is_not_a_script() {
         let runs = [
@@ -141,6 +158,8 @@ mod tests {
         ];
         assert_eq!(text(&runs), "A<br>B");
     }
+
+    /// A run that could belong to two lines becomes its own line.
     #[test]
     fn ambiguous_script_is_retained_as_a_separate_line() {
         let runs = [

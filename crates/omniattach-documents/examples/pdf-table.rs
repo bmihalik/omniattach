@@ -3,6 +3,7 @@
 //! Useful when adding a detector for a new PDF layout: read candidate
 //! boundaries from `pdf-inspect` output, then check the resulting Markdown.
 //! For discovered tables use the CLI: `omniattach pdf-tables` / `pdf-table`.
+/// Converts a table grid given as boundaries on one page of a PDF and prints it.
 #[cfg(feature = "pdf")]
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     use omniattach_documents::{
@@ -32,6 +33,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     print!("{}", result.markdown);
     Ok(())
 }
+
+/// Explains that the example needs the `pdf` feature.
 #[cfg(not(feature = "pdf"))]
 fn main() {
     eprintln!("pdf-table requires --features pdf");

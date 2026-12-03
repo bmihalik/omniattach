@@ -1,3 +1,6 @@
+//! Speech-to-text with whisper.cpp: audio is first extracted with ffmpeg, then transcribed with
+//! a local model file.
+
 use crate::{
     ArtifactBundle, AssetKind, Backend, BackendContext, Capability, FfmpegAudio, Location,
     Manifest, Result, Tool, TranscriptFormat, parse_transcript, workspace::Workspace,
@@ -12,7 +15,9 @@ pub struct WhisperCpp {
     pub language: String,
     pub keep_audio: bool,
 }
+
 impl WhisperCpp {
+    /// whisper-cli from PATH with the given model file and automatic language detection.
     pub fn new(model: impl Into<PathBuf>) -> Self {
         Self {
             tool: Tool::new("whisper-cli"),
@@ -23,13 +28,20 @@ impl WhisperCpp {
         }
     }
 }
+
 impl Backend for WhisperCpp {
+    /// The backend id, `whisper-cpp`.
     fn id(&self) -> &str {
         "whisper-cpp"
     }
+
+    /// whisper.cpp transcribes audio.
     fn capability(&self) -> Capability {
         Capability::Transcription
     }
+
+    /// Extracts the audio track as 16 kHz WAV, runs whisper-cli with JSON output and parses the
+    /// timed segments.
     fn convert(&self, source: &Path, ctx: &BackendContext<'_>) -> Result<ArtifactBundle> {
         let model = self.model.canonicalize()?;
         if !model.is_file() {

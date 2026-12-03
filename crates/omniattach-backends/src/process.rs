@@ -1,3 +1,7 @@
+//! Running external tools safely: command specs, run options (timeout, output caps,
+//! cancellation) and a Unix runner that kills the whole process group on timeout or
+//! cancellation.
+
 use crate::{Error, Result};
 use std::{
     collections::BTreeMap,
@@ -12,10 +16,14 @@ use std::{
 
 #[derive(Debug, Clone, Default)]
 pub struct CancellationToken(Arc<AtomicBool>);
+
 impl CancellationToken {
+    /// Requests cancellation; running and future commands stop.
     pub fn cancel(&self) {
         self.0.store(true, Ordering::SeqCst);
     }
+
+    /// True once cancellation was requested.
     pub fn is_cancelled(&self) -> bool {
         self.0.load(Ordering::SeqCst)
     }
@@ -28,7 +36,9 @@ pub struct RunOptions {
     pub max_stderr_bytes: usize,
     pub cancellation: CancellationToken,
 }
+
 impl Default for RunOptions {
+    /// 10-minute timeout and 16 MiB caps for stdout and stderr.
     fn default() -> Self {
         Self {
             timeout: Duration::from_secs(600),
@@ -49,7 +59,9 @@ pub struct CommandSpec {
     pub inherit_env: bool,
     pub env: BTreeMap<OsString, OsString>,
 }
+
 impl CommandSpec {
+    /// A command for `program`, run in `cwd`, with no arguments or extra environment.
     pub fn new(program: impl Into<PathBuf>, cwd: impl Into<PathBuf>) -> Self {
         Self {
             program: program.into(),
@@ -59,10 +71,14 @@ impl CommandSpec {
             env: BTreeMap::new(),
         }
     }
+
+    /// Adds one argument.
     pub fn arg(mut self, value: impl Into<OsString>) -> Self {
         self.args.push(value.into());
         self
     }
+
+    /// Adds several arguments.
     pub fn args<I, S>(mut self, values: I) -> Self
     where
         I: IntoIterator<Item = S>,
@@ -79,10 +95,14 @@ pub struct ProcessOutput {
     pub stderr: Vec<u8>,
     pub elapsed: Duration,
 }
+
 impl ProcessOutput {
+    /// Standard output as UTF-8 text.
     pub fn stdout_text(&self) -> Result<&str> {
         std::str::from_utf8(&self.stdout).map_err(|e| Error::InvalidOutput(e.to_string()))
     }
+
+    /// Standard error as UTF-8 text.
     pub fn stderr_text(&self) -> Result<&str> {
         std::str::from_utf8(&self.stderr).map_err(|e| Error::InvalidOutput(e.to_string()))
     }
@@ -90,8 +110,11 @@ impl ProcessOutput {
 
 /// Injectable execution boundary. Implementors must enforce the provided limits/token.
 pub trait Runner: Send + Sync {
+    /// Runs the command and returns its output, or an error on failure, timeout or
+    /// cancellation.
     fn run(&self, spec: &CommandSpec, options: &RunOptions) -> Result<ProcessOutput>;
 }
+
 #[derive(Debug, Clone, Copy, Default)]
 pub struct ProcessRunner;
 
@@ -105,6 +128,7 @@ mod unix {
         time::Instant,
     };
 
+    /// Puts a pipe into non-blocking mode so both outputs can be polled from one thread.
     fn nonblocking(fd: &impl AsRawFd) -> Result<()> {
         // SAFETY: these calls only change flags on a valid, owned pipe descriptor.
         let flags = unsafe { libc::fcntl(fd.as_raw_fd(), libc::F_GETFL) };
@@ -115,8 +139,11 @@ mod unix {
         }
         Ok(())
     }
+
     struct Group(Child);
+
     impl Drop for Group {
+        /// Kills the child's whole process group when the guard goes out of scope.
         fn drop(&mut self) {
             // SAFETY: the child is assigned its own process group at spawn; a negative id targets it.
             unsafe {
@@ -126,6 +153,9 @@ mod unix {
             let _ = self.0.wait();
         }
     }
+
+    /// Reads what is available from a pipe into `buffer`, at most 8 chunks per call. Fails when
+    /// the output exceeds `limit`; returns true at end of stream.
     fn drain(
         reader: &mut impl Read,
         buffer: &mut Vec<u8>,
@@ -150,7 +180,10 @@ mod unix {
         }
         Ok(false)
     }
+
     impl Runner for ProcessRunner {
+        /// Spawns the command in its own process group with a clean environment, polls stdout
+        /// and stderr until it exits, and enforces the timeout, output caps and cancellation.
         fn run(&self, spec: &CommandSpec, options: &RunOptions) -> Result<ProcessOutput> {
             if options.cancellation.is_cancelled() {
                 return Err(Error::Cancelled);
@@ -227,12 +260,14 @@ mod unix {
     }
 }
 
+/// The last `limit` bytes of a tool's output as text, for error messages.
 pub(crate) fn tail(bytes: &[u8], limit: usize) -> String {
     String::from_utf8_lossy(&bytes[bytes.len().saturating_sub(limit)..]).into_owned()
 }
 
 #[cfg(not(unix))]
 impl Runner for ProcessRunner {
+    /// Process execution is not available on this platform.
     fn run(&self, _: &CommandSpec, _: &RunOptions) -> Result<ProcessOutput> {
         Err(Error::Unsupported(
             "ProcessRunner currently requires Unix process groups; inject a platform runner".into(),

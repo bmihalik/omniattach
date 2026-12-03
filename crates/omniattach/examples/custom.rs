@@ -1,5 +1,10 @@
+//! Example: registers your own in-process converter as a facade route. Usage: `custom
+//! INPUT.txt`.
+
 use omniattach::*;
 use serde_json::json;
+
+/// Registers a text-reading adapter as the route `my-documents` and converts the input with it.
 fn main() -> Result<()> {
     let path = std::env::args()
         .nth(1)

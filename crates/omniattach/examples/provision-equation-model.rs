@@ -5,6 +5,7 @@ use std::{
     time::Duration,
 };
 
+/// A byte count in human units (B, KiB, MiB, GiB, TiB).
 fn bytes(n: u64) -> String {
     let mut value = n as f64;
     let units = ["B", "KiB", "MiB", "GiB", "TiB"];
@@ -15,6 +16,8 @@ fn bytes(n: u64) -> String {
     }
     format!("{value:.1} {}", units[unit])
 }
+
+/// One status line for a download progress event: stage, file index, name, bytes and percent.
 fn progress_line(e: &ModelProgressEvent) -> String {
     let mut line = format!("{:?}", e.stage);
     if let Some(file) = &e.file {
@@ -44,6 +47,9 @@ fn progress_line(e: &ModelProgressEvent) -> String {
         .map(|c| if c.is_control() { ' ' } else { c })
         .collect()
 }
+
+/// Parses the arguments (mode, repository, revision, files, `--refresh`, cache directory),
+/// provisions the model and prints where it is.
 fn run() -> Result<(), Box<dyn std::error::Error>> {
     let mut args: Vec<String> = std::env::args().skip(1).collect();
     let mut mode = "auto".to_string();
@@ -154,6 +160,8 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
     println!("{}", serde_json::to_string_pretty(&installed)?);
     Ok(())
 }
+
+/// Runs the example and turns errors into a message and exit code 1.
 fn main() -> std::process::ExitCode {
     match run() {
         Ok(()) => std::process::ExitCode::SUCCESS,
@@ -167,14 +175,19 @@ fn main() -> std::process::ExitCode {
         }
     }
 }
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Byte counts are shown in human units.
     #[test]
     fn human_sizes() {
         assert_eq!(bytes(1024), "1.0 KiB");
         assert_eq!(bytes(0), "0.0 B");
     }
+
+    /// Without a total size no percentage is shown.
     #[test]
     fn unknown_total_has_no_percentage() {
         let mut e = ModelProgressEvent {

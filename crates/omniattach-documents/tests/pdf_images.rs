@@ -1,3 +1,5 @@
+//! Tests for the PDF image projection: JPEG assets, text joining around images, forms, reuse,
+//! diagnostics and limits.
 #![cfg(feature = "pdf")]
 use lopdf::{
     Object, Stream,
@@ -7,6 +9,7 @@ use lopdf::{
 use omniattach_documents::*;
 use sha2::{Digest, Sha256};
 
+/// The bytes of the small test JPEG.
 fn jpeg() -> Vec<u8> {
     let hex = include_str!("fixtures/lfe-rgb.jpg.hex").trim();
     assert!(hex.len().is_multiple_of(2));
@@ -17,6 +20,9 @@ fn jpeg() -> Vec<u8> {
         .map(|p| u8::from_str_radix(std::str::from_utf8(p).unwrap(), 16).unwrap())
         .collect()
 }
+
+/// A PDF showing text and an image (with `filter`, optional extra keys, optionally inside a
+/// form) on `page_count` pages.
 fn fixture(filter: &str, special: Option<&str>, form: bool, page_count: usize) -> Vec<u8> {
     let mut pdf = lopdf::Document::with_version("1.5");
     let pages = pdf.new_object_id();
@@ -61,6 +67,8 @@ fn fixture(filter: &str, special: Option<&str>, form: bool, page_count: usize) -
     pdf.save_to(&mut bytes).unwrap();
     bytes
 }
+
+/// JPEG bytes, hashes and Markdown links are kept.
 #[test]
 fn real_jpeg_bytes_hash_and_markdown_references_are_preserved() {
     let doc = extract_pdf_with_images(
@@ -91,6 +99,8 @@ fn real_jpeg_bytes_hash_and_markdown_references_are_preserved() {
     );
     assert_eq!(doc.schema_version, "omniattach-documents/0.2");
 }
+
+/// Text fragments join, but never across an image.
 #[test]
 fn fragmented_text_joins_without_crossing_image_occurrences() {
     let doc = extract_pdf_with_images(
@@ -118,6 +128,8 @@ fn fragmented_text_joins_without_crossing_image_occurrences() {
             .any(|d| d.code == "LFE_IMAGE_EXPORT_EXPERIMENTAL")
     );
 }
+
+/// An image inside a form records the form path.
 #[test]
 fn nested_form_image_is_emitted_with_form_provenance() {
     let doc = extract_pdf_with_images(
@@ -143,6 +155,8 @@ fn nested_form_image_is_emitted_with_form_provenance() {
             .contains("forms [(")
     );
 }
+
+/// An image on several pages is one asset with one occurrence per page.
 #[test]
 fn reuse_across_pages_shares_asset_and_keeps_occurrence_pages() {
     let doc = extract_pdf_with_images(
@@ -171,6 +185,8 @@ fn reuse_across_pages_shares_asset_and_keeps_occurrence_pages() {
         assert!(block.keep_together);
     }
 }
+
+/// Unsupported images give a diagnostic, no link and no text joined across them.
 #[test]
 fn unsupported_interpretation_is_diagnosed_without_links_or_cross_image_joining() {
     for special in ["Mask", "SMask", "Decode", "DecodeParms", "ImageMask"] {
@@ -215,6 +231,8 @@ fn unsupported_interpretation_is_diagnosed_without_links_or_cross_image_joining(
             .any(|d| d.code == "PDF_IMAGE_SKIPPED")
     );
 }
+
+/// Asset count, size and input limits are enforced.
 #[test]
 fn asset_count_byte_and_input_limits_are_enforced() {
     let bytes = fixture("DCTDecode", None, false, 1);
@@ -235,6 +253,8 @@ fn asset_count_byte_and_input_limits_are_enforced() {
         Err(Error::LimitExceeded(_))
     ));
 }
+
+/// Normal extraction is unaffected and OCR is not called.
 #[test]
 fn ordinary_extraction_remains_separate_and_ocr_is_not_called() {
     let bytes = fixture("DCTDecode", None, false, 1);

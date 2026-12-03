@@ -1,7 +1,10 @@
+//! Tests for text assembly in the PDF image projection: TJ gaps, kerning, lines, paragraphs and
+//! image boundaries.
 #![cfg(feature = "pdf")]
 use lopdf::{Object, Stream, dictionary};
 use omniattach_documents::*;
 
+/// A one-page PDF with `content` and an image that is supported or not.
 fn fixture(content: &str, supported_image: bool) -> Vec<u8> {
     let mut pdf = lopdf::Document::with_version("1.5");
     let pages = pdf.new_object_id();
@@ -26,9 +29,13 @@ fn fixture(content: &str, supported_image: bool) -> Vec<u8> {
     pdf.save_to(&mut bytes).unwrap();
     bytes
 }
+
+/// The image projection of a fixture.
 fn projected(content: &str) -> Document {
     extract_pdf_with_images("mixed.pdf", &fixture(content, true), &Options::default()).unwrap()
 }
+
+/// The paragraph texts of a document.
 fn paragraphs(doc: &Document) -> Vec<&str> {
     doc.blocks
         .iter()
@@ -36,6 +43,8 @@ fn paragraphs(doc: &Document) -> Vec<&str> {
         .map(|b| b.text.as_str())
         .collect()
 }
+
+/// TJ fragments and integer or real gaps keep the words right.
 #[test]
 fn actual_tj_fragments_and_integer_real_tj_gaps_keep_words() {
     for gap in ["-250", "-250.5"] {
@@ -45,11 +54,15 @@ fn actual_tj_fragments_and_integer_real_tj_gaps_keep_words() {
         assert_eq!(paragraphs(&doc), vec!["beforeword gap"]);
     }
 }
+
+/// Small kerning adds no space.
 #[test]
 fn small_tj_kerning_does_not_invent_a_word_gap() {
     let doc = projected("BT /F1 12 Tf 1 0 0 1 72 700 Tm [(ker) 40 (ning)] TJ ET");
     assert_eq!(paragraphs(&doc), vec!["kerning"]);
 }
+
+/// Text movement tells lines from paragraphs.
 #[test]
 fn actual_text_movement_distinguishes_lines_and_paragraphs() {
     let bytes = fixture(
@@ -67,17 +80,23 @@ fn actual_text_movement_distinguishes_lines_and_paragraphs() {
             .any(|b| matches!(b.kind, BlockKind::Image { .. }))
     );
 }
+
+/// Leading and next-line operators are applied.
 #[test]
 fn leading_and_next_line_operator_are_interpreted_before_assembly() {
     let doc = projected("BT /F1 12 Tf 14 TL 1 0 0 1 72 700 Tm (first) Tj T* (second) Tj ET");
     assert_eq!(paragraphs(&doc), vec!["first\nsecond"]);
 }
+
+/// A horizontal gap becomes a space.
 #[test]
 fn geometric_horizontal_gap_becomes_a_space() {
     let doc =
         projected("BT /F1 12 Tf 1 0 0 1 72 700 Tm (left) Tj 1 0 0 1 120 700 Tm (right) Tj ET");
     assert_eq!(paragraphs(&doc), vec!["left right"]);
 }
+
+/// Exported and skipped images both split the text around them.
 #[test]
 fn supported_and_skipped_images_both_split_surrounding_text() {
     let content = "BT /F1 12 Tf 1 0 0 1 72 700 Tm (be) Tj (fore) Tj ET /Im Do BT /F1 12 Tf 1 0 0 1 72 686 Tm (af) Tj (ter) Tj ET";

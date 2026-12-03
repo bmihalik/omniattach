@@ -12,6 +12,7 @@ use std::{
     path::{Path, PathBuf},
     time::{Duration, Instant},
 };
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct HubFile {
@@ -19,6 +20,7 @@ pub struct HubFile {
     #[serde(default)]
     pub sha256: Option<String>,
 }
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct HubModelSpec {
@@ -26,6 +28,7 @@ pub struct HubModelSpec {
     pub revision: String,
     pub files: Vec<HubFile>,
 }
+
 #[derive(Clone)]
 pub struct ProvisionOptions {
     pub allow_network: bool,
@@ -36,7 +39,9 @@ pub struct ProvisionOptions {
     pub max_total_bytes: u64,
     pub cancellation: CancellationToken,
 }
+
 impl std::fmt::Debug for ProvisionOptions {
+    /// Debug output that hides the access token.
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("ProvisionOptions")
             .field("allow_network", &self.allow_network)
@@ -46,7 +51,9 @@ impl std::fmt::Debug for ProvisionOptions {
             .finish_non_exhaustive()
     }
 }
+
 impl Default for ProvisionOptions {
+    /// Offline (no network), no refresh, no token, with default size and time limits.
     fn default() -> Self {
         Self {
             allow_network: false,
@@ -59,12 +66,14 @@ impl Default for ProvisionOptions {
         }
     }
 }
+
 #[derive(Debug, Clone, Serialize)]
 pub struct InstalledFile {
     pub path: String,
     pub sha256: String,
     pub bytes: u64,
 }
+
 #[derive(Debug, Clone, Serialize)]
 pub struct InstalledModel {
     spec: HubModelSpec,
@@ -72,19 +81,29 @@ pub struct InstalledModel {
     directory: PathBuf,
     files: Vec<InstalledFile>,
 }
+
 impl InstalledModel {
+    /// The model specification that was installed.
     pub fn spec(&self) -> &HubModelSpec {
         &self.spec
     }
+
+    /// The resolved commit hash.
     pub fn revision(&self) -> &str {
         &self.resolved_revision
     }
+
+    /// The snapshot directory with the model files.
     pub fn directory(&self) -> &Path {
         &self.directory
     }
+
+    /// The installed files with their sizes and hashes.
     pub fn files(&self) -> &[InstalledFile] {
         &self.files
     }
+
+    /// The local path of one installed file; it must be part of the selection.
     pub fn file(&self, name: &str) -> Result<PathBuf> {
         if !self.files.iter().any(|f| f.path == name) {
             return Err(Error::Configuration(
@@ -93,6 +112,9 @@ impl InstalledModel {
         }
         Ok(self.directory.join(name))
     }
+
+    /// A formula worker configuration (worker script, runtime, model files, token limit) for
+    /// this installed TexTeller model.
     #[cfg(feature = "documents")]
     pub fn equation_worker_config_json(
         &self,
@@ -125,6 +147,7 @@ impl InstalledModel {
         )
     }
 }
+
 #[derive(Debug, Clone, Serialize)]
 #[serde(tag = "status", rename_all = "snake_case")]
 pub enum ModelStatus {
@@ -132,10 +155,14 @@ pub enum ModelStatus {
     Ready { model: InstalledModel },
     Invalid { reason: String },
 }
+
 #[derive(Debug, Clone)]
 pub struct ModelStore {
     root: PathBuf,
 }
+
+/// True for one safe path component: not empty, not `.` or `..`, at most 255 bytes and without
+/// separators or control characters.
 fn component(s: &str) -> bool {
     !s.is_empty()
         && s != "."
@@ -144,12 +171,18 @@ fn component(s: &str) -> bool {
         && s.bytes()
             .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.'))
 }
+
+/// True for a safe relative path of at most 2048 bytes.
 fn relative(s: &str) -> bool {
     !s.is_empty() && s.len() <= 2048 && s.split('/').all(component)
 }
+
+/// True for a 40-digit hexadecimal commit hash.
 fn commit(s: &str) -> bool {
     s.len() == 40 && s.bytes().all(|b| b.is_ascii_hexdigit())
 }
+
+/// Checks a model specification: repository id, revision, file list and size limits.
 fn validate(s: &HubModelSpec) -> Result<()> {
     if s.repo_id.split('/').count() > 2
         || !relative(&s.repo_id)
@@ -176,6 +209,8 @@ fn validate(s: &HubModelSpec) -> Result<()> {
     }
     Ok(())
 }
+
+/// Fails when provisioning was cancelled or ran out of time.
 fn check(o: &ProvisionOptions, start: Instant) -> Result<()> {
     if o.cancellation.is_cancelled() {
         Err(Error::Cancelled)
@@ -185,6 +220,9 @@ fn check(o: &ProvisionOptions, start: Instant) -> Result<()> {
         Ok(())
     }
 }
+
+/// SHA-256 and size of a file, failing above `limit` bytes and checking cancellation while
+/// reading.
 fn hash_file(
     path: &Path,
     limit: u64,
@@ -216,13 +254,16 @@ fn hash_file(
     }
     Ok((format!("{:x}", h.finalize()), bytes))
 }
+
 struct Events<'a> {
     spec: &'a HubModelSpec,
     observer: &'a dyn ModelProgressObserver,
     start: Instant,
     aggregate: Cell<u64>,
 }
+
 impl Events<'_> {
+    /// Sends a progress event, keeping the running byte total across files.
     #[allow(clippy::too_many_arguments)]
     fn emit(
         &self,
@@ -257,6 +298,9 @@ impl Events<'_> {
         });
     }
 }
+
+/// Polls a download future while checking cancellation, the deadline and the size limit, and
+/// reports progress meanwhile.
 #[allow(clippy::too_many_arguments)]
 async fn guarded<T>(
     future: impl Future<Output = Result<T>>,
@@ -283,7 +327,9 @@ async fn guarded<T>(
         tokio::select! {result=&mut future=>{check(o,e.start)?;return result;},_=tokio::time::sleep(Duration::from_millis(200))=>{if let Some(p)=progress{let (b,t)=p.snapshot();e.emit(ModelProvisionStage::Downloading,revision,index,b,done,t,None);}}}
     }
 }
+
 impl ModelStore {
+    /// A store rooted at `root` (made absolute).
     pub fn new(root: impl Into<PathBuf>) -> Result<Self> {
         let root = root.into();
         Ok(Self {
@@ -294,18 +340,26 @@ impl ModelStore {
             },
         })
     }
+
+    /// A store in `HF_HUB_CACHE`, or the default Hugging Face cache.
     pub fn from_env() -> Result<Self> {
         if let Some(root) = std::env::var_os("HF_HUB_CACHE") {
             return Self::new(PathBuf::from(root));
         }
         Self::new(Cache::from_env().path().clone())
     }
+
+    /// The cache directory.
     pub fn root(&self) -> &Path {
         &self.root
     }
+
+    /// The Hub repository handle for a specification.
     fn repo(&self, s: &HubModelSpec) -> Repo {
         Repo::with_revision(s.repo_id.clone(), RepoType::Model, s.revision.clone())
     }
+
+    /// The commit hash the cache records for the requested revision, if any.
     fn cached_revision(&self, s: &HubModelSpec) -> Result<Option<String>> {
         if commit(&s.revision) {
             return Ok(Some(s.revision.to_ascii_lowercase()));
@@ -331,6 +385,9 @@ impl ModelStore {
         }
         Ok(Some(revision.to_string()))
     }
+
+    /// Checks the cached snapshot of a revision: every selected file present, within limits and
+    /// matching its expected hash.
     fn snapshot(
         &self,
         s: &HubModelSpec,
@@ -384,6 +441,8 @@ impl ModelStore {
             files,
         })
     }
+
+    /// Verifies the model is installed in the cache, without network access.
     pub fn verify(&self, s: &HubModelSpec, o: &ProvisionOptions) -> Result<InstalledModel> {
         validate(s)?;
         let start = Instant::now();
@@ -393,6 +452,8 @@ impl ModelStore {
             .ok_or_else(|| Error::InvalidInput("Hub revision is not cached".into()))?;
         self.snapshot(s, &revision, o, start)
     }
+
+    /// Reports whether the model is ready, missing or broken.
     pub fn inspect(&self, s: &HubModelSpec, o: &ProvisionOptions) -> Result<ModelStatus> {
         validate(s)?;
         match self.verify(s, o) {
@@ -410,9 +471,13 @@ impl ModelStore {
             }),
         }
     }
+
+    /// Makes the model available (from cache or by download, as the options allow), without
+    /// progress reports.
     pub fn provision(&self, s: &HubModelSpec, o: &ProvisionOptions) -> Result<InstalledModel> {
         self.provision_with_progress(s, o, &|_: &ModelProgressEvent| {})
     }
+
     /// Own runtime prevents nested-runtime panics and contains SDK background tasks.
     /// Observer callbacks can run on this provisioning worker thread; use UI channels.
     pub fn provision_with_progress(
@@ -474,6 +539,9 @@ impl ModelStore {
                 })
         })
     }
+
+    /// The provisioning steps: check the cache, resolve the revision, download missing files
+    /// with progress and limits, then verify the snapshot.
     async fn run(
         &self,
         s: &HubModelSpec,
@@ -640,6 +708,8 @@ impl ModelStore {
         Ok(installed)
     }
 }
+
+/// The built-in specification of the TexTeller 3 ONNX model.
 pub fn texteller3_onnx_spec() -> Result<HubModelSpec> {
     Ok(serde_json::from_str(include_str!(
         "../model-specs/texteller3-onnx.json"

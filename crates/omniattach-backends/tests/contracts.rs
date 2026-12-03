@@ -1,14 +1,22 @@
+//! Contract tests for the backends: workspaces, artifact bundles, limits, command lines of each
+//! tool and the custom backend.
+
 use omniattach_backends::*;
 use std::{path::Path, time::Duration};
+
 struct Fake<F>(F);
+
 impl<F> Runner for Fake<F>
 where
     F: Fn(&CommandSpec) -> Result<ProcessOutput> + Send + Sync,
 {
+    /// Answers the command with the closure's output.
     fn run(&self, command: &CommandSpec, _: &RunOptions) -> Result<ProcessOutput> {
         (self.0)(command)
     }
 }
+
+/// A successful process output with `text` on stdout.
 fn output(text: &str) -> ProcessOutput {
     ProcessOutput {
         stdout: text.as_bytes().to_vec(),
@@ -16,12 +24,16 @@ fn output(text: &str) -> ProcessOutput {
         elapsed: Duration::from_millis(2),
     }
 }
+
+/// A temporary input file whose name contains shell syntax.
 fn source() -> (tempfile::TempDir, std::path::PathBuf) {
     let temp = tempfile::tempdir().unwrap();
     let file = temp.path().join("a $(echo unsafe).pdf");
     std::fs::write(&file, b"sample input").unwrap();
     (temp, file)
 }
+
+/// A custom backend writing to the output directory with the given output contract.
 fn custom(output: CustomOutput) -> CustomBackend {
     CustomBackend {
         name: "custom".into(),
@@ -30,6 +42,8 @@ fn custom(output: CustomOutput) -> CustomBackend {
         output,
     }
 }
+
+/// A PDF conversion hashes the input and records the tool invocation.
 #[test]
 fn pdf_stages_hashes_input_and_records_invocation() {
     let (_dir, source) = source();
@@ -65,6 +79,8 @@ fn pdf_stages_hashes_input_and_records_invocation() {
         "backend diagnostic"
     );
 }
+
+/// The bundle owns its directory and exports only the files listed in the manifest.
 #[test]
 fn artifact_bundle_owns_lifetime_and_exports_only_declared_artifacts() {
     let (_dir, source) = source();
@@ -98,6 +114,8 @@ fn artifact_bundle_owns_lifetime_and_exports_only_declared_artifacts() {
         b"result"
     );
 }
+
+/// A failed run removes its scratch directory and leaves nothing beside the input.
 #[test]
 fn failure_cleans_scratch_and_input_has_no_sidecar() {
     let (dir, source) = source();
@@ -109,6 +127,8 @@ fn failure_cleans_scratch_and_input_has_no_sidecar() {
     assert_eq!(std::fs::read_dir(scratch.path()).unwrap().count(), 0);
     assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 1);
 }
+
+/// Oversized input or output and a missing expected output are errors.
 #[test]
 fn input_output_limits_and_missing_expected_output_are_errors() {
     let (_dir, source) = source();
@@ -143,6 +163,8 @@ fn input_output_limits_and_missing_expected_output_are_errors() {
         Err(Error::Limit(_))
     ));
 }
+
+/// A custom output path cannot point outside the workspace.
 #[test]
 fn custom_output_cannot_escape_workspace() {
     let (_dir, source) = source();
@@ -163,6 +185,8 @@ fn custom_output_cannot_escape_workspace() {
         );
     }
 }
+
+/// Symlinked artifacts are rejected.
 #[cfg(unix)]
 #[test]
 fn symlink_artifacts_are_rejected() {
@@ -180,6 +204,8 @@ fn symlink_artifacts_are_rejected() {
         Err(Error::InvalidOutput(_))
     ));
 }
+
+/// LibreOffice exiting with 0 is not enough; the converted file must exist.
 #[test]
 fn successful_exit_is_not_proof_of_office_conversion() {
     let (_dir, source) = source();
@@ -198,6 +224,8 @@ fn successful_exit_is_not_proof_of_office_conversion() {
         Err(Error::InvalidOutput(_))
     ));
 }
+
+/// LibreOffice runs with a fresh profile and its expected output file is returned.
 #[test]
 fn libreoffice_uses_fresh_profile_and_expected_output() {
     let (_dir, source) = source();
@@ -216,6 +244,8 @@ fn libreoffice_uses_fresh_profile_and_expected_output() {
         .unwrap();
     assert_eq!(result.manifest.assets[0].kind, AssetKind::ConvertedDocument);
 }
+
+/// Custom backends read Markdown and transcripts from stdout or files.
 #[test]
 fn custom_markdown_and_transcript_contracts() {
     let (_dir, source) = source();
@@ -242,6 +272,8 @@ fn custom_markdown_and_transcript_contracts() {
     .unwrap();
     assert_eq!(result.manifest.text[0].location.end_ms, Some(1000));
 }
+
+/// whisper.cpp gets exactly the expected arguments.
 #[test]
 fn whisper_cpp_command_contract_is_explicit() {
     let (dir, source) = source();
@@ -271,6 +303,8 @@ fn whisper_cpp_command_contract_is_explicit() {
     assert_eq!(result.manifest.invocations.len(), 2);
     assert_eq!(result.manifest.assets.len(), 2);
 }
+
+/// Registering a backend runs no tool; duplicate ids are rejected.
 #[test]
 fn registry_is_explicit_and_registration_has_no_tool_side_effect() {
     let mut registry = Registry::new();
@@ -286,6 +320,8 @@ fn registry_is_explicit_and_registration_has_no_tool_side_effect() {
         Err(Error::UnknownBackend(_))
     ));
 }
+
+/// An invalid frame sampling setup fails before ffmpeg runs.
 #[test]
 fn invalid_frame_configuration_fails_before_execution() {
     let fake = Fake(|_: &CommandSpec| panic!("invalid config must not invoke runner"));
@@ -303,6 +339,8 @@ fn invalid_frame_configuration_fails_before_execution() {
     };
     assert!(backend.convert(Path::new("missing"), &ctx).is_err());
 }
+
+/// Code outside the crate can build a workspace and finish it into a bundle.
 #[test]
 fn third_party_backend_can_create_and_finish_its_own_workspace() {
     let (_dir, source) = source();
@@ -323,6 +361,8 @@ fn third_party_backend_can_create_and_finish_its_own_workspace() {
     let bundle = job.finish(manifest, &limits).unwrap();
     assert_eq!(bundle.manifest.backend, "third-party");
 }
+
+/// Finishing rejects manifests with wrong sizes or duplicate paths.
 #[test]
 fn final_manifest_validation_rejects_forged_sizes_and_duplicate_paths() {
     let (_dir, source) = source();
@@ -352,6 +392,8 @@ fn final_manifest_validation_rejects_forged_sizes_and_duplicate_paths() {
         ));
     }
 }
+
+/// Tesseract is called with TSV output, the language and the page segmentation mode.
 #[test]
 fn tesseract_adapter_uses_tsv_language_and_segmentation_arguments() {
     let (_dir, source) = source();
@@ -378,6 +420,8 @@ fn tesseract_adapter_uses_tsv_language_and_segmentation_arguments() {
         .unwrap();
     assert_eq!(result.manifest.text[0].confidence, Some(85.0));
 }
+
+/// A custom file contract reads the declared file, not other files that look similar.
 #[test]
 fn custom_file_contracts_read_specific_outputs_not_other_candidates() {
     let (_dir, source) = source();
@@ -408,6 +452,8 @@ fn custom_file_contracts_read_specific_outputs_not_other_candidates() {
     .unwrap();
     assert_eq!(result.manifest.text[0].location.start_ms, Some(250));
 }
+
+/// The total size budget counts every declared file.
 #[test]
 fn total_artifact_budget_counts_all_declared_files() {
     let (_dir, source) = source();
@@ -435,6 +481,8 @@ fn total_artifact_budget_counts_all_declared_files() {
         Err(Error::Limit(_))
     ));
 }
+
+/// Every sampled frame needs a matching timestamp.
 #[test]
 fn frame_output_requires_timestamp_correspondence() {
     let (_dir, source) = source();
@@ -450,6 +498,8 @@ fn frame_output_requires_timestamp_correspondence() {
         Err(Error::InvalidOutput(_))
     ));
 }
+
+/// Exporting a tampered manifest fails before anything is written outside the target.
 #[test]
 fn export_of_tampered_manifest_rejects_traversal_before_writing_outside() {
     let (_dir, source) = source();

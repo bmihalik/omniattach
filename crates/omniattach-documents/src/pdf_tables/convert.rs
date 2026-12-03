@@ -27,6 +27,8 @@ struct Partition {
 }
 
 impl Partition {
+    /// The cell partition of a grid: the given spans, or one cell per row and column; spans
+    /// must cover the grid without overlap.
     fn new(spans: &[PdfTableSpan], columns: usize, rows: usize) -> Result<Self> {
         let spans = if spans.is_empty() {
             (0..rows)
@@ -99,6 +101,7 @@ fn tolerance(height: f64) -> f64 {
     1.5_f64.min(0.15 * height)
 }
 
+/// The error for text that crosses a cell boundary.
 fn crossing(sequence: usize, detail: &str) -> crate::Error {
     invalid(format!(
         "text crosses grid boundary at sequence {sequence}: {detail}"
@@ -122,6 +125,8 @@ fn centre(grid: &PdfTableGrid, cells: &Partition, b: PdfBounds) -> Placement {
     }
 }
 
+/// The cell a text box belongs to; small overhangs within the tolerance are clamped, real
+/// crossings are errors.
 fn place(
     grid: &PdfTableGrid,
     cells: &Partition,
@@ -399,6 +404,7 @@ fn render_cell(runs: &[Run]) -> Result<String> {
     Ok(text)
 }
 
+/// Writes text escaped for Markdown table cells.
 fn escape_into(out: &mut String, text: &str) {
     for c in text.chars() {
         match c {
@@ -425,6 +431,7 @@ mod tests {
     use super::*;
     use crate::Error;
 
+    /// A test grid with the given boundaries.
     fn grid(xs: &[f64], ys: &[f64]) -> PdfTableGrid {
         PdfTableGrid {
             page: 1,
@@ -436,6 +443,7 @@ mod tests {
         }
     }
 
+    /// Converts test text boxes inside a grid.
     fn convert(grid: &PdfTableGrid, texts: &[(&str, [f64; 4])]) -> Result<PdfTableConversion> {
         let elements: Vec<_> = texts
             .iter()
@@ -449,6 +457,7 @@ mod tests {
         )
     }
 
+    /// Rows come out top to bottom and empty cells are kept.
     #[test]
     fn reconstructs_top_down_and_preserves_empty_cells() {
         let texts = [
@@ -463,6 +472,7 @@ mod tests {
         assert_eq!(result.source_sequences, vec![1, 2]);
     }
 
+    /// Crossing text and invalid grids are rejected.
     #[test]
     fn rejects_crossing_text_and_invalid_grids() {
         let crossing = convert(
@@ -476,6 +486,7 @@ mod tests {
         assert!(convert(&grid(&[0., f64::NAN], &[0., 10.]), &[]).is_err());
     }
 
+    /// Markdown and HTML characters in cells are escaped.
     #[test]
     fn escapes_markdown_and_html() {
         let result = convert(
@@ -490,6 +501,7 @@ mod tests {
         );
     }
 
+    /// Fragments and lines of a cell are joined.
     #[test]
     fn joins_fragments_and_multiple_lines() {
         let texts = [
@@ -501,6 +513,7 @@ mod tests {
         assert!(result.markdown.contains("A B<br>C"));
     }
 
+    /// The result keeps where each cell came from and serializes.
     #[test]
     fn typed_result_retains_provenance_and_serializes() {
         let result = convert(&grid(&[0., 10.], &[0., 10.]), &[("Cell", [1., 1., 9., 9.])]).unwrap();
@@ -520,6 +533,7 @@ mod tests {
         );
     }
 
+    /// Page and cell limits are enforced.
     #[test]
     fn enforces_page_and_cell_limit() {
         let report = test_report(serde_json::json!([test_text(1, "Cell", [1., 1., 9., 9.])]));
@@ -535,6 +549,7 @@ mod tests {
         ));
     }
 
+    /// A heading slightly over its cell is clamped.
     #[test]
     fn heading_overhang_is_clamped_within_tolerance() {
         let ys = [636.4686618993976, 650.3226660120883];
@@ -548,6 +563,7 @@ mod tests {
         );
     }
 
+    /// A small overlap from the next row is ignored.
     #[test]
     fn small_incursion_from_adjacent_band_is_ignored() {
         let ys = [473.13565165304607, 500.1144604580768];
@@ -565,6 +581,7 @@ mod tests {
         );
     }
 
+    /// Large or ambiguous vertical crossings fail.
     #[test]
     fn large_or_ambiguous_vertical_crossings_fail() {
         let two_rows = grid(&[0., 10.], &[0., 10., 20.]);
@@ -575,6 +592,7 @@ mod tests {
         assert!(convert(&two_rows, &[("x", [1., 9.9, 9., 10.1])]).is_err());
     }
 
+    /// The tolerance applies only to estimated text boxes.
     #[test]
     fn tolerance_applies_to_estimated_bounds_only() {
         let mut report = test_report(serde_json::json!([test_text(
@@ -589,6 +607,7 @@ mod tests {
         assert!(convert_inspection(&report, &g, &Options::default()).is_err());
     }
 
+    /// The tolerance never lets text cross a column.
     #[test]
     fn tolerance_does_not_relax_column_containment() {
         assert!(
@@ -600,6 +619,7 @@ mod tests {
         );
     }
 
+    /// A four-column grid whose first column spans two rows.
     fn spanned() -> PdfTableGrid {
         // Four columns; first column has a two-row span in rows 1..=2.
         let mut g = grid(&[0., 20., 50., 70., 100.], &[0., 20., 40., 60., 80.]);
@@ -620,6 +640,7 @@ mod tests {
         g
     }
 
+    /// Text over a missing row line belongs to one cell.
     #[test]
     fn text_across_absent_row_line_has_one_owner() {
         let texts = [
@@ -635,6 +656,7 @@ mod tests {
         assert!(result.warnings.iter().any(|w| w.contains("Merged cells")));
     }
 
+    /// Overlapping or missing spans are rejected.
     #[test]
     fn partition_rejects_overlap_and_gaps() {
         let mut g = spanned();

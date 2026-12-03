@@ -50,6 +50,8 @@ fn coverage(
     Ok((end >= hi - JOIN).then_some(true))
 }
 
+/// Grids for tables without outer side borders: groups of horizontal rules with vertical
+/// dividers between them.
 pub(super) fn assemble(lines: &[Line], page: u32, options: &Options) -> Result<Vec<PdfTableGrid>> {
     let groups = horizontal_groups(lines);
     if groups.len() > MAX_GROUPS {
@@ -90,6 +92,8 @@ pub(super) fn assemble(lines: &[Line], page: u32, options: &Options) -> Result<V
     Ok(result)
 }
 
+/// One open-sided grid from a group of horizontal rules and the dividers inside it; None when
+/// the dividers are missing or ambiguous.
 fn candidate(
     lines: &[Line],
     hs: &[Line],
@@ -212,6 +216,7 @@ fn candidate(
 mod tests {
     use super::*;
 
+    /// Lines of an open-sided test table.
     fn geometry() -> Vec<Line> {
         let mut lines = Vec::new();
         for y in [0., 20., 60., 80.] {
@@ -239,6 +244,7 @@ mod tests {
         lines
     }
 
+    /// Open sides are found and a row span is kept.
     #[test]
     fn discovers_open_sides_and_keeps_row_span() {
         let found = assemble(&geometry(), 1, &Options::default()).unwrap();
@@ -252,6 +258,7 @@ mod tests {
         }));
     }
 
+    /// A missing divider is not filled in.
     #[test]
     fn missing_divider_is_not_silently_filled() {
         let mut lines = geometry();
@@ -259,6 +266,7 @@ mod tests {
         assert!(assemble(&lines, 1, &Options::default()).unwrap().is_empty());
     }
 
+    /// A partial separator makes the table ambiguous.
     #[test]
     fn partial_separator_is_ambiguous() {
         let mut lines = geometry();

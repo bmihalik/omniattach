@@ -1,3 +1,6 @@
+//! User-defined backends: wrap any command-line tool by declaring how it is called and where
+//! its Markdown or transcript output appears.
+
 use crate::{
     ArtifactBundle, AssetKind, Backend, BackendContext, Capability, Error, Location, Manifest,
     Result, TextKind, TextUnit, Tool, TranscriptFormat, parse_transcript, workspace::Workspace,
@@ -32,10 +35,14 @@ pub struct CustomBackend {
     pub args: Vec<String>,
     pub output: CustomOutput,
 }
+
 impl Backend for CustomBackend {
+    /// The name given to this backend.
     fn id(&self) -> &str {
         &self.name
     }
+
+    /// Transcription for transcript outputs, Markdown conversion otherwise.
     fn capability(&self) -> Capability {
         match self.output {
             CustomOutput::TranscriptStdout { .. } | CustomOutput::TranscriptFile { .. } => {
@@ -45,6 +52,9 @@ impl Backend for CustomBackend {
             _ => Capability::MarkdownConversion,
         }
     }
+
+    /// Runs the configured command in a workspace and reads its output (stdout or a file) as
+    /// Markdown or a transcript.
     fn convert(&self, source: &Path, ctx: &BackendContext<'_>) -> Result<ArtifactBundle> {
         let ws = Workspace::new(source, ctx.scratch_parent.as_deref(), &ctx.limits)?;
         std::fs::create_dir(ws.root().join("out"))?;
@@ -101,6 +111,8 @@ impl Backend for CustomBackend {
         ws.finish(manifest, &ctx.limits)
     }
 }
+
+/// Adds non-empty Markdown output as the document's text unit.
 fn add_markdown(manifest: &mut Manifest, text: &str) -> Result<()> {
     if text.trim().is_empty() {
         return Err(Error::InvalidOutput("empty Markdown output".into()));

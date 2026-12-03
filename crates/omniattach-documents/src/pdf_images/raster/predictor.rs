@@ -1,6 +1,8 @@
 //! Strict, internal Predictor-15 eligibility and PNG row reconstruction.
 use lopdf::{Object, Stream};
 
+/// Reads the PNG predictor parameters of a Flate stream: Some(true) when a supported predictor
+/// is used, Some(false) for none, None when unsupported.
 pub(super) fn parameters(stream: &Stream, width: u32, channels: u64) -> Option<bool> {
     let object = match stream.dict.get(b"DecodeParms") {
         Err(_) => return Some(false),
@@ -35,6 +37,7 @@ pub(super) fn parameters(stream: &Stream, width: u32, channels: u64) -> Option<b
     Some(true)
 }
 
+/// Undoes the PNG row filters (none, sub, up, average, Paeth) for gray or RGB rows.
 pub(super) fn decode(data: &[u8], row_bytes: usize, height: usize, bpp: usize) -> Option<Vec<u8>> {
     if row_bytes == 0 || height == 0 || !matches!(bpp, 1 | 3) || !row_bytes.is_multiple_of(bpp) {
         return None;
@@ -70,6 +73,8 @@ pub(super) fn decode(data: &[u8], row_bytes: usize, height: usize, bpp: usize) -
     }
     Some(raw)
 }
+
+/// The Paeth predictor of PNG.
 fn paeth(left: u8, up: u8, corner: u8) -> u8 {
     let p = i32::from(left) + i32::from(up) - i32::from(corner);
     let a = (p - i32::from(left)).abs();
@@ -87,6 +92,8 @@ fn paeth(left: u8, up: u8, corner: u8) -> u8 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Rows with bad lengths or filter types are rejected.
     #[test]
     fn malformed_rows_are_rejected() {
         for (data, width, height, bpp) in [
@@ -101,6 +108,8 @@ mod tests {
             assert!(decode(data, width, height, bpp).is_none());
         }
     }
+
+    /// Predictor parameters must have the expected shape; defaults are applied strictly.
     #[test]
     fn parameter_shapes_and_defaults_are_strict() {
         let mut stream = Stream::new(lopdf::dictionary! {"Filter" => "FlateDecode"}, vec![]);
@@ -133,6 +142,8 @@ mod tests {
             assert_eq!(parameters(&stream, 1, 1), None);
         }
     }
+
+    /// All five filters decode gray and RGB rows as in independent test vectors.
     #[test]
     fn all_five_filters_gray_and_rgb_match_independent_vectors() {
         let cases: &[(usize, usize, &[u8], &[u8])] = &[

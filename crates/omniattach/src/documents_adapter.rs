@@ -1,11 +1,17 @@
+//! Adapter that turns any document extraction function into a facade converter; its result is
+//! kept unchanged as a payload.
+
 use crate::*;
+
 /// Signature-neutral adapter: caller supplies the ACTUAL document crate extraction API.
 /// The returned serializable document is retained unchanged as a namespaced payload.
 pub struct DocumentAdapter<F> {
     schema: String,
     extract: F,
 }
+
 impl<F> DocumentAdapter<F> {
+    /// An adapter storing the extractor's result under the payload schema `schema`.
     pub fn new(schema: impl Into<String>, extract: F) -> Self {
         Self {
             schema: schema.into(),
@@ -13,12 +19,14 @@ impl<F> DocumentAdapter<F> {
         }
     }
 }
+
 impl<F, T, E> Converter for DocumentAdapter<F>
 where
     F: Fn(&std::path::Path, &serde_json::Value) -> std::result::Result<T, E> + Send + Sync,
     T: serde::Serialize,
     E: std::fmt::Display,
 {
+    /// Runs the extractor on the staged input and stores the serialized document as a payload.
     fn convert(
         &self,
         input: &StagedInput,

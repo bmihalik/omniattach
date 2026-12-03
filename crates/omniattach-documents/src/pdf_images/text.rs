@@ -8,7 +8,10 @@ pub(super) struct Assembler<'a> {
     pending: Vec<&'a PdfElement>,
     output_bytes: u64,
 }
+
 impl<'a> Assembler<'a> {
+    /// Adds a text run to the current block, or starts a new block when the page, form or
+    /// position breaks the flow.
     pub fn append(
         &mut self,
         doc: &mut Document,
@@ -42,6 +45,8 @@ impl<'a> Assembler<'a> {
         self.pending.push(element);
         Ok(())
     }
+
+    /// Writes the collected runs as one paragraph with the span of its first and last run.
     pub fn flush(&mut self, doc: &mut Document, options: &Options) -> Result<()> {
         let Some(first) = self.pending.first().copied() else {
             return Ok(());
@@ -70,6 +75,8 @@ impl<'a> Assembler<'a> {
         }
         Ok(())
     }
+
+    /// Adds a paragraph within the output and block limits.
     fn emit(
         &mut self,
         doc: &mut Document,
@@ -89,6 +96,8 @@ impl<'a> Assembler<'a> {
         Ok(())
     }
 }
+
+/// The source span from the first to the last run of a block.
 fn span(first: &PdfElement, last: &PdfElement) -> SourceSpan {
     SourceSpan {
         page: Some(first.anchor.page),
@@ -99,10 +108,13 @@ fn span(first: &PdfElement, last: &PdfElement) -> SourceSpan {
         ..Default::default()
     }
 }
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::{PdfBounds, PdfElementAnchor, PdfElementKind};
+
+    /// A text run element at a position with a content operation number.
     fn element(text: Option<&str>, x: f64, y: f64, operation: usize) -> PdfElement {
         PdfElement {
             sequence: operation,
@@ -130,9 +142,13 @@ mod tests {
             evidence: Vec::new(),
         }
     }
+
+    /// An empty document to fill.
     fn document() -> Document {
         crate::extract_bytes("empty.txt", b"", &Options::default()).unwrap()
     }
+
+    /// Neighbouring fragments join; a position gap or TJ spacing adds a space.
     #[test]
     fn adjacent_fragments_join_and_geometry_or_tj_hint_adds_word_gap() {
         for (x, gap, expected) in [
@@ -156,6 +172,8 @@ mod tests {
             assert_eq!(doc.blocks[0].text, expected);
         }
     }
+
+    /// Lines join into paragraphs, a large gap starts a new one, and each keeps its source.
     #[test]
     fn ordinary_lines_and_large_paragraph_gap_keep_text_order_and_segment_provenance() {
         let elements = [
@@ -185,6 +203,8 @@ mod tests {
                 .contains("1..=3")
         );
     }
+
+    /// Page breaks, forms and undecodable runs always end a block.
     #[test]
     fn pages_forms_and_undecodable_runs_are_hard_boundaries() {
         for mode in 0..3 {
@@ -221,6 +241,8 @@ mod tests {
             );
         }
     }
+
+    /// Runs without positions are still kept.
     #[test]
     fn missing_geometry_falls_back_without_losing_text() {
         let mut e = element(Some("raw"), 0., 100., 1);
@@ -236,6 +258,8 @@ mod tests {
                 .any(|d| d.code == "LFE_TEXT_GEOMETRY_FALLBACK")
         );
     }
+
+    /// The text size and block limits are enforced.
     #[test]
     fn generated_text_and_block_limits_are_enforced() {
         let e = element(Some("long text"), 0., 100., 1);

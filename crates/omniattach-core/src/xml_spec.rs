@@ -36,10 +36,12 @@ pub struct XmlTableSpec {
 }
 
 impl XmlTableSpec {
+    /// Parses a mapping from its JSON form.
     pub fn from_json(text: &str) -> serde_json::Result<Self> {
         serde_json::from_str(text)
     }
 
+    /// The mapping as indented JSON.
     pub fn to_json_pretty(&self) -> serde_json::Result<String> {
         serde_json::to_string_pretty(self)
     }

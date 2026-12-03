@@ -1,6 +1,11 @@
+//! Plain text, delimited (CSV/TSV) and Markdown readers, and text decoding with BOM and
+//! encoding checks.
+
 use crate::{BlockKind, Cell, Document, Error, Options, Result, SourceSpan, Table};
 use pulldown_cmark::{CodeBlockKind, Event, HeadingLevel, Parser, Tag, TagEnd};
 
+/// Decodes bytes as UTF-8, UTF-16 (with BOM) or a named encoding; returns the text and the
+/// encoding used. UTF-32 is rejected.
 pub(crate) fn decode(bytes: &[u8], encoding: Option<&str>) -> Result<(String, String)> {
     if bytes.starts_with(&[0xff, 0xfe, 0, 0]) || bytes.starts_with(&[0, 0, 0xfe, 0xff]) {
         return Err(Error::InvalidInput(
@@ -34,6 +39,8 @@ pub(crate) fn decode(bytes: &[u8], encoding: Option<&str>) -> Result<(String, St
         "UTF-8".into(),
     ))
 }
+
+/// The span of a byte range of `text`, with its line numbers.
 pub(crate) fn source_span(text: &str, start: usize, end: usize) -> SourceSpan {
     SourceSpan {
         decoded_byte_start: Some(start),
@@ -50,6 +57,9 @@ pub(crate) fn source_span(text: &str, start: usize, end: usize) -> SourceSpan {
         ..Default::default()
     }
 }
+
+/// Reads plain text with one paragraph per non-empty line, or as one code block for source
+/// files.
 pub(crate) fn plain(
     doc: &mut Document,
     text: &str,
@@ -84,6 +94,8 @@ pub(crate) fn plain(
     }
     Ok(())
 }
+
+/// Reads CSV or TSV into one table, with or without a header row.
 pub(crate) fn delimited(
     doc: &mut Document,
     text: &str,
@@ -149,6 +161,8 @@ pub(crate) fn delimited(
     doc.add_table(table);
     Ok(())
 }
+
+/// The heading level as a number.
 fn level(l: HeadingLevel) -> u8 {
     match l {
         HeadingLevel::H1 => 1,
@@ -159,12 +173,15 @@ fn level(l: HeadingLevel) -> u8 {
         HeadingLevel::H6 => 6,
     }
 }
+
 struct Pending {
     kind: BlockKind,
     text: String,
     start: usize,
     end: usize,
 }
+
+/// Adds the block being collected, if any.
 fn flush(doc: &mut Document, text: &str, pending: &mut Option<Pending>) {
     if let Some(p) = pending.take() {
         let span = source_span(text, p.start, p.end);
@@ -174,6 +191,8 @@ fn flush(doc: &mut Document, text: &str, pending: &mut Option<Pending>) {
         }
     }
 }
+
+/// Reads Markdown into headings, paragraphs, lists, quotes, code blocks, rules and tables.
 pub(crate) fn markdown(doc: &mut Document, text: &str, options: &Options) -> Result<()> {
     let flags = pulldown_cmark::Options::ENABLE_TABLES
         | pulldown_cmark::Options::ENABLE_STRIKETHROUGH

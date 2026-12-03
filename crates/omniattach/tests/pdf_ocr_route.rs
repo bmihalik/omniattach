@@ -1,7 +1,10 @@
+//! Tests for the `ocr` option of the documents route on scanned PDFs, with fake pdftoppm and
+//! tesseract.
 #![cfg(all(feature = "documents", feature = "backends"))]
 use omniattach::{ConversionRequest, Error, FacadeContext, Goal, OmniAttach};
 use std::{path::PathBuf, sync::Arc, time::Duration};
 
+/// A one-page PDF without text.
 fn blank_pdf() -> Vec<u8> {
     let objects = [
         "<< /Type /Catalog /Pages 2 0 R >>",
@@ -34,7 +37,9 @@ const FAKE_TSV: &str = "level\tpage_num\tblock_num\tpar_num\tline_num\tword_num\
 5\t1\t1\t1\t1\t2\t50\t20\t35\t40\t92.0\twords\n";
 
 struct FakeOcrRunner;
+
 impl omniattach::backends::Runner for FakeOcrRunner {
+    /// Returns a gray image for pdftoppm and fixed TSV words for tesseract.
     fn run(
         &self,
         spec: &omniattach::backends::CommandSpec,
@@ -65,6 +70,7 @@ impl omniattach::backends::Runner for FakeOcrRunner {
     }
 }
 
+/// Without `ocr` a scanned page gives no text and a warning.
 #[test]
 fn pdf_without_ocr_option_yields_no_text_and_page_without_text_warning() {
     let dir = tempfile::tempdir().expect("tempdir");
@@ -88,6 +94,7 @@ fn pdf_without_ocr_option_yields_no_text_and_page_without_text_warning() {
     );
 }
 
+/// With `ocr` the page's words come from the OCR tools.
 #[test]
 fn pdf_ocr_route_with_fake_runner_recognizes_words_without_tools() {
     let dir = tempfile::tempdir().expect("tempdir");
@@ -135,6 +142,7 @@ fn pdf_ocr_route_with_fake_runner_recognizes_words_without_tools() {
     assert_eq!(words[0]["confidence"], 95.5);
 }
 
+/// Bad OCR languages and DPI values are rejected.
 #[test]
 fn pdf_ocr_validates_language_and_dpi_options() {
     let dir = tempfile::tempdir().expect("tempdir");

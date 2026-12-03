@@ -1,15 +1,25 @@
+//! Command dispatch of the CLI: the engine interface, request building from arguments and the
+//! commands that need no engine.
+
 use crate::{CliError, Result, Runtime, args::*};
 use serde_json::{Value, json};
 use std::{
     io::{Read, Write},
     path::{Path, PathBuf},
 };
+
 #[path = "tables.rs"]
 mod tables;
+
 /// Transport boundary; the production engine delegates to the facade.
 pub trait Engine {
+    /// The routes and build facts.
     fn capabilities(&self) -> Result<Value>;
+
+    /// The plan for a request.
     fn plan(&self, request: &EngineRequest) -> Result<Value>;
+
+    /// Runs a conversion into `output`.
     fn convert(
         &self,
         request: &EngineRequest,
@@ -17,6 +27,7 @@ pub trait Engine {
         progress: ProgressMode,
     ) -> Result<ConversionOutcome>;
 }
+
 #[derive(Debug, Clone)]
 pub struct EngineRequest {
     pub input: PathBuf,
@@ -31,18 +42,23 @@ pub struct EngineRequest {
     pub timeout_ms: Option<u64>,
     pub scratch_parent: Option<PathBuf>,
 }
+
 #[derive(Debug)]
 pub struct ConversionOutcome {
     pub manifest: Value,
     pub text: String,
 }
+
 #[derive(Debug, Clone)]
 pub struct EngineConfig {
     pub external_backends: bool,
     pub whisper_model: Option<PathBuf>,
     pub language: String,
 }
+
 impl EngineConfig {
+    /// Engine settings from the global flags; checks that flags needing `--external-backends`
+    /// have it.
     pub fn from_cli(cli: &Cli) -> Result<Self> {
         if cli.whisper_model.is_some() && !cli.external_backends {
             return Err(CliError::usage(
@@ -59,6 +75,8 @@ impl EngineConfig {
         })
     }
 }
+
+/// The route options from `--options-json` or `--options-file` (at most 1 MiB, a JSON object).
 fn options(args: &RequestArgs) -> Result<Value> {
     const LIMIT: u64 = 1048576;
     let raw = if let Some(path) = &args.options_file {
@@ -86,6 +104,7 @@ fn options(args: &RequestArgs) -> Result<Value> {
     }
     Ok(value)
 }
+
 /// `--no-pdf-tables`, `--no-pdf-equations`, `--no-pdf-inline-math` and the
 /// `--join-*` flags as the `pdf_tables`, `pdf_equations`, `pdf_inline_math`
 /// and `pdf_table_join` route options.
@@ -179,6 +198,9 @@ fn pdf_element_options(args: &RequestArgs, options: &mut serde_json::Value) -> R
     }
     Ok(())
 }
+
+/// An engine request from the request arguments: options, flags turned into options, limits and
+/// policy values.
 pub fn make_request(args: &RequestArgs) -> Result<EngineRequest> {
     validate_goal(&args.goal)?;
     if let Some(format) = &args.format {
@@ -234,6 +256,8 @@ pub fn make_request(args: &RequestArgs) -> Result<EngineRequest> {
         scratch_parent: args.scratch_parent.clone(),
     })
 }
+
+/// Accepts the known goals and `custom:` goals.
 pub fn validate_goal(goal: &str) -> Result<()> {
     if matches!(
         goal,
@@ -258,6 +282,8 @@ pub fn validate_goal(goal: &str) -> Result<()> {
         )))
     }
 }
+
+/// Accepts the known format names.
 pub fn validate_format(format: &str) -> Result<()> {
     if matches!(
         format,
@@ -294,6 +320,9 @@ pub fn validate_format(format: &str) -> Result<()> {
         Err(CliError::usage(format!("unknown format {format:?}")))
     }
 }
+
+/// Checks that the output directory is new, its parent exists and it would not replace the
+/// input.
 fn ensure_destination(path: &Path, input: &Path) -> Result<()> {
     if std::fs::symlink_metadata(path).is_ok() {
         return Err(CliError::usage(
@@ -318,6 +347,8 @@ fn ensure_destination(path: &Path, input: &Path) -> Result<()> {
     }
     Ok(())
 }
+
+/// Writes JSON to `out`, indented when `pretty` is set.
 pub fn write_json(out: &mut dyn Write, value: &Value, pretty: bool) -> Result<()> {
     if pretty {
         serde_json::to_writer_pretty(&mut *out, value)?;
@@ -327,6 +358,8 @@ pub fn write_json(out: &mut dyn Write, value: &Value, pretty: bool) -> Result<()
     out.write_all(b"\n")?;
     Ok(())
 }
+
+/// Runs one command and writes its result to `stdout`.
 pub fn dispatch(
     cli: &Cli,
     engine: &dyn Engine,
@@ -385,16 +418,23 @@ pub fn dispatch(
         }
     }
 }
+
 pub struct InspectionOnlyEngine;
+
 impl Engine for InspectionOnlyEngine {
+    /// No routes: conversion support was not built.
     fn capabilities(&self) -> Result<Value> {
         Ok(json!({"routes":[],"conversion_enabled":false,"reason":"built without facade feature"}))
     }
+
+    /// Planning needs the facade feature.
     fn plan(&self, _: &EngineRequest) -> Result<Value> {
         Err(CliError::unsupported(
             "plan requires the facade Cargo feature and the actual sibling omniattach crate",
         ))
     }
+
+    /// Conversion needs the facade feature.
     fn convert(&self, _: &EngineRequest, _: &Path, _: ProgressMode) -> Result<ConversionOutcome> {
         Err(CliError::unsupported(
             "convert requires the facade Cargo feature and the actual sibling omniattach crate",

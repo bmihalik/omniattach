@@ -28,10 +28,12 @@ fn font(doc: &mut lopdf::Document, base: &str) -> Object {
     .into()
 }
 
+/// A one-page PDF with `content`.
 fn pdf(content: &str) -> Vec<u8> {
     pdf_pages(&[content])
 }
 
+/// A PDF with one page per content stream and Times and math fonts.
 fn pdf_pages(contents: &[&str]) -> Vec<u8> {
     let mut doc = lopdf::Document::with_version("1.4");
     let pages = doc.new_object_id();
@@ -94,10 +96,12 @@ BT /F2 10 Tf 1 0 0 1 90 500 Tm (x) Tj ET
 BT /F1 10 Tf 1 0 0 1 96 500 Tm ( = 3 be the value used in this paragraph.) Tj ET
 ";
 
+/// The equations of a one-page PDF.
 fn scan(content: &str) -> PdfEquationScan {
     find_pdf_equations_bytes("math.pdf", &pdf(content), None, &Options::default()).unwrap()
 }
 
+/// A display with scripts, a fraction, a root and a number is rebuilt.
 #[test]
 fn display_equation_with_script_fraction_root_and_number() {
     let found = scan(DISPLAY);
@@ -111,6 +115,7 @@ fn display_equation_with_script_fraction_root_and_number() {
     assert!(eq.text.contains('='), "{}", eq.text);
 }
 
+/// Inline math is reported with its sentence.
 #[test]
 fn inline_math_keeps_its_sentence() {
     let found = scan(DISPLAY);
@@ -139,6 +144,7 @@ BT /F2 10 Tf 1 0 0 1 224 586 Tm (d) Tj ET
 BT /F1 10 Tf 1 0 0 1 450 586 Tm ((2)) Tj ET
 ";
 
+/// Unnumbered rows join the numbered equation.
 #[test]
 fn unnumbered_rows_join_the_numbered_equation() {
     let found = scan(ROWS);
@@ -186,6 +192,7 @@ BT /F1 10 Tf 1 0 0 1 72 690 Tm (The paragraph after the equation goes on in plai
     .unwrap()
 }
 
+/// A display continued on the next page is one equation.
 #[test]
 fn display_continued_on_the_next_page_is_one_equation() {
     let found = page_break(false);
@@ -197,6 +204,7 @@ fn display_continued_on_the_next_page_is_one_equation() {
     assert_eq!(eq.number.as_deref(), Some("5"));
 }
 
+/// Prose after a page break keeps equations apart.
 #[test]
 fn prose_after_a_page_break_keeps_equations_apart() {
     let found = page_break(true);
@@ -220,6 +228,7 @@ fn page(rows: &[(&str, f64, f64, &str)]) -> String {
     out
 }
 
+/// The display equations of several pages.
 fn displays(pages: &[String]) -> Vec<omniattach_documents::pdf_equations::PdfEquation> {
     let pages: Vec<&str> = pages.iter().map(String::as_str).collect();
     find_pdf_equations_bytes("pages.pdf", &pdf_pages(&pages), None, &Options::default())
@@ -237,6 +246,7 @@ const PROSE: (&str, f64, f64, &str) = (
     "This paragraph explains the following equation in plain words.",
 );
 
+/// A display over three pages is one equation.
 #[test]
 fn display_over_three_pages_is_one_equation() {
     let found = displays(&[
@@ -271,6 +281,7 @@ fn display_over_three_pages_is_one_equation() {
     assert_eq!(found[0].number.as_deref(), Some("7"));
 }
 
+/// Aligned rows join across a page break.
 #[test]
 fn aligned_relations_join_across_a_page_break() {
     let rows = |x: f64| {
@@ -299,6 +310,7 @@ fn aligned_relations_join_across_a_page_break() {
     assert_eq!(rows(260.0).len(), 2);
 }
 
+/// A number placed below a long row is attached.
 #[test]
 fn number_set_below_a_long_row_is_attached() {
     // TeX moves `(6)` to the next line when the row reaches the margin.
@@ -316,6 +328,7 @@ BT /F1 10 Tf 1 0 0 1 72 560 Tm (The paragraph after the equation goes on in plai
     assert_eq!(displays[0].number.as_deref(), Some("6"));
 }
 
+/// Images on their own line are equation candidates.
 #[test]
 fn standalone_images_are_equation_candidates() {
     let content = "\
@@ -403,6 +416,7 @@ BT /F1 10 Tf 1 0 0 1 72 560 Tm (The text after the equation continues the argume
     );
 }
 
+/// Prose is not an equation and bad pages are rejected.
 #[test]
 fn prose_and_bad_pages_are_rejected() {
     let prose =
@@ -412,6 +426,7 @@ fn prose_and_bad_pages_are_rejected() {
     assert!(err.is_err());
 }
 
+/// The equations of a sample PDF from `OMNIATTACH_EQUATION_SAMPLES`.
 fn sample(name: &str) -> PdfEquationScan {
     let dir = std::env::var("OMNIATTACH_EQUATION_SAMPLES")
         .expect("OMNIATTACH_EQUATION_SAMPLES points at the sample directory");
@@ -423,6 +438,7 @@ fn sample(name: &str) -> PdfEquationScan {
     .unwrap()
 }
 
+/// The LaTeX of the equation with this number.
 fn numbered<'a>(scan: &'a PdfEquationScan, number: &str) -> &'a str {
     &scan
         .equations
@@ -432,6 +448,7 @@ fn numbered<'a>(scan: &'a PdfEquationScan, number: &str) -> &'a str {
         .latex
 }
 
+/// Equations of "Attention Is All You Need" (sample).
 #[test]
 #[ignore = "needs OMNIATTACH_EQUATION_SAMPLES"]
 fn attention_paper() {
@@ -446,6 +463,7 @@ fn attention_paper() {
     );
 }
 
+/// Equations of the DDPM paper (sample).
 #[test]
 #[ignore = "needs OMNIATTACH_EQUATION_SAMPLES"]
 fn ddpm_paper() {
@@ -477,6 +495,7 @@ fn ddpm_paper() {
     assert_eq!(numbers, 26, "{numbers} numbered equations");
 }
 
+/// The long Adam proof is one aligned block (sample).
 #[test]
 #[ignore = "needs OMNIATTACH_EQUATION_SAMPLES"]
 fn adam_long_proof_is_one_aligned_block() {
@@ -514,6 +533,7 @@ fn equation_images_are_detected_with_numbers() {
     }
 }
 
+/// Equations of the VAE paper (sample).
 #[test]
 #[ignore = "needs OMNIATTACH_EQUATION_SAMPLES"]
 fn vae_paper() {
@@ -524,6 +544,7 @@ fn vae_paper() {
     );
 }
 
+/// dvips rules and dotted numbers are handled (sample).
 #[test]
 #[ignore = "needs OMNIATTACH_EQUATION_SAMPLES"]
 fn dvips_rules_and_dotted_numbers() {
@@ -534,6 +555,7 @@ fn dvips_rules_and_dotted_numbers() {
     );
 }
 
+/// Math rendered by a browser is read (sample).
 #[test]
 #[ignore = "needs OMNIATTACH_EQUATION_SAMPLES"]
 fn browser_mathml_rendering() {

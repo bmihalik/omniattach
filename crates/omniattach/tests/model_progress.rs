@@ -1,6 +1,9 @@
+//! Tests for model download progress events.
 #![cfg(feature = "backends")]
 use omniattach::{model_progress::*, model_store::*};
 use std::sync::Mutex;
+
+/// An offline miss ends with one structured failure event.
 #[test]
 fn offline_failure_delivers_structured_terminal_event() {
     let tmp = tempfile::tempdir().unwrap();
@@ -22,6 +25,8 @@ fn offline_failure_delivers_structured_terminal_event() {
             .all(|e| e.schema_version == "omniattach/model-progress/0.2")
     );
 }
+
+/// A cancelled download never reports completion.
 #[test]
 fn cancelled_operation_does_not_report_completed() {
     let tmp = tempfile::tempdir().unwrap();

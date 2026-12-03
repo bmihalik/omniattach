@@ -1,8 +1,10 @@
+//! Tests for exporting raw and Flate PDF images as PNG.
 #![cfg(feature = "pdf")]
 use lopdf::{Object, Stream, dictionary};
 use omniattach_documents::*;
 use std::io::Cursor;
 
+/// A PDF with one image of the given color space, filter, pixels and size, used once or twice.
 fn fixture(
     color: &str,
     filter: Option<&str>,
@@ -40,6 +42,8 @@ fn fixture(
     pdf.save_to(&mut bytes).unwrap();
     bytes
 }
+
+/// Raw and Flate gray and RGB images keep their pixels, and a reused image is one asset.
 #[test]
 fn raw_and_flate_gray_rgb_round_trip_pixels_and_reuse_asset() {
     let cases: [(&str, u32, &[u8], &[u8]); 2] = [
@@ -98,6 +102,8 @@ fn raw_and_flate_gray_rgb_round_trip_pixels_and_reuse_asset() {
         }
     }
 }
+
+/// Broken or unsupported images give a diagnostic and no link.
 #[test]
 fn malformed_or_unsupported_rasters_are_diagnosed_without_links() {
     for pdf in [
@@ -117,6 +123,8 @@ fn malformed_or_unsupported_rasters_are_diagnosed_without_links() {
         );
     }
 }
+
+/// Image size and total decoded bytes are limited.
 #[test]
 fn dimensions_and_cumulative_decoded_bytes_are_bounded() {
     let mut options = Options::default();

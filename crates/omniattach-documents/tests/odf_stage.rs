@@ -1,9 +1,11 @@
+//! Tests for the ODT, ODP and ODS readers: lists, spaces, formulas, notes, headers and parents.
 #![cfg(feature = "office")]
 use omniattach_documents::*;
 use std::io::{Cursor, Write};
 
 const ODF: &str = r#"<office:document-content xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" xmlns:draw="urn:oasis:names:tc:opendocument:xmlns:drawing:1.0" xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0"><office:body>BODY</office:body></office:document-content>"#;
 
+/// A ZIP package with the given members.
 fn package(entries: &[(&str, &str)]) -> Vec<u8> {
     let mut zip = zip::ZipWriter::new(Cursor::new(Vec::new()));
     for (name, text) in entries {
@@ -14,10 +16,12 @@ fn package(entries: &[(&str, &str)]) -> Vec<u8> {
     zip.finish().unwrap().into_inner()
 }
 
+/// Extracts a package built from `entries`.
 fn read(name: &str, entries: &[(&str, &str)]) -> Document {
     extract_bytes(name, &package(entries), &Options::default()).unwrap()
 }
 
+/// Nested list items point to their enclosing item.
 #[test]
 fn odt_nested_list_items_link_to_parent_item() {
     let input = ODF.replace(
@@ -35,6 +39,7 @@ fn odt_nested_list_items_link_to_parent_item() {
     assert_eq!(doc.blocks[1].source.path.as_deref(), Some("list-level:2"));
 }
 
+/// `text:s` space runs expand and are capped.
 #[test]
 fn odt_text_space_count_expands_and_is_capped() {
     let input = ODF.replace(
@@ -45,6 +50,7 @@ fn odt_text_space_count_expands_and_is_capped() {
     assert_eq!(doc.blocks[0].text, format!("A   B{}C", " ".repeat(1000)));
 }
 
+/// A paragraph after a list is not linked to a list item.
 #[test]
 fn odt_paragraph_after_list_does_not_inherit_list_parent() {
     let input = ODF.replace(
@@ -57,6 +63,7 @@ fn odt_paragraph_after_list_does_not_inherit_list_parent() {
     assert_eq!(doc.blocks[1].parent_id, None);
 }
 
+/// `children_of` returns the nested items.
 #[test]
 fn children_of_returns_nested_items() {
     let input = ODF.replace(
@@ -71,6 +78,8 @@ fn children_of_returns_nested_items() {
     assert_eq!(children, vec!["B"]);
 }
 
+/// Formula objects become LaTeX, notes are separate paragraphs and numbered lists stay
+/// numbered.
 #[test]
 fn odt_formula_objects_footnotes_and_numbered_lists() {
     let content = r#"<office:document-content xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" xmlns:draw="urn:oasis:names:tc:opendocument:xmlns:drawing:1.0" xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0" xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0" xmlns:xlink="http://www.w3.org/1999/xlink"><office:automatic-styles><text:list-style style:name="L1"><text:list-level-style-number text:level="1" style:num-format="1"/></text:list-style></office:automatic-styles><office:body><office:text><text:p>Energy <draw:frame><draw:object xlink:href="./Formula-0/"/></draw:frame> holds.<text:note text:id="ftn1"><text:note-citation>1</text:note-citation><text:note-body><text:p>The note.</text:p></text:note-body></text:note></text:p><text:p><draw:frame><draw:object xlink:href="Formula-1/"/></draw:frame></text:p><text:list text:style-name="L1"><text:list-item><text:p>One</text:p></text:list-item></text:list></office:text></office:body></office:document-content>"#;
@@ -98,6 +107,7 @@ fn odt_formula_objects_footnotes_and_numbered_lists() {
     ));
 }
 
+/// The first table row becomes the header.
 #[test]
 fn odt_table_first_row_is_header() {
     let input = ODF.replace(
@@ -110,6 +120,7 @@ fn odt_table_first_row_is_header() {
     assert_eq!(doc.tables[0].rows.len(), 1);
 }
 
+/// An ODS text first row becomes the header; a row with numbers does not.
 #[test]
 fn ods_text_first_row_is_header_numbers_are_not() {
     let sheet = |rows: &str| {

@@ -1,7 +1,12 @@
+//! Spreadsheets: XLSX, XLSM, XLSB and XLS through calamine, and ODS from its content.xml, one
+//! table per sheet.
+
 use crate::{Cell, CellValue, Document, Error, Options, Result, SourceSpan, Table};
 use calamine::{Data, Reader, open_workbook_auto_from_rs};
 use std::io::Cursor;
 
+/// Reads every sheet of a workbook as a table of typed cell values with cached formula results;
+/// ODS packages go to `ods`.
 pub(crate) fn extract(doc: &mut Document, bytes: &[u8], options: &Options) -> Result<()> {
     if bytes.starts_with(b"PK") {
         let pkg = crate::package::Package::open(bytes, options)?;
@@ -111,6 +116,7 @@ pub(crate) fn extract(doc: &mut Document, bytes: &[u8], options: &Options) -> Re
     doc.warn("WORKBOOK_VALUES", "Values are parser-normalized, not lexical XML or formatted display; a first row of distinct text cells becomes the header, otherwise columns are named by letter; formulas use cached results, never recalculated. Styles, merges, visibility, comments and assets are omitted");
     Ok(())
 }
+
 /// A first row of distinct, non-empty text cells with data under it is the
 /// sheet's header; otherwise the columns keep their letters (A, B, ...).
 fn promote_header(table: &mut Table) {
@@ -136,6 +142,8 @@ fn promote_header(table: &mut Table) {
     table.columns = names;
     table.has_header = true;
 }
+
+/// The spreadsheet column name for a zero-based index (A, B, ..., Z, AA, ...).
 fn column_name(mut col: u32) -> String {
     let mut chars = Vec::new();
     loop {
@@ -284,6 +292,8 @@ pub(crate) fn ods(doc: &mut Document, bytes: &[u8], options: &Options) -> Result
     doc.warn("ODS_VALUES", "Lexical typed values and cached formula results retained; a first row of distinct text cells becomes the header, otherwise columns are named by letter; no formula evaluation. Styles, currency units, formatted display, merges/visibility and assets omitted. Trailing blank ranges trimmed; repetitions expanded within cell budget");
     Ok(())
 }
+
+/// A repetition count attribute (rows or columns repeated); it must be positive.
 fn repeat(node: roxmltree::Node<'_, '_>, ns: &str, name: &str) -> Result<usize> {
     let count = node
         .attribute((ns, name))

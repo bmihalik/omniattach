@@ -1,9 +1,12 @@
+//! Tests for the DOCX reader: headings from styles, lists, notes, text boxes, equations and
+//! tables.
 #![cfg(feature = "office")]
 use omniattach_documents::*;
 use std::io::{Cursor, Write};
 
 const DOC_NS: &str = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
 
+/// A ZIP package with the given members.
 fn package(entries: &[(&str, &str)]) -> Vec<u8> {
     let mut zip = zip::ZipWriter::new(Cursor::new(Vec::new()));
     for (name, text) in entries {
@@ -14,14 +17,17 @@ fn package(entries: &[(&str, &str)]) -> Vec<u8> {
     zip.finish().unwrap().into_inner()
 }
 
+/// Extracts a package built from `entries`.
 fn read(name: &str, entries: &[(&str, &str)]) -> Document {
     extract_bytes(name, &package(entries), &Options::default()).unwrap()
 }
 
+/// A `word/document.xml` with `body` inside.
 fn document(body: &str) -> String {
     format!(r#"<w:document xmlns:w="{DOC_NS}"><w:body>{body}</w:body></w:document>"#)
 }
 
+/// A style based on a heading style is a heading.
 #[test]
 fn docx_heading_inherits_level_through_based_on() {
     let styles = format!(
@@ -41,6 +47,7 @@ fn docx_heading_inherits_level_through_based_on() {
     assert_eq!(doc.blocks[0].text, "Inherited");
 }
 
+/// List items keep their level in the source path.
 #[test]
 fn docx_list_items_keep_level_in_source_path() {
     let body = document(
@@ -54,6 +61,7 @@ fn docx_list_items_keep_level_in_source_path() {
     assert_eq!(doc.blocks[0].source.path.as_deref(), Some("list-level:1"));
 }
 
+/// Notes, headers and footers come after the body.
 #[test]
 fn docx_footnotes_headers_and_footers_follow_body() {
     let body = document(r#"<w:p><w:r><w:t>Body</w:t></w:r></w:p>"#);
@@ -87,6 +95,7 @@ fn docx_footnotes_headers_and_footers_follow_body() {
     assert!(rest.contains(&("Footer text", Some("footer"))));
 }
 
+/// Numbered paragraphs use the numbering definition.
 #[test]
 fn docx_numbered_paragraphs_use_numbering_format() {
     let numbering = format!(
@@ -113,6 +122,7 @@ fn docx_numbered_paragraphs_use_numbering_format() {
     assert_eq!(doc.blocks[1].source.path.as_deref(), Some("list-level:1"));
 }
 
+/// Markers count and restart per list; the marker stays out of the text.
 #[test]
 fn docx_list_markers_count_and_restart() {
     let numbering = format!(
@@ -162,6 +172,7 @@ fn docx_list_markers_count_and_restart() {
     );
 }
 
+/// Text box paragraphs are separate blocks.
 #[test]
 fn docx_text_box_paragraphs_are_separate_blocks() {
     let body = document(
@@ -177,6 +188,7 @@ fn docx_text_box_paragraphs_are_separate_blocks() {
 
 const MATH_NS: &str = "http://schemas.openxmlformats.org/officeDocument/2006/math";
 
+/// Inline and display equations become LaTeX.
 #[test]
 fn docx_equations_become_latex() {
     let body = format!(
@@ -194,6 +206,7 @@ fn docx_equations_become_latex() {
     );
 }
 
+/// Merged cells keep their columns and the first row is the header.
 #[test]
 fn docx_tables_keep_merged_columns_and_header_row() {
     let cell = |text: &str, span: u8| {

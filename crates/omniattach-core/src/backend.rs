@@ -77,6 +77,7 @@ pub struct ExecutionContext {
 }
 
 impl ExecutionContext {
+    /// True once cancellation was requested for this job.
     pub fn is_cancelled(&self) -> bool {
         self.cancel.load(Ordering::Relaxed)
     }
@@ -93,12 +94,16 @@ pub struct StageOutput {
 }
 
 pub trait Backend: Send + Sync {
+    /// Static facts about the backend: id, accepted formats, profiles and priority.
     fn descriptor(&self) -> BackendDescriptor;
 
+    /// Checks whether the backend can run here (tools found, model present). The default
+    /// reports ready.
     fn probe_availability(&self) -> Availability {
         Availability::Ready { version_info: None }
     }
 
+    /// Runs the backend on one job and returns its stage output, or a diagnostic on failure.
     #[allow(clippy::result_large_err)]
     fn execute(
         &self,

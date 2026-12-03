@@ -1,3 +1,6 @@
+//! Private scratch workspaces for backend runs: a temporary directory holding a copy of the
+//! input, size limits, and checks that tool output stays inside it.
+
 use crate::{Asset, AssetKind, Error, Location, Manifest, Result, Source};
 use sha2::{Digest, Sha256};
 use std::{
@@ -14,7 +17,9 @@ pub struct Limits {
     pub artifact_bytes: u64,
     pub artifact_count: usize,
 }
+
 impl Default for Limits {
+    /// 512 MiB input and artifact budgets and at most 10,000 artifacts.
     fn default() -> Self {
         Self {
             input_bytes: 512 * 1024 * 1024,
@@ -29,7 +34,10 @@ pub struct Workspace {
     pub input: PathBuf,
     pub source: Source,
 }
+
 impl Workspace {
+    /// Creates a private temporary directory (optionally under `parent`) and copies the source
+    /// file into it within the input size limit.
     pub fn new(source: &Path, parent: Option<&Path>, limits: &Limits) -> Result<Self> {
         if !std::fs::metadata(source)?.is_file() {
             return Err(Error::InvalidInput("source is not a regular file".into()));
@@ -81,12 +89,19 @@ impl Workspace {
             source,
         })
     }
+
+    /// The workspace directory.
     pub fn root(&self) -> &Path {
         self.directory.path()
     }
+
+    /// Reads a file of the workspace by relative path, within the artifact size limit.
     pub fn read(&self, path: &str, limits: &Limits) -> Result<Vec<u8>> {
         read_bounded(&checked_file(self.root(), path)?, limits.artifact_bytes)
     }
+
+    /// Describes a produced file as an asset after checking that it is inside the workspace and
+    /// not empty.
     pub fn asset(
         &self,
         path: &str,
@@ -111,6 +126,9 @@ impl Workspace {
             location,
         })
     }
+
+    /// Checks the artifact count, unique names and total size, and turns the workspace into the
+    /// result bundle.
     pub fn finish(self, manifest: Manifest, limits: &Limits) -> Result<ArtifactBundle> {
         if manifest.assets.len() > limits.artifact_count {
             return Err(Error::Limit("artifact count".into()));
@@ -142,6 +160,8 @@ impl Workspace {
         })
     }
 }
+
+/// Reads a file, failing when it is larger than `limit` bytes.
 pub(crate) fn read_bounded(path: &Path, limit: u64) -> Result<Vec<u8>> {
     let file = File::open(path)?;
     let mut bytes = Vec::new();
@@ -151,6 +171,9 @@ pub(crate) fn read_bounded(path: &Path, limit: u64) -> Result<Vec<u8>> {
     }
     Ok(bytes)
 }
+
+/// Resolves a relative path inside `root`, rejecting absolute paths, `..`, symlinks and
+/// anything that is not a regular file.
 pub(crate) fn checked_file(root: &Path, relative: &str) -> Result<PathBuf> {
     let path = Path::new(relative);
     if relative.is_empty()
@@ -183,10 +206,14 @@ pub struct ArtifactBundle {
     pub manifest: Manifest,
     directory: TempDir,
 }
+
 impl ArtifactBundle {
+    /// The bundle directory.
     pub fn root(&self) -> &Path {
         self.directory.path()
     }
+
+    /// The path of the asset at `index` inside the bundle.
     pub fn asset_path(&self, index: usize) -> Result<PathBuf> {
         let asset = self
             .manifest
@@ -195,6 +222,7 @@ impl ArtifactBundle {
             .ok_or_else(|| Error::InvalidInput("asset index".into()))?;
         checked_file(self.root(), &asset.path)
     }
+
     /// Creates a new directory, copies only declared assets, then writes manifest.json.
     /// Refuses an existing destination. Not an atomic directory transaction.
     pub fn export(&self, destination: impl AsRef<Path>) -> Result<()> {

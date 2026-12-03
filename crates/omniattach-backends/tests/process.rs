@@ -1,13 +1,18 @@
+//! Tests for the process runner: argument passing, exit codes, timeouts, cancellation, output
+//! limits and environment handling.
 #![cfg(unix)]
 use omniattach_backends::*;
 use std::time::{Duration, Instant};
 
+/// Runs a `/bin/sh -c` script with the given options.
 fn execute(script: &str, options: &RunOptions) -> Result<ProcessOutput> {
     ProcessRunner.run(
         &CommandSpec::new("/bin/sh", "/tmp").args(["-c", script]),
         options,
     )
 }
+
+/// Stdout and stderr are both captured, and arguments are passed without shell expansion.
 #[test]
 fn captures_dual_streams_without_shell_expansion_of_arguments() {
     let scratch = tempfile::tempdir().unwrap();
@@ -27,6 +32,8 @@ fn captures_dual_streams_without_shell_expansion_of_arguments() {
     assert_eq!(result.stdout, b"output");
     assert_eq!(result.stderr, b"diagnostic");
 }
+
+/// A failing exit code and its stderr are reported.
 #[test]
 fn return_codes_and_stderr_are_preserved() {
     let error = execute("printf failure >&2; exit 7", &RunOptions::default()).unwrap_err();
@@ -34,6 +41,8 @@ fn return_codes_and_stderr_are_preserved() {
         matches!(error, Error::ProcessFailed { code:Some(7), stderr } if stderr.contains("failure"))
     );
 }
+
+/// A missing program is a spawn error.
 #[test]
 fn missing_program_is_an_explicit_spawn_error() {
     assert!(matches!(
@@ -44,6 +53,8 @@ fn missing_program_is_an_explicit_spawn_error() {
         Err(Error::Spawn { .. })
     ));
 }
+
+/// A timeout also kills a child process that keeps the pipes open after its parent exits.
 #[test]
 fn timeout_kills_descendant_holding_pipes_after_parent_exit() {
     let options = RunOptions {
@@ -57,6 +68,8 @@ fn timeout_kills_descendant_holding_pipes_after_parent_exit() {
     ));
     assert!(start.elapsed() < Duration::from_secs(2));
 }
+
+/// A timeout kills child processes before they can change files.
 #[test]
 fn timeout_kills_descendants_before_they_modify_files() {
     let scratch = tempfile::tempdir().unwrap();
@@ -74,12 +87,16 @@ fn timeout_kills_descendants_before_they_modify_files() {
     std::thread::sleep(Duration::from_millis(450));
     assert!(!scratch.path().join("survivor").exists());
 }
+
+/// A job cancelled before start never starts the program.
 #[test]
 fn cancelled_before_start_never_spawns() {
     let options = RunOptions::default();
     options.cancellation.cancel();
     assert!(matches!(execute("exit 0", &options), Err(Error::Cancelled)));
 }
+
+/// Cancellation stops a running program.
 #[test]
 fn cancellation_interrupts_running_process() {
     let options = RunOptions::default();
@@ -96,6 +113,8 @@ fn cancellation_interrupts_running_process() {
     thread.join().unwrap();
     assert!(start.elapsed() < Duration::from_secs(2));
 }
+
+/// The stdout and stderr limits are applied separately.
 #[test]
 fn stdout_limit_and_stderr_limit_are_independent() {
     let options = RunOptions {
@@ -115,6 +134,8 @@ fn stdout_limit_and_stderr_limit_are_independent() {
         Err(Error::Limit(_))
     ));
 }
+
+/// Large output on both streams at once does not deadlock.
 #[test]
 fn concurrent_large_streams_do_not_deadlock() {
     let options = RunOptions {
@@ -131,6 +152,8 @@ fn concurrent_large_streams_do_not_deadlock() {
     assert_eq!(output.stdout.len(), 100000);
     assert_eq!(output.stderr.len(), 100000);
 }
+
+/// Environment values are passed literally and stdin is closed.
 #[test]
 fn environment_override_is_literal_and_stdin_is_closed() {
     let mut command = CommandSpec::new("/bin/sh", "/tmp").args([
@@ -143,6 +166,8 @@ fn environment_override_is_literal_and_stdin_is_closed() {
     let output = ProcessRunner.run(&command, &RunOptions::default()).unwrap();
     assert_eq!(output.stdout_text().unwrap(), "two words; $(false)");
 }
+
+/// Output is decoded as UTF-8 only on request, and invalid UTF-8 is an error.
 #[test]
 fn utf8_decoding_is_explicit_and_strict() {
     let output = ProcessOutput {

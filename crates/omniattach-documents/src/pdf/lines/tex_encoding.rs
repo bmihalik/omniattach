@@ -83,6 +83,7 @@ static OMX: [&str; 128] = [
 mod tests {
     use super::*;
 
+    /// TeX math font codes decode to the right Unicode characters.
     #[test]
     fn math_fonts_decode_to_unicode() {
         assert_eq!(decode(table("CMMI10").unwrap(), &[0x0C, 0x3B, 0x78]), "β,x");

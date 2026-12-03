@@ -8,6 +8,7 @@ use crate::{
 };
 use std::io::Write;
 
+/// Library options for the PDF table commands from their flags (page, limits).
 #[cfg(feature = "documents")]
 fn options(args: &PdfTablesArgs) -> Result<omniattach::documents::Options> {
     if args.page == 0 {
@@ -35,6 +36,8 @@ pub(crate) fn apply_limits(
         .map_err(|e| CliError::usage(format!("limit out of range: {e}")))?;
     Ok(())
 }
+
+/// LIMIT_EXCEEDED for limit errors, INVALID_INPUT for the rest.
 #[cfg(feature = "documents")]
 fn map_error(error: omniattach::documents::Error) -> CliError {
     match error {
@@ -42,6 +45,8 @@ fn map_error(error: omniattach::documents::Error) -> CliError {
         other => CliError::input(other.to_string()),
     }
 }
+
+/// Writes the JSON result to stdout within the output size limit.
 #[cfg(feature = "documents")]
 fn emit<T: serde::Serialize>(
     value: &T,
@@ -63,6 +68,7 @@ fn emit<T: serde::Serialize>(
     out.write_all(&buffer)?;
     Ok(())
 }
+
 /// Render and OCR the selected page; returns the source SHA-256 and the page.
 #[cfg(feature = "table-ocr")]
 fn scan(
@@ -122,6 +128,8 @@ fn scan(
         },
     ))
 }
+
+/// `--ocr` needs the table-ocr feature.
 #[cfg(all(feature = "documents", not(feature = "table-ocr")))]
 fn no_ocr(args: &PdfTablesArgs) -> Result<()> {
     if args.ocr {
@@ -132,6 +140,7 @@ fn no_ocr(args: &PdfTablesArgs) -> Result<()> {
     Ok(())
 }
 
+/// `pdf-tables`: lists the table candidates of one page.
 pub(super) fn list(
     args: &PdfTablesArgs,
     pretty: bool,
@@ -173,6 +182,8 @@ pub(super) fn list(
         ))
     }
 }
+
+/// `pdf-table`: converts one candidate of a page to JSON, Markdown or CSV.
 pub(super) fn convert(
     args: &PdfTableArgs,
     pretty: bool,
@@ -416,6 +427,8 @@ fn math_body(latex: &str) -> &str {
     text
 }
 
+/// `pdf-equations`: rebuilds the equations of a PDF as LaTeX, optionally recognizing equation
+/// images with the formula worker.
 pub(super) fn equations(
     args: &PdfEquationsArgs,
     pretty: bool,
@@ -537,6 +550,7 @@ fn tables_markdown(set: &omniattach::documents::pdf_tables::PdfTableSet) -> Stri
     out
 }
 
+/// `pdf-tables-all`: every table of a page range, joined over page breaks.
 pub(super) fn all(
     args: &PdfTablesAllArgs,
     pretty: bool,

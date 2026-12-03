@@ -1,5 +1,8 @@
+//! Tests for ebook format handling: extensions, features and malformed files.
+
 use omniattach_documents::{Error, Format, Options, detect_format, extract_bytes};
 
+/// Ebook extensions are matched in any case.
 #[test]
 fn ebook_extensions_are_case_insensitive() {
     assert_eq!(detect_format("BOOK.MOBI").unwrap(), Format::Mobi);
@@ -7,6 +10,7 @@ fn ebook_extensions_are_case_insensitive() {
     assert_eq!(detect_format("BOOK.AZW3").unwrap(), Format::Azw3);
 }
 
+/// MOBI needs its feature.
 #[cfg(not(feature = "mobi"))]
 #[test]
 fn mobi_requires_its_feature() {
@@ -16,6 +20,7 @@ fn mobi_requires_its_feature() {
     ));
 }
 
+/// A broken MOBI is an error, not text.
 #[cfg(feature = "mobi")]
 #[test]
 fn malformed_mobi_is_not_treated_as_text() {
@@ -25,6 +30,7 @@ fn malformed_mobi_is_not_treated_as_text() {
     ));
 }
 
+/// AZW3 needs its feature.
 #[cfg(not(feature = "azw3"))]
 #[test]
 fn azw3_requires_its_feature() {
@@ -34,12 +40,14 @@ fn azw3_requires_its_feature() {
     ));
 }
 
+/// A broken EPUB is an error, not text.
 #[cfg(feature = "office")]
 #[test]
 fn malformed_epub_is_not_treated_as_text() {
     assert!(extract_bytes("book.epub", b"not a ZIP", &Options::default()).is_err());
 }
 
+/// The input limit is checked before parsing.
 #[test]
 fn input_limit_applies_before_ebook_parsing() {
     let mut options = Options::default();

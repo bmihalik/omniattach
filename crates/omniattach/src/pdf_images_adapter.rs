@@ -19,8 +19,12 @@ impl OmniAttachBuilder {
         )
     }
 }
+
 pub(crate) struct PdfImageConverter;
+
 impl Converter for PdfImageConverter {
+    /// Projects a PDF's text runs and images to Markdown with image files beside it. The only
+    /// option is `limits`.
     fn convert(
         &self,
         input: &StagedInput,
@@ -149,6 +153,8 @@ impl Converter for PdfImageConverter {
         Ok(data)
     }
 }
+
+/// Writes a new file (creating its folders); fails if it already exists.
 fn write_new(path: &Path, bytes: &[u8]) -> Result<()> {
     if let Some(parent) = path.parent() {
         fs::create_dir_all(parent)?;

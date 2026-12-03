@@ -65,6 +65,8 @@ pub(super) fn first_flow<'a>(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// An FDST table with the given flow ranges.
     fn table(ranges: &[(usize, usize)]) -> Vec<u8> {
         let mut bytes = b"FDST".to_vec();
         bytes.extend_from_slice(&12u32.to_be_bytes());
@@ -75,6 +77,8 @@ mod tests {
         }
         bytes
     }
+
+    /// The flow check accepts the length patterns of real Gutenberg books.
     #[test]
     fn reported_primary_and_total_length_patterns() {
         // Gutenberg KF8 files: the header declares the total of all flows.
@@ -86,6 +90,8 @@ mod tests {
             assert_eq!(skipped, 1);
         }
     }
+
+    /// Bad ranges, counts and totals are rejected.
     #[test]
     fn invalid_ranges_counts_and_totals_fail() {
         let data = [0; 10];
@@ -106,6 +112,8 @@ mod tests {
         assert!(first_flow(&data, 10, &fdst, 2, 1).is_err());
         assert!(first_flow(&data, 10, &fdst[..15], 2, 100).is_err());
     }
+
+    /// A KF8 book with a primary and a secondary flow and the given FDST reference.
     #[cfg(feature = "azw3")]
     fn fixture(fdst_index: u32, flow_count: u32, declared: usize) -> Vec<u8> {
         let primary = b"<p>Primary book text</p>";
@@ -137,6 +145,8 @@ mod tests {
         }
         bytes
     }
+
+    /// Only the primary flow is read, and a bad FDST reference fails.
     #[cfg(feature = "azw3")]
     #[test]
     fn library_projects_only_primary_and_rejects_invalid_reference() {

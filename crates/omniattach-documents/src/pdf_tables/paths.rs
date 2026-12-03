@@ -10,8 +10,10 @@ use lopdf::{Object, content::Content};
 
 pub(super) type Point = [f64; 2];
 pub(super) type Segment = (Point, Point);
+
 /// Axis-aligned rectangle `[x0, y0, x1, y1]`.
 pub(super) type Rect = [f64; 4];
+
 type Matrix = [f64; 6];
 
 const IDENTITY: Matrix = [1., 0., 0., 1., 0., 0.];
@@ -263,6 +265,7 @@ pub(super) fn scan(
     Ok(clips)
 }
 
+/// A PDF number as f64; anything else is an error.
 pub(super) fn number(o: &Object) -> Result<f64> {
     let n = match o {
         Object::Integer(v) => *v as f64,
@@ -275,6 +278,7 @@ pub(super) fn number(o: &Object) -> Result<f64> {
     Ok(n)
 }
 
+/// Applies a matrix to a point.
 fn transform(m: Matrix, p: Point) -> Point {
     [
         m[0] * p[0] + m[2] * p[1] + m[4],
@@ -282,6 +286,7 @@ fn transform(m: Matrix, p: Point) -> Point {
     ]
 }
 
+/// The product of two matrices.
 fn compose(a: Matrix, b: Matrix) -> Matrix {
     [
         a[0] * b[0] + a[1] * b[2],
@@ -349,6 +354,7 @@ pub(super) fn inside(a: Rect, b: Rect) -> bool {
 mod tests {
     use super::*;
 
+    /// The painting operations found in a content stream, for tests.
     fn paints(data: &[u8], clips: Clips) -> Result<Vec<(String, usize)>> {
         let mut out = Vec::new();
         scan(
@@ -363,6 +369,7 @@ mod tests {
         Ok(out)
     }
 
+    /// Transformations apply and graphics state is restored.
     #[test]
     fn applies_transforms_and_restores_state() {
         let content = Content::decode(b"q 2 0 0 2 5 7 cm 0 0 m 10 0 l S Q 0 0 m 10 0 l S").unwrap();
@@ -375,6 +382,7 @@ mod tests {
         assert_eq!(seen, vec![([5., 7.], [25., 7.]), ([0., 0.], [10., 0.])]);
     }
 
+    /// Strict mode rejects XObjects, clips and unbalanced save/restore.
     #[test]
     fn rejects_xobjects_clips_and_unbalanced_state() {
         assert!(paints(b"/F Do", Clips::Rectangles).is_err());
@@ -383,6 +391,7 @@ mod tests {
         assert!(paints(b"0 0 m 5 5 l 0 5 l h W n", Clips::Rectangles).is_err());
     }
 
+    /// Rectangular clips are tracked and not taken as paint.
     #[test]
     fn rectangular_clips_are_tracked_not_painted() {
         let content = Content::decode(b"0 0 100 100 re W n 10 10 20 20 re f").unwrap();
@@ -396,6 +405,7 @@ mod tests {
         assert_eq!(clip, Some([0., 0., 100., 100.]));
     }
 
+    /// Lenient mode skips clips and XObjects and tracks white paint.
     #[test]
     fn lenient_mode_skips_clips_and_xobjects_and_tracks_white() {
         let content =
@@ -410,6 +420,7 @@ mod tests {
         assert_eq!(seen, vec![true, false]);
     }
 
+    /// The operation limit is enforced.
     #[test]
     fn honors_operation_limit() {
         let mut options = Options::default();

@@ -1,6 +1,8 @@
+//! Test that PDF bookmarks become headings.
 #![cfg(feature = "pdf")]
 use omniattach_documents::*;
 
+/// A one-page PDF with a bookmark outline.
 fn pdf_with_outline() -> Vec<u8> {
     let objects = [
         "<< /Type /Catalog /Pages 2 0 R /Outlines 4 0 R >>",
@@ -30,6 +32,7 @@ fn pdf_with_outline() -> Vec<u8> {
     out
 }
 
+/// Bookmarks become headings with their page numbers.
 #[test]
 fn pdf_bookmarks_become_headings_with_page_numbers() {
     let doc = extract_bytes("a.pdf", &pdf_with_outline(), &Options::default()).unwrap();

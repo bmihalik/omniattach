@@ -20,9 +20,12 @@ pub use backends::{
 };
 
 impl OmniAttachBuilder {
+    /// Adds the `pdf-equations` route, running the configured formula worker as a local
+    /// process.
     pub fn with_pdf_equation_worker(self, config: EquationWorkerConfig) -> Result<Self> {
         self.with_pdf_equation_worker_runner(config, Arc::new(ProcessRunner))
     }
+
     /// Runner injection is for embedders/tests; implementations must honor limits.
     pub fn with_pdf_equation_worker_runner(
         self,
@@ -34,6 +37,7 @@ impl OmniAttachBuilder {
             .described("Explicit native PDF image equation recognition; configured local worker, image fallback; detected or explicit block selection"), EquationConverter { config, runner })
     }
 }
+
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Selection {
@@ -44,11 +48,16 @@ struct Selection {
     #[serde(default)]
     limits: Option<Value>,
 }
+
 struct EquationConverter {
     config: EquationWorkerConfig,
     runner: Arc<dyn Runner>,
 }
+
 impl Converter for EquationConverter {
+    /// Finds the equation images of a PDF (or the requested block ids), writes them to scratch
+    /// files, runs the formula worker once on all of them and returns the recognized LaTeX.
+    /// Needs external execution to be allowed.
     fn convert(
         &self,
         input: &StagedInput,

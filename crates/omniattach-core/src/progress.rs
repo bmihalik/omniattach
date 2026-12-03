@@ -34,12 +34,14 @@ pub struct Ratio {
 }
 
 impl Ratio {
+    /// Completed share in 0.0..=1.0, or None when the total is unknown.
     pub fn fraction(&self) -> Option<f32> {
         self.total
             .filter(|&t| t > 0)
             .map(|t| ((self.completed as f64 / t as f64).clamp(0.0, 1.0)) as f32)
     }
 
+    /// Completed share in percent, or None when the total is unknown.
     pub fn percent(&self) -> Option<f32> {
         self.fraction().map(|f| f * 100.0)
     }
@@ -59,26 +61,34 @@ pub struct ProgressSnapshot {
 }
 
 pub trait ProgressSink: Send + Sync {
+    /// Receives one progress snapshot.
     fn on_progress(&self, snapshot: ProgressSnapshot);
+
+    /// Receives one warning or error raised during a stage.
     fn on_diagnostic(&self, diagnostic: Diagnostic);
 }
 
 pub struct NoopProgressSink;
 
 impl ProgressSink for NoopProgressSink {
+    /// Drops the snapshot.
     fn on_progress(&self, _: ProgressSnapshot) {}
+
+    /// Drops the diagnostic.
     fn on_diagnostic(&self, _: Diagnostic) {}
 }
 
 pub struct NdjsonStderrSink;
 
 impl ProgressSink for NdjsonStderrSink {
+    /// Writes the snapshot to stderr as one JSON line.
     fn on_progress(&self, snapshot: ProgressSnapshot) {
         if let Ok(line) = serde_json::to_string(&snapshot) {
             eprintln!("{line}");
         }
     }
 
+    /// Writes the diagnostic to stderr as one JSON line.
     fn on_diagnostic(&self, diagnostic: Diagnostic) {
         if let Ok(line) = serde_json::to_string(&diagnostic) {
             eprintln!("{line}");
@@ -102,6 +112,8 @@ pub struct StageReporter {
 }
 
 impl StageReporter {
+    /// A reporter for one stage of a job. `base_weight` and `stage_weight` place this stage
+    /// inside the overall 0..1 progress.
     #[allow(clippy::too_many_arguments)]
     pub fn new(
         sink: Arc<dyn ProgressSink>,
@@ -129,15 +141,20 @@ impl StageReporter {
         }
     }
 
+    /// Sets the number of units the stage will process.
     pub fn set_total(&self, total: u64) {
         self.total.store(total, Ordering::Relaxed);
     }
 
+    /// Adds `delta` completed units and reports progress.
     pub fn inc(&self, delta: u64) {
         let current = self.completed.fetch_add(delta, Ordering::Relaxed) + delta;
         self.update(current);
     }
 
+    /// Records the completed unit count and emits a snapshot at most every 100 ms or 1%, and
+    /// always on completion. The snapshot carries the overall ratio, rate and estimated time
+    /// left.
     pub fn update(&self, completed: u64) {
         self.completed.store(completed, Ordering::Relaxed);
         let total = self.total.load(Ordering::Relaxed);
@@ -187,6 +204,7 @@ impl StageReporter {
         });
     }
 
+    /// Sends a warning diagnostic tagged with this stage.
     pub fn warn(&self, code: &str, message: impl Into<String>, span: Option<SourceSpan>) {
         self.sink.on_diagnostic(Diagnostic {
             code: code.into(),

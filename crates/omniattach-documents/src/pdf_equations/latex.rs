@@ -11,6 +11,7 @@ pub(super) fn render(nodes: &[Node]) -> String {
     out.trim().to_string()
 }
 
+/// Appends a LaTeX token, with a space after a command that would run into a letter.
 fn push(out: &mut String, token: &str) {
     if token.is_empty() {
         return;
@@ -26,6 +27,8 @@ fn push(out: &mut String, token: &str) {
     out.push_str(token);
 }
 
+/// The LaTeX of nodes as a script or argument: a single letter or digit as is, anything else in
+/// braces.
 fn group(nodes: &[Node]) -> String {
     let body = render(nodes);
     let single = {
@@ -35,6 +38,8 @@ fn group(nodes: &[Node]) -> String {
     if single { body } else { format!("{{{body}}}") }
 }
 
+/// Writes the LaTeX of one layout node: symbols, words, scripts, fractions, roots, accents,
+/// delimiters, braces and row stacks.
 fn node_into(node: &Node, out: &mut String) {
     match node {
         Node::Sym(text, style) => {
@@ -153,6 +158,7 @@ pub(super) fn aligned(rows: &[Vec<Node>]) -> String {
 mod tests {
     use super::*;
 
+    /// Letters, digits and Greek letters map to LaTeX in each style.
     #[test]
     fn maps_alphanumerics_greek_and_styles() {
         assert_eq!(symbol('𝑥', Style::Italic), "x");
@@ -165,6 +171,7 @@ mod tests {
         assert_eq!(symbol('−', Style::Upright), "-");
     }
 
+    /// A command followed by a letter gets a space.
     #[test]
     fn commands_are_separated_from_letters() {
         let nodes = [

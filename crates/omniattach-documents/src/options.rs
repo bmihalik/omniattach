@@ -1,3 +1,6 @@
+//! Extraction options: work limits, encoding and CSV settings, de-hyphenation, the PDF element
+//! switches, table joining, OCR and formula callbacks and the XML mapping.
+
 use crate::xml::XmlTableSpec;
 use std::sync::Arc;
 
@@ -20,7 +23,10 @@ pub struct Limits {
     /// Path segments and rules per PDF page (tables, equation rules).
     pub pdf_path_segments: usize,
 }
+
 impl Default for Limits {
+    /// Limits sized for ordinary documents (64 MiB input, 256 MiB unpacked, 10,000 archive
+    /// entries, and so on).
     fn default() -> Self {
         Self {
             input_bytes: 64 * 1024 * 1024,
@@ -34,6 +40,7 @@ impl Default for Limits {
         }
     }
 }
+
 /// When PDF tables on consecutive pages are joined (`pdf_tables`,
 /// `pdf-tables-all` and PDF conversion). The defaults are tuned on
 /// book and journal layouts; every rule can be loosened or tightened.
@@ -59,6 +66,7 @@ pub struct PdfTableJoin {
 }
 
 impl Default for PdfTableJoin {
+    /// Joining on, 5% column tolerance, only page furniture allowed between the parts.
     fn default() -> Self {
         Self {
             enabled: true,
@@ -124,27 +132,35 @@ pub enum SplitRows {
 
 /// Recognizes one image-only PDF page, receiving its one-based number.
 pub type PdfOcrFn = dyn Fn(u32) -> crate::Result<String> + Send + Sync;
+
 #[derive(Clone)]
 pub struct PdfOcr(pub Arc<PdfOcrFn>);
+
 impl std::fmt::Debug for PdfOcr {
+    /// Shows only the type; the callback cannot be printed.
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.write_str("PdfOcr(..)")
     }
 }
+
 /// Renders and recognizes one image-only PDF page (one-based number): the
 /// grey raster and its OCR words. Lets PDF conversion find tables on it.
 #[cfg(feature = "pdf")]
 pub type PdfOcrPageFn =
     dyn Fn(u32) -> crate::Result<crate::pdf_tables::ocr::PdfTableOcrPage> + Send + Sync;
+
 #[cfg(feature = "pdf")]
 #[derive(Clone)]
 pub struct PdfOcrPage(pub Arc<PdfOcrPageFn>);
+
 #[cfg(feature = "pdf")]
 impl std::fmt::Debug for PdfOcrPage {
+    /// Shows only the type; the callback cannot be printed.
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.write_str("PdfOcrPage(..)")
     }
 }
+
 /// One equation image for [`PdfFormula`]: PNG or JPEG bytes.
 #[derive(Debug, Clone)]
 pub struct PdfFormulaImage {
@@ -153,18 +169,23 @@ pub struct PdfFormulaImage {
     pub media_type: String,
     pub bytes: Vec<u8>,
 }
+
 /// Recognizes equation images in one batch; per image, LaTeX or an error
 /// message, in input order.
 pub type PdfFormulaFn = dyn Fn(&[PdfFormulaImage]) -> crate::Result<Vec<std::result::Result<String, String>>>
     + Send
     + Sync;
+
 #[derive(Clone)]
 pub struct PdfFormula(pub Arc<PdfFormulaFn>);
+
 impl std::fmt::Debug for PdfFormula {
+    /// Shows only the type; the callback cannot be printed.
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.write_str("PdfFormula(..)")
     }
 }
+
 #[derive(Debug, Clone)]
 pub struct Options {
     pub limits: Limits,
@@ -198,7 +219,10 @@ pub struct Options {
     /// `pdf_equations`. Default none: they stay images.
     pub pdf_formula: Option<PdfFormula>,
 }
+
 impl Default for Options {
+    /// Default limits, automatic encoding, CSV with a header row, tables, equations and inline
+    /// math on, no callbacks.
     fn default() -> Self {
         Self {
             limits: Limits::default(),

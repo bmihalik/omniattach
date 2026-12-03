@@ -1,4 +1,8 @@
+//! Tests for how image blocks render in Markdown.
+
 use omniattach_documents::*;
+
+/// A document with one image block whose asset file is `path`.
 fn document(path: &str) -> Document {
     use sha2::{Digest, Sha256};
     let mut d = extract_bytes("empty.md", b"", &Options::default()).unwrap();
@@ -31,6 +35,8 @@ fn document(path: &str) -> Document {
     });
     d
 }
+
+/// An image block renders as an image link.
 #[test]
 fn typed_image_renders_as_link_not_escaped_prose() {
     let d = document("images/book-12345678-fe-000001.png");
@@ -43,6 +49,8 @@ fn typed_image_renders_as_link_not_escaped_prose() {
     assert_eq!(json["blocks"][0]["kind"]["type"], "image");
     assert_eq!(json["blocks"][0]["kind"]["asset_id"], "asset-1");
 }
+
+/// Paths and alt text are escaped for their place.
 #[test]
 fn image_urls_and_alt_labels_are_escaped_in_their_own_contexts() {
     let mut d = document("images/a (b)#.png");
@@ -52,6 +60,8 @@ fn image_urls_and_alt_labels_are_escaped_in_their_own_contexts() {
         "![a \\[label\\] second line](images/a%20%28b%29%23.png)\n"
     );
 }
+
+/// Missing or unsafe assets never give broken links.
 #[test]
 fn missing_or_unsafe_assets_never_produce_broken_image_links() {
     for path in [
@@ -70,6 +80,8 @@ fn missing_or_unsafe_assets_never_produce_broken_image_links() {
     d.assets.clear();
     assert!(d.to_markdown().starts_with("Image unavailable:"));
 }
+
+/// Normal text never turns into an image link.
 #[test]
 fn ordinary_markdown_rendering_stays_semantic_and_does_not_turn_text_into_images() {
     let d = extract_bytes("a.txt", b"![not an image](file.png)", &Options::default()).unwrap();

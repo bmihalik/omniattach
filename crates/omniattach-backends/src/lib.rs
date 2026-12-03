@@ -1,16 +1,28 @@
 //! Opt-in local external-tool adapters. Registration never starts a tool.
 mod backend;
+
 mod custom;
+
 mod documents;
+
 mod error;
+
 pub mod formula_worker;
+
 mod layout;
+
 mod media;
+
 mod model;
+
 mod parsers;
+
 mod pdf_ocr;
+
 mod process;
+
 mod transcription;
+
 mod workspace;
 
 pub use backend::*;

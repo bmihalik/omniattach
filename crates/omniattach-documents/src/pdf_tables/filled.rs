@@ -11,8 +11,10 @@ use lopdf::content::Content;
 
 /// Join/alignment tolerance between ruling pieces (PDF units).
 pub(super) const JOIN: f64 = 0.8;
+
 /// A ruling is at most this thick and at least `MIN_ASPECT` times longer.
 const MAX_THICKNESS: f64 = 2.0;
+
 const MIN_ASPECT: f64 = 3.0;
 const MAX_RULINGS: usize = 4096;
 
@@ -93,10 +95,12 @@ pub(super) fn discover(
     Ok((grids, open))
 }
 
+/// The last value of an axis.
 pub(super) fn last(axis: &[f64]) -> f64 {
     axis[axis.len() - 1]
 }
 
+/// The line a thin filled rectangle draws, if it is thin and long enough.
 fn ruling(r: Rect) -> Option<Line> {
     let (w, h) = (r[2] - r[0], r[3] - r[1]);
     if h <= MAX_THICKNESS && w >= MIN_ASPECT * h && w > 2. * JOIN {
@@ -168,6 +172,8 @@ pub(super) fn horizontal_groups(lines: &[Line]) -> Vec<Vec<Line>> {
     groups
 }
 
+/// Grids from closed bands of horizontal and vertical rulings; a full-width section row splits
+/// the table.
 fn closed_bands(lines: &[Line], page: u32, options: &Options) -> Result<Vec<PdfTableGrid>> {
     let mut output = Vec::new();
     let push = |pending: &mut Option<(Vec<f64>, Vec<f64>)>,
@@ -263,6 +269,7 @@ pub(super) fn sort_top_down(grids: &mut [PdfTableGrid]) {
 mod tests {
     use super::*;
 
+    /// A content stream drawing a table with thin filled rectangles and a section row.
     fn filled() -> String {
         let mut s = String::from("0 0 100 100 re W n ");
         for y in [10, 30, 50, 70] {
@@ -274,10 +281,12 @@ mod tests {
         s + "40 10 0.5 40 re f "
     }
 
+    /// The grids found in a content stream.
     fn find(text: &str, options: &Options) -> Result<Vec<PdfTableGrid>> {
         discover(&Content::decode(text.as_bytes()).unwrap(), 1, options).map(|(g, _)| g)
     }
 
+    /// A section heading row splits the table without inventing a column divider.
     #[test]
     fn splits_section_heading_without_inventing_divider() {
         let g = find(&filled(), &Options::default()).unwrap();
@@ -286,6 +295,7 @@ mod tests {
         assert_eq!((g[1].x_boundaries.len(), g[1].y_boundaries.len()), (3, 3));
     }
 
+    /// Cut borders, complex clips and mixed strokes are rejected.
     #[test]
     fn rejects_cut_border_complex_clip_and_mixed_strokes() {
         for text in [
@@ -297,6 +307,7 @@ mod tests {
         }
     }
 
+    /// Duplicate rectangles do not give duplicate tables.
     #[test]
     fn duplicate_rectangles_do_not_duplicate_tables() {
         let s = filled();
@@ -307,6 +318,7 @@ mod tests {
         );
     }
 
+    /// The limits are enforced.
     #[test]
     fn honors_limits() {
         let mut o = Options::default();

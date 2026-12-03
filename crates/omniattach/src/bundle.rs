@@ -1,3 +1,6 @@
+//! The result of a facade conversion: source identity, manifest, payloads, warnings and the
+//! artifact files, with safe export to a new directory.
+
 use crate::{Error, Format, Goal, JobContext, Result, Route};
 use serde::{Deserialize, Serialize};
 #[cfg(feature = "backends")]
@@ -7,27 +10,32 @@ use std::{
     path::{Component, Path, PathBuf},
 };
 use tempfile::TempDir;
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SourceIdentity {
     pub name: String,
     pub bytes: u64,
     pub sha256: String,
 }
+
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct Payload {
     pub schema: String,
     pub value: serde_json::Value,
 }
+
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 pub struct Warning {
     pub code: String,
     pub message: String,
 }
+
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct TextFragment {
     pub text: String,
     pub location: serde_json::Value,
 }
+
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct Artifact {
     pub path: String,
@@ -35,6 +43,7 @@ pub struct Artifact {
     pub bytes: u64,
     pub location: serde_json::Value,
 }
+
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct FacadeManifest {
     pub schema_version: String,
@@ -48,18 +57,23 @@ pub struct FacadeManifest {
     pub artifacts: Vec<Artifact>,
     pub warnings: Vec<Warning>,
 }
+
 impl FacadeManifest {
+    /// The manifest as indented JSON.
     pub fn to_json(&self) -> Result<String> {
         Ok(serde_json::to_string_pretty(self)?)
     }
 }
+
 #[derive(Debug, Clone)]
 pub struct PendingArtifact {
     pub path: String,
     pub media_type: String,
     pub location: serde_json::Value,
 }
+
 impl PendingArtifact {
+    /// An artifact to write at `path` with `media_type`, with no location.
     pub fn new(path: impl Into<String>, media_type: impl Into<String>) -> Self {
         Self {
             path: path.into(),
@@ -67,11 +81,14 @@ impl PendingArtifact {
             location: serde_json::Value::Null,
         }
     }
+
+    /// Attaches a source location (page, sheet, time) to the artifact.
     pub fn located(mut self, location: serde_json::Value) -> Self {
         self.location = location;
         self
     }
 }
+
 #[derive(Debug, Clone, Default)]
 pub struct ConversionData {
     pub text: Vec<TextFragment>,
@@ -79,7 +96,9 @@ pub struct ConversionData {
     pub artifacts: Vec<PendingArtifact>,
     pub warnings: Vec<Warning>,
 }
+
 impl ConversionData {
+    /// Adds a JSON payload with its schema name.
     pub fn payload(mut self, schema: impl Into<String>, value: impl Serialize) -> Result<Self> {
         self.payloads.push(Payload {
             schema: schema.into(),
@@ -87,6 +106,8 @@ impl ConversionData {
         });
         Ok(self)
     }
+
+    /// Adds a warning with a stable code.
     pub fn warn(&mut self, code: impl Into<String>, message: impl Into<String>) {
         self.warnings.push(Warning {
             code: code.into(),
@@ -94,6 +115,9 @@ impl ConversionData {
         });
     }
 }
+
+/// Resolves an artifact path inside `root`, rejecting absolute paths, `..`, backslashes and
+/// symlinks.
 pub(crate) fn relative_file(root: &Path, path: &str) -> Result<PathBuf> {
     if path.is_empty()
         || path.contains('\\')
@@ -119,6 +143,9 @@ pub(crate) fn relative_file(root: &Path, path: &str) -> Result<PathBuf> {
     }
     Ok(file)
 }
+
+/// Checks the produced artifacts against the export limits (count, total bytes, unique names)
+/// and describes each with its size and SHA-256.
 pub(crate) fn validate_artifacts(
     output: &Path,
     pending: &[PendingArtifact],
@@ -157,32 +184,45 @@ pub(crate) fn validate_artifacts(
     }
     Ok(artifacts)
 }
+
 /// Owns scratch data; declared artifacts survive until drop or export.
 #[derive(Debug)]
 pub struct FacadeBundle {
     manifest: FacadeManifest,
     directory: TempDir,
 }
+
 impl FacadeBundle {
+    /// A bundle owning its temporary directory.
     pub(crate) fn new(manifest: FacadeManifest, directory: TempDir) -> Self {
         Self {
             manifest,
             directory,
         }
     }
+
+    /// The manifest, for the engine to complete.
     pub(crate) fn manifest_mut(&mut self) -> &mut FacadeManifest {
         &mut self.manifest
     }
+
+    /// Deletes the bundle directory now.
     pub(crate) fn discard(self) -> Result<()> {
         self.directory.close()?;
         Ok(())
     }
+
+    /// The conversion manifest.
     pub fn manifest(&self) -> &FacadeManifest {
         &self.manifest
     }
+
+    /// The directory holding the artifact files.
     pub fn root(&self) -> PathBuf {
         self.directory.path().join("out")
     }
+
+    /// The file of the artifact at `index`.
     pub fn artifact_path(&self, index: usize) -> Result<PathBuf> {
         let artifact = self
             .manifest
@@ -191,6 +231,8 @@ impl FacadeBundle {
             .ok_or_else(|| Error::InvalidOutput("artifact index".into()))?;
         relative_file(&self.root(), &artifact.path)
     }
+
+    /// The payload with schema name `schema`, if present.
     pub fn payload(&self, schema: &str) -> Option<&serde_json::Value> {
         self.manifest
             .payloads
@@ -198,6 +240,8 @@ impl FacadeBundle {
             .find(|p| p.schema == schema)
             .map(|p| &p.value)
     }
+
+    /// All text units joined, separated by blank lines.
     pub fn plain_text(&self) -> String {
         self.manifest
             .text
@@ -206,6 +250,7 @@ impl FacadeBundle {
             .collect::<Vec<_>>()
             .join("\n\n")
     }
+
     /// Export declared assets and manifest to a NEW directory; synchronous, not atomic.
     pub fn export(&self, destination: impl AsRef<Path>) -> Result<()> {
         let destination = destination.as_ref();
@@ -237,6 +282,9 @@ impl FacadeBundle {
         result
     }
 }
+
+/// Copies a regular file within `limit` bytes, checking cancellation and the deadline while
+/// copying.
 #[cfg(feature = "backends")]
 pub(crate) fn copy_checked(
     source: &Path,

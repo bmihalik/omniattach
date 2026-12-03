@@ -1,3 +1,6 @@
+//! Tests for the `pdf-tables`, `pdf-table` and `pdf-tables-all` commands: argument parsing,
+//! output formats, size caps and errors.
+
 use clap::Parser;
 use omniattach_cli::{
     Runtime,
@@ -5,6 +8,8 @@ use omniattach_cli::{
     dispatch,
     service::InspectionOnlyEngine,
 };
+
+/// Page and candidate are parsed and JSON is the default output.
 #[test]
 fn parses_explicit_selection_and_default_json() {
     let cli = Cli::try_parse_from([
@@ -24,11 +29,15 @@ fn parses_explicit_selection_and_default_json() {
     assert_eq!(args.candidate, 3);
     assert_eq!(args.output_format, TableOutputFormat::Json);
 }
+
+/// `--page` is required and starts at 1.
 #[test]
 fn requires_page_and_rejects_zero_page() {
     assert!(Cli::try_parse_from(["omniattach", "pdf-tables", "input.pdf"]).is_err());
     assert!(Cli::try_parse_from(["omniattach", "pdf-tables", "input.pdf", "--page", "0"]).is_err());
 }
+
+/// Candidate 0 is a usage error and prints nothing.
 #[test]
 fn zero_candidate_is_usage_error_without_stdout() {
     let cli = Cli::try_parse_from([
@@ -46,6 +55,8 @@ fn zero_candidate_is_usage_error_without_stdout() {
     assert_eq!(error.code, "INVALID_ARGUMENT");
     assert!(out.is_empty());
 }
+
+/// `--pages` accepts single pages and ranges and rejects bad ones.
 #[test]
 fn tables_all_parses_page_ranges() {
     let parse = |extra: &[&str]| {
@@ -111,6 +122,8 @@ fn tables_all_parses_page_ranges() {
         assert!(parse(&["--pages", bad]).is_err(), "{bad}");
     }
 }
+
+/// A build without the documents feature reports the commands as unsupported.
 #[cfg(not(feature = "documents"))]
 #[test]
 fn missing_documents_is_explicitly_unsupported() {
@@ -132,6 +145,7 @@ mod binary {
     const TEXT: &str = "BT /F1 10 Tf 1 0 0 1 60 140 Tm (Name) Tj 1 0 0 1 160 140 Tm (Value) Tj 1 0 0 1 60 110 Tm (Alpha) Tj 1 0 0 1 160 110 Tm (42) Tj ET\n";
     const EXPECTED: &str = "| Name | Value |\n| --- | --- |\n| Alpha | 42 |\n";
 
+    /// A one-page PDF with `content` as its page stream.
     fn pdf(content: &str) -> Vec<u8> {
         let objects = [
             "<< /Type /Catalog /Pages 2 0 R >>".to_owned(),
@@ -163,6 +177,7 @@ mod binary {
     }
 
     impl Fixture {
+        /// Writes the PDF to a temporary file with spaces in its name.
         fn new(content: &str) -> Self {
             let dir = tempfile::tempdir().unwrap();
             let path = dir.path().join("table with spaces.pdf");
@@ -170,6 +185,7 @@ mod binary {
             Self { dir, path }
         }
 
+        /// Runs `command` on the fixture's page 1 with `extra` flags.
         fn run(&self, command: &str, extra: &[&str]) -> Output {
             Command::new(env!("CARGO_BIN_EXE_omniattach"))
                 .arg(command)
@@ -182,6 +198,7 @@ mod binary {
         }
     }
 
+    /// Asserts success and returns stdout.
     fn success(output: &Output) -> String {
         assert!(
             output.status.success(),
@@ -195,6 +212,7 @@ mod binary {
         String::from_utf8(output.stdout.clone()).unwrap()
     }
 
+    /// Asserts failure with the error `code` and `exit_code`.
     fn failure(output: &Output, code: &str, exit_code: i32) {
         assert_eq!(
             output.status.code(),
@@ -212,6 +230,7 @@ mod binary {
         assert_eq!(error["exit_code"], exit_code);
     }
 
+    /// A ruled table is listed and converted to JSON and Markdown.
     #[test]
     fn lists_and_converts_with_json_and_markdown_output() {
         let f = Fixture::new(&format!("{GRID}{TEXT}"));
@@ -236,6 +255,7 @@ mod binary {
         assert_eq!(markdown, EXPECTED);
     }
 
+    /// `pdf-tables-all` prints every table as JSON and Markdown.
     #[test]
     fn tables_all_lists_every_table_as_json_and_markdown() {
         let f = Fixture::new(&format!("{GRID}{TEXT}"));
@@ -282,6 +302,7 @@ mod binary {
         failure(&run(&["--max-output-bytes", "10"]), "LIMIT_EXCEEDED", 6);
     }
 
+    /// Input and output size caps fail without printing partial output.
     #[test]
     fn output_and_input_caps_fail_without_partial_output() {
         let f = Fixture::new(&format!("{GRID}{TEXT}"));
@@ -322,6 +343,7 @@ mod binary {
         );
     }
 
+    /// Bad selections and unsupported content give JSON errors.
     #[test]
     fn invalid_selection_and_unsupported_content_are_structured_errors() {
         let f = Fixture::new(&format!("{GRID}{TEXT}"));
@@ -349,6 +371,7 @@ mod binary {
         );
     }
 
+    /// A clipped table is still found by the layout detector.
     #[test]
     fn clipped_page_falls_back_to_the_layout_detector() {
         let clipped = Fixture::new(&format!("0 0 600 600 re W n\n{GRID}{TEXT}"));
@@ -390,6 +413,7 @@ mod binary {
         assert!(markdown.contains("| Flak Armor | Heavy | 6 damage resistance | -2 | 500 |"));
     }
 
+    /// The commands create no files.
     #[test]
     fn commands_write_nothing() {
         let f = Fixture::new(&format!("{GRID}{TEXT}"));

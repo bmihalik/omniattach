@@ -21,10 +21,13 @@ pub(super) struct Table {
 
 /// Text taller than this many `h` (e.g. perpendicular text) does not form lines.
 const TALL: f64 = 2.5;
+
 /// Horizontal gap, in `h`, that separates phrases: evidence of a table.
 const COLUMN_GAP: f64 = 0.75;
+
 /// Smaller gap, in `h`, that may still separate dense (numeric) columns.
 const TIGHT_GAP: f64 = 0.5;
+
 /// Detector tuning that differs between native text and OCR words.
 #[derive(Clone, Copy)]
 pub(super) struct Params {
@@ -35,6 +38,7 @@ pub(super) struct Params {
 
 pub(super) const NATIVE: Params = Params { row_gap: 0.7 };
 pub(super) const OCR: Params = Params { row_gap: 1.2 };
+
 /// Rules of one table share their extent at least this much.
 const SAME_EXTENT: f64 = 0.9;
 
@@ -98,6 +102,7 @@ pub(super) fn tables(rules: &[Rule], boxes: &[Box4], params: Params) -> Vec<Tabl
     out
 }
 
+/// The median of the positive finite values, if any.
 fn median(values: impl Iterator<Item = f64>) -> Option<f64> {
     let mut v: Vec<f64> = values.filter(|n| n.is_finite() && *n > 0.0).collect();
     if v.is_empty() {
@@ -107,6 +112,7 @@ fn median(values: impl Iterator<Item = f64>) -> Option<f64> {
     Some(v[v.len() / 2])
 }
 
+/// True when two tables' areas overlap.
 fn overlaps(a: &Table, b: &Table) -> bool {
     let (ax, ay, bx, by) = (&a.xs, &a.ys, &b.xs, &b.ys);
     ax[0] < bx[bx.len() - 1]
@@ -178,6 +184,7 @@ fn groups(rules: &[Rule]) -> Vec<Vec<Rule>> {
     groups
 }
 
+/// The centre of a box.
 fn centre(b: &Box4) -> [f64; 2] {
     [(b[0] + b[2]) / 2.0, (b[1] + b[3]) / 2.0]
 }
@@ -228,6 +235,8 @@ fn lines(boxes: &[Box4], h: f64) -> Vec<Line> {
     out
 }
 
+/// True when a vertical rule crosses the band between `left` and `right` over at least half its
+/// height.
 fn crossed(vertical: &[Rule], left: f64, right: f64, bottom: f64, top: f64, h: f64) -> bool {
     vertical.iter().any(|v| {
         v.at > left + h
@@ -236,6 +245,7 @@ fn crossed(vertical: &[Rule], left: f64, right: f64, bottom: f64, top: f64, h: f
     })
 }
 
+/// The bands between consecutive horizontal rules, each with its text lines.
 fn bands(
     group: &[Rule],
     left: f64,
@@ -303,6 +313,9 @@ fn segments(bands: Vec<Band>) -> Vec<Vec<Band>> {
         .collect()
 }
 
+/// Builds a table from bands between rules: drops captions and notes, finds the columns from
+/// whitespace or vertical rules and the rows from text lines; None when it does not look like a
+/// table.
 fn table(
     mut segment: &[Band],
     left: f64,
@@ -365,6 +378,7 @@ fn table(
     (evidence && xs.len() >= 3).then_some(Table { xs, ys })
 }
 
+/// True for a band holding one line that crosses the column gaps (a caption or note).
 fn caption(band: &Band, xs: &[f64], h: f64) -> bool {
     band.lines.len() == 1
         && band.lines[0].pieces.len() <= 2
@@ -588,6 +602,7 @@ fn rows(segment: &[Band], xs: &[f64], h: f64, params: Params) -> Vec<f64> {
 mod tests {
     use super::*;
 
+    /// A horizontal test rule.
     fn h(at: f64, from: f64, to: f64) -> Rule {
         Rule {
             horizontal: true,
@@ -597,10 +612,12 @@ mod tests {
         }
     }
 
+    /// A test text box at a position with a width.
     fn cell(x: f64, y: f64, w: f64) -> Box4 {
         [x, y, x + w, y + 8.]
     }
 
+    /// In a booktabs table the columns come from whitespace and the rows from the text lines.
     #[test]
     fn booktabs_columns_from_whitespace_rows_from_lines() {
         let rules = [h(100., 0., 200.), h(88., 0., 200.), h(40., 0., 200.)];
@@ -616,6 +633,7 @@ mod tests {
         assert_eq!(t[0].ys.len(), 6, "{:?}", t[0].ys);
     }
 
+    /// Prose between two rules is not a table.
     #[test]
     fn prose_between_rules_is_not_a_table() {
         let rules = [h(100., 0., 200.), h(40., 0., 200.)];
@@ -625,6 +643,7 @@ mod tests {
         assert!(tables(&rules, &boxes, NATIVE).is_empty());
     }
 
+    /// Cells with several lines stay in one row.
     #[test]
     fn multi_line_cells_stay_in_one_row() {
         let rules = [h(100., 0., 200.), h(88., 0., 200.), h(40., 0., 200.)];
@@ -641,6 +660,7 @@ mod tests {
         assert_eq!(t[0].ys.len(), 4, "{:?}", t[0].ys);
     }
 
+    /// Vertical rules set the columns.
     #[test]
     fn vertical_rules_define_columns() {
         let rules = [

@@ -1,8 +1,12 @@
+//! Tests for the Hugging Face model store: offline use of the cache, validation, corruption and
+//! limits.
 #![cfg(feature = "backends")]
 use hf_hub::{Cache, Repo, RepoType};
 use omniattach::{Error, model_store::*};
 use sha2::{Digest, Sha256};
 use std::fs;
+
+/// A one-file model specification.
 fn spec() -> HubModelSpec {
     HubModelSpec {
         repo_id: "test/model".into(),
@@ -13,6 +17,8 @@ fn spec() -> HubModelSpec {
         }],
     }
 }
+
+/// Puts the specification's file into a Hub-style cache under `root`.
 fn cached(root: &std::path::Path, s: &HubModelSpec) {
     let repo = Repo::with_revision(s.repo_id.clone(), RepoType::Model, s.revision.clone());
     let snapshot = root
@@ -26,6 +32,8 @@ fn cached(root: &std::path::Path, s: &HubModelSpec) {
         .create_ref(&"a".repeat(40))
         .unwrap();
 }
+
+/// An offline miss writes nothing.
 #[test]
 fn offline_missing_has_no_storage_side_effects() {
     let tmp = tempfile::tempdir().unwrap();
@@ -44,6 +52,8 @@ fn offline_missing_has_no_storage_side_effects() {
     );
     assert!(!root.exists());
 }
+
+/// A model in the standard Hub cache is used without network.
 #[test]
 fn standard_hub_cache_is_reused_offline() {
     let tmp = tempfile::tempdir().unwrap();
@@ -57,6 +67,8 @@ fn standard_hub_cache_is_reused_offline() {
         b"model"
     );
 }
+
+/// A revision given as a commit hash needs no ref file.
 #[test]
 fn direct_commit_cache_needs_no_commit_named_ref() {
     let tmp = tempfile::tempdir().unwrap();
@@ -70,6 +82,8 @@ fn direct_commit_cache_needs_no_commit_named_ref() {
             .is_ok()
     );
 }
+
+/// URLs and `..` in specifications are rejected.
 #[test]
 fn urls_and_traversal_are_rejected() {
     let tmp = tempfile::tempdir().unwrap();
@@ -88,11 +102,15 @@ fn urls_and_traversal_are_rejected() {
         );
     }
 }
+
+/// The old URL-based manifest format is rejected.
 #[test]
 fn old_url_manifest_is_not_supported() {
     let raw = r#"{"id":"old","revision":"main","files":[{"name":"weights","url":"https://example.invalid/file","sha256":"x","max_bytes":1}]}"#;
     assert!(serde_json::from_str::<HubModelSpec>(raw).is_err());
 }
+
+/// A cached file with the wrong hash is not accepted.
 #[test]
 fn corrupt_cache_is_not_accepted() {
     let tmp = tempfile::tempdir().unwrap();
@@ -106,6 +124,8 @@ fn corrupt_cache_is_not_accepted() {
         ModelStatus::Invalid { .. }
     ));
 }
+
+/// The access token never appears in debug output.
 #[test]
 fn token_debug_is_redacted() {
     let options = ProvisionOptions {
@@ -114,6 +134,8 @@ fn token_debug_is_redacted() {
     };
     assert!(!format!("{options:?}").contains("SUPER_SECRET"));
 }
+
+/// Cancellation and size limits also apply when reading the cache.
 #[test]
 fn cancellation_and_byte_limits_apply_to_cached_data() {
     let tmp = tempfile::tempdir().unwrap();
@@ -132,6 +154,8 @@ fn cancellation_and_byte_limits_apply_to_cached_data() {
         Err(Error::Cancelled)
     ));
 }
+
+/// The built-in TexTeller preset names a Hub repository, not a URL.
 #[test]
 fn preset_is_a_hub_request_not_a_url_source() {
     let s = texteller3_onnx_spec().unwrap();

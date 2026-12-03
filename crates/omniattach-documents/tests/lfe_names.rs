@@ -1,5 +1,8 @@
+//! Tests for stable PDF element file names.
 #![cfg(feature = "pdf")]
 use omniattach_documents::*;
+
+/// An inspection report for `name` with elements of the given kinds.
 fn inspection(name: &str, kinds: &[PdfElementKind]) -> PdfInspection {
     PdfInspection {
         schema_version: "omniattach/pdf-inspection/0.1".into(),
@@ -37,6 +40,8 @@ fn inspection(name: &str, kinds: &[PdfElementKind]) -> PdfInspection {
             .collect(),
     }
 }
+
+/// Names are transliterated to safe ASCII on every platform.
 #[test]
 fn transliterates_accents_nonlatin_scripts_and_cross_platform_basenames() {
     assert_eq!(
@@ -49,6 +54,8 @@ fn transliterates_accents_nonlatin_scripts_and_cross_platform_basenames() {
     assert_eq!(sanitize_document_stem(r"C:\books\Műszaki.pdf"), "muszaki");
     assert_eq!(sanitize_document_stem("/books/Műszaki.pdf"), "muszaki");
 }
+
+/// Control characters, punctuation, reserved names and length are handled.
 #[test]
 fn sanitizes_controls_punctuation_unknowns_reserved_names_and_length() {
     assert_eq!(sanitize_document_stem(" ../../A # B?.pdf"), "a-b");
@@ -64,6 +71,8 @@ fn sanitizes_controls_punctuation_unknowns_reserved_names_and_length() {
             .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
     );
 }
+
+/// Non-text elements share one counter and the report is not changed.
 #[test]
 fn one_nontext_counter_generates_images_paths_without_mutating_source() {
     use PdfElementKind::*;
@@ -105,6 +114,8 @@ fn one_nontext_counter_generates_images_paths_without_mutating_source() {
     assert_eq!(json["source"]["name"], "Műszaki.pdf");
     assert_eq!(json["source"]["sha256"], "a".repeat(64));
 }
+
+/// Bad hashes, sequences, pages and extensions fail.
 #[test]
 fn malformed_hashes_sequences_pages_and_extensions_fail_explicitly() {
     let mut report = inspection("book.pdf", &[PdfElementKind::Image]);
@@ -133,6 +144,8 @@ fn malformed_hashes_sequences_pages_and_extensions_fail_explicitly() {
     assert!(name.image_path("csv").is_err());
     assert!(name.image_path("svg").is_err());
 }
+
+/// Collisions are detected and a longer prefix can be chosen.
 #[test]
 fn detects_short_hash_or_plan_collisions_and_allows_explicit_longer_prefix() {
     let mut a = inspection("book.pdf", &[PdfElementKind::Image]);

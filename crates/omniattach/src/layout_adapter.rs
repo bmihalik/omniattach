@@ -14,6 +14,8 @@ struct LayoutConverter<B> {
     backend: B,
     runner: Arc<dyn Runner>,
 }
+
+/// Checks that an artifact path from the layout tool is a safe relative path.
 fn exported(path: &str) -> Result<String> {
     if path.is_empty()
         || path.contains(['\\', ':', '\0'])
@@ -25,6 +27,8 @@ fn exported(path: &str) -> Result<String> {
     }
     Ok(format!("layout/{path}"))
 }
+
+/// SHA-256 of a file, checking cancellation while reading.
 fn hash_file(path: &Path, job: &JobContext) -> Result<String> {
     let mut reader = fs::File::open(path)?;
     let mut hash = Sha256::new();
@@ -39,7 +43,10 @@ fn hash_file(path: &Path, job: &JobContext) -> Result<String> {
     }
     Ok(format!("{:x}", hash.finalize()))
 }
+
 impl<B: Backend + 'static> Converter for LayoutConverter<B> {
+    /// Runs the layout backend on the staged PDF and turns its Markdown and images into facade
+    /// artifacts. Needs external execution to be allowed.
     fn convert(
         &self,
         input: &StagedInput,
@@ -162,11 +169,14 @@ impl<B: Backend + 'static> Converter for LayoutConverter<B> {
         Ok(data)
     }
 }
+
 impl OmniAttachBuilder {
     /// Register the configured MinerU profile without starting a process.
     pub fn with_mineru(self, backend: backends::MinerU) -> Result<Self> {
         self.with_mineru_runner(backend, Arc::new(backends::ProcessRunner))
     }
+
+    /// Adds MinerU as a PDF layout route, running through `runner`.
     pub fn with_mineru_runner(
         self,
         backend: backends::MinerU,
@@ -174,10 +184,13 @@ impl OmniAttachBuilder {
     ) -> Result<Self> {
         self.with_layout_backend(backend, runner)
     }
+
     /// Register the configured Marker adapter without starting a process.
     pub fn with_marker(self, backend: backends::Marker) -> Result<Self> {
         self.with_marker_runner(backend, Arc::new(backends::ProcessRunner))
     }
+
+    /// Adds Marker as a PDF layout route, running through `runner`.
     pub fn with_marker_runner(
         self,
         backend: backends::Marker,
@@ -185,6 +198,9 @@ impl OmniAttachBuilder {
     ) -> Result<Self> {
         self.with_layout_backend(backend, runner)
     }
+
+    /// Registers a layout backend as an external PDF route for extraction, Markdown and layout
+    /// goals.
     fn with_layout_backend<B: Backend + 'static>(
         self,
         backend: B,

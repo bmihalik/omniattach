@@ -34,6 +34,7 @@ pub enum PdfTableDetector {
 }
 
 impl PdfTableDetector {
+    /// A short note on how a detector found its tables.
     pub(crate) fn note(self) -> &'static str {
         match self {
             Self::StrokedGrid => "Detected from one stroked grid path",
@@ -79,6 +80,7 @@ pub struct PdfTableCandidate {
 }
 
 impl PdfTableCandidate {
+    /// The candidate as a grid for conversion.
     pub fn grid(&self) -> PdfTableGrid {
         PdfTableGrid {
             page: self.page,
@@ -111,6 +113,8 @@ pub fn discover_pdf_tables_bytes(
     discover(name, bytes, page, options, None, None)
 }
 
+/// The table candidates of one page: the strict detectors first, then the layout detector when
+/// they find nothing or decline.
 pub(super) fn discover(
     name: &str,
     bytes: &[u8],
@@ -220,6 +224,7 @@ pub(super) fn discover(
     })
 }
 
+/// Runs the strict detectors (filled rulings, open rows, stroked grid) on a page's content.
 fn strict(
     content: &Content,
     page: u32,
@@ -241,6 +246,7 @@ fn strict(
     }
 }
 
+/// True when the page has non-empty text in the inspection report.
 fn has_text(report: &PdfInspection, page: u32) -> bool {
     report.elements.iter().any(|e| {
         e.anchor.page == page
@@ -340,6 +346,7 @@ pub fn convert_pdf_table(
     )
 }
 
+/// Reads a PDF file within the input limit.
 pub(super) fn read(path: &Path, options: &Options) -> Result<Vec<u8>> {
     let file = std::fs::File::open(path)?;
     if !file.metadata()?.is_file() {
@@ -362,6 +369,7 @@ struct PageContent {
     media_box: Option<[f64; 4]>,
 }
 
+/// Loads a PDF within the size limits.
 pub(super) fn load(bytes: &[u8], options: &Options) -> Result<lopdf::Document> {
     let max_bytes = options.limits.archive_bytes.min(usize::MAX as u64) as usize;
     let pdf = lopdf::Document::load_mem_with_options(
@@ -586,6 +594,7 @@ fn expand_forms(
     Ok(())
 }
 
+/// The content of one page, with its Form XObjects and frame.
 fn page_of(pdf: &lopdf::Document, page: u32, options: &Options) -> Result<PageContent> {
     let parse = |e: lopdf::Error| Error::Parse(e.to_string());
     let max_bytes = options.limits.archive_bytes.min(usize::MAX as u64) as usize;
@@ -641,6 +650,7 @@ fn page_of(pdf: &lopdf::Document, page: u32, options: &Options) -> Result<PageCo
 mod tests {
     use super::*;
 
+    /// The input limit is checked before parsing.
     #[test]
     fn input_limit_checked_before_parse() {
         let mut o = Options::default();
@@ -651,11 +661,13 @@ mod tests {
         ));
     }
 
+    /// Candidate number 0 is rejected.
     #[test]
     fn zero_candidate_rejected() {
         assert!(convert_pdf_table_bytes("x", b"", 1, 0, &Options::default()).is_err());
     }
 
+    /// Candidate JSON without spans reads as no spans.
     #[test]
     fn candidate_json_without_spans_defaults_to_none() {
         let c: PdfTableCandidate = serde_json::from_str(

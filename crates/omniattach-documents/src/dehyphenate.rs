@@ -14,6 +14,8 @@ pub fn dehyphenate_text(text: &str, max_tokens: usize) -> (String, Stats) {
     process(text, max_tokens, true)
 }
 
+/// Joins a word split by a line-end hyphen with its continuation on the next line, within the
+/// token budget; in Markdown mode code fences and table rows are left alone.
 fn process(text: &str, max_tokens: usize, markdown: bool) -> (String, Stats) {
     let mut stats = Stats::default();
     if max_tokens == 0 {
@@ -73,11 +75,15 @@ fn process(text: &str, max_tokens: usize, markdown: bool) -> (String, Stats) {
     }
     (lines.join("\n"), stats)
 }
+
+/// The backtick or tilde run that opens a Markdown code fence, if the line starts one.
 fn fence_marker(line: &str) -> Option<String> {
     let first = line.chars().next().filter(|c| *c == '`' || *c == '~')?;
     let run: String = line.chars().take_while(|c| *c == first).collect();
     (run.len() >= 3).then_some(run)
 }
+
+/// The text before the hyphen and the word fragment, when a line ends with a hyphenated word.
 fn hyphenated_tail(line: &str) -> Option<(&str, &str)> {
     let line = line.trim_end_matches([' ', '\t']);
     let hyphen = line
@@ -97,6 +103,8 @@ fn hyphenated_tail(line: &str) -> Option<(&str, &str)> {
     Some((&body[..start], &body[start..]))
 }
 
+/// De-hyphenates the prose blocks of a document in place, keeping math spans on their text, and
+/// records the joins in a diagnostic.
 pub(crate) fn apply_document(doc: &mut Document, max_tokens: usize) {
     for diagnostic in &mut doc.diagnostics {
         if diagnostic.code == "PDF_TEXT_ONLY" {
@@ -163,6 +171,8 @@ fn remap_math(old: &str, new: &str, math: &[crate::InlineMath]) -> Vec<crate::In
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Joins work with punctuation, Unicode and chains of split lines.
     #[test]
     fn reference_joins_punctuation_unicode_and_chains() {
         for (input, expected, count) in [
@@ -184,6 +194,8 @@ mod tests {
             assert_eq!(stats.skipped_long, 0);
         }
     }
+
+    /// Dashes, code fences, tables and paragraph ends are kept.
     #[test]
     fn reference_preserves_dashes_fences_tables_and_boundaries() {
         for text in [
@@ -209,6 +221,8 @@ mod tests {
             "```\nx\n```\nabcd"
         );
     }
+
+    /// The token budget limits joins and zero disables them.
     #[test]
     fn reference_budgets_and_disabling() {
         for (input, expected) in [
@@ -244,6 +258,8 @@ mod tests {
             ("ab-\ncd".into(), Stats::default())
         );
     }
+
+    /// Only prose blocks are changed and their sources are kept.
     #[test]
     fn structured_blocks_protect_nonprose_and_keep_sources() {
         use crate::{Cell, Options, SourceSpan, Table};
@@ -286,6 +302,8 @@ mod tests {
                 .any(|d| d.code == "DEHYPHENATED" && d.message.contains("Joined 3 "))
         );
     }
+
+    /// De-hyphenation runs once during extraction, before any rendering.
     #[test]
     fn extraction_applies_once_before_all_rendering() {
         let doc = crate::extract_bytes("a.md", b"ab-\ncd", &crate::Options::default()).unwrap();

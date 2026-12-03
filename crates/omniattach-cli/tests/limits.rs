@@ -7,6 +7,7 @@ use omniattach_cli::{
 };
 use serde_json::json;
 
+/// The engine request built from a `plan` command line.
 fn request(args: &[&str]) -> omniattach_cli::Result<omniattach_cli::service::EngineRequest> {
     let cli =
         Cli::try_parse_from(std::iter::once("omniattach").chain(args.iter().copied())).unwrap();
@@ -16,6 +17,7 @@ fn request(args: &[&str]) -> omniattach_cli::Result<omniattach_cli::service::Eng
     make_request(&plan.request)
 }
 
+/// `--max-*` flags become the `limits` route option and merge with the options JSON.
 #[test]
 fn flags_become_the_limits_option() {
     assert!(
@@ -65,6 +67,7 @@ fn flags_become_the_limits_option() {
     );
 }
 
+/// The PDF element commands accept the limit flags.
 #[test]
 fn element_commands_accept_limit_flags() {
     for args in [
@@ -112,12 +115,14 @@ fn element_commands_accept_limit_flags() {
     );
 }
 
+/// Limit errors name the flag that raises the limit.
 #[test]
 fn limit_errors_name_the_flag() {
     let error = omniattach_cli::CliError::limit("PDF Form invocations (pdf_form_invocations)");
     assert!(error.as_json().to_string().contains("--max-pdf-forms"));
 }
 
+/// The PDF table, equation and join flags become route options.
 #[test]
 fn pdf_element_flags_become_route_options() {
     let r = request(&["plan", "a.pdf"]).unwrap();

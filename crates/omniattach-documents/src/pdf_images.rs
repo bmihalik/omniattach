@@ -5,7 +5,9 @@ use crate::{
 };
 use sha2::{Digest, Sha256};
 use std::collections::BTreeMap;
+
 pub(crate) mod raster;
+
 mod text;
 
 /// Experimental line-aware text and image-occurrence projection, enabled by `pdf`.
@@ -154,6 +156,8 @@ pub fn extract_pdf_with_images(name: &str, bytes: &[u8], options: &Options) -> R
     });
     Ok(doc)
 }
+
+/// Records an image that was not exported, with the reason.
 fn skipped(doc: &mut Document, span: &SourceSpan, message: String) {
     doc.diagnostics.push(Diagnostic {
         code: "PDF_IMAGE_SKIPPED".into(),

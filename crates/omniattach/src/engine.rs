@@ -1,3 +1,6 @@
+//! The facade engine: route registration, route selection, planning, and conversion of a staged
+//! copy of the input.
+
 use crate::*;
 use sha2::{Digest, Sha256};
 use std::{
@@ -16,7 +19,9 @@ pub struct StagedInput {
     pub source: SourceIdentity,
     pub format: Format,
 }
+
 pub trait Converter: Send + Sync {
+    /// Converts the staged input for the request and returns the produced data.
     fn convert(
         &self,
         input: &StagedInput,
@@ -24,10 +29,12 @@ pub trait Converter: Send + Sync {
         context: &JobContext,
     ) -> Result<ConversionData>;
 }
+
 impl<F> Converter for F
 where
     F: Fn(&StagedInput, &ConversionRequest, &JobContext) -> Result<ConversionData> + Send + Sync,
 {
+    /// Calls the closure.
     fn convert(
         &self,
         i: &StagedInput,
@@ -37,10 +44,12 @@ where
         self(i, r, c)
     }
 }
+
 struct Entry {
     route: Route,
     converter: Arc<dyn Converter>,
 }
+
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 pub struct Plan {
     pub route: Route,
@@ -48,24 +57,32 @@ pub struct Plan {
     pub goal: Goal,
     pub warnings: Vec<String>,
 }
+
 /// Immutable registry after build. Concurrent calls share converters, not job workspaces.
 pub struct OmniAttach {
     entries: BTreeMap<String, Entry>,
 }
+
 pub struct OmniAttachBuilder {
     entries: BTreeMap<String, Entry>,
 }
+
 impl Default for OmniAttachBuilder {
+    /// An empty builder.
     fn default() -> Self {
         Self::new()
     }
 }
+
 impl OmniAttachBuilder {
+    /// An empty builder with no routes.
     pub fn new() -> Self {
         Self {
             entries: BTreeMap::new(),
         }
     }
+
+    /// Adds a route with its converter; ids must be unique and formats and goals non-empty.
     pub fn register(mut self, route: Route, converter: impl Converter + 'static) -> Result<Self> {
         if route.id.trim().is_empty() || route.formats.is_empty() || route.goals.is_empty() {
             return Err(Error::Configuration(
@@ -87,35 +104,48 @@ impl OmniAttachBuilder {
         );
         Ok(self)
     }
+
     /// Default is deliberately limited to actually implemented portable text routes.
     pub fn with_portable_defaults(self) -> Result<Self> {
         crate::portable::register(self)
     }
+
+    /// The engine with the registered routes.
     pub fn build(self) -> OmniAttach {
         OmniAttach {
             entries: self.entries,
         }
     }
 }
+
 impl Default for OmniAttach {
+    /// The engine with the portable default routes.
     fn default() -> Self {
         Self::new()
     }
 }
+
 impl OmniAttach {
+    /// The engine with the portable default routes (plain text and Markdown).
     pub fn new() -> Self {
         OmniAttachBuilder::new()
             .with_portable_defaults()
             .expect("unique static routes")
             .build()
     }
+
+    /// A builder for an engine with custom routes.
     pub fn builder() -> OmniAttachBuilder {
         OmniAttachBuilder::new()
     }
+
     /// These are registered route contracts, not tool/model health checks.
     pub fn capabilities(&self) -> Vec<Route> {
         self.entries.values().map(|e| e.route.clone()).collect()
     }
+
+    /// The route for a format and goal: the requested one if it fits, else the only matching
+    /// route allowed by the policy. Several matches are ambiguous.
     fn select(
         &self,
         format: Format,
@@ -163,6 +193,7 @@ impl OmniAttach {
             )),
         }
     }
+
     /// Advisory plan from current file prefix. Conversion redetects the staged bytes.
     pub fn plan(&self, request: &ConversionRequest, context: &FacadeContext) -> Result<Plan> {
         if context.cancellation.is_cancelled() {
@@ -178,6 +209,9 @@ impl OmniAttach {
         let detection = detect(&request.path)?;
         self.make_plan(request, context, detection)
     }
+
+    /// The plan for a detected format: selected route, detection result and warnings about a
+    /// format override.
     fn make_plan(
         &self,
         request: &ConversionRequest,
@@ -205,6 +239,9 @@ impl OmniAttach {
             warnings,
         })
     }
+
+    /// Copies the input into a job folder, detects its format again, runs the selected route
+    /// and returns the bundle with its manifest and artifacts.
     pub fn convert(
         &self,
         request: &ConversionRequest,
@@ -288,6 +325,9 @@ impl OmniAttach {
         }
     }
 }
+
+/// Copies the input into the job folder within the size limit and returns its identity (name,
+/// size, SHA-256).
 fn stage(source: &Path, destination: &Path, context: &JobContext) -> Result<SourceIdentity> {
     let mut reader = File::open(source)?;
     if !reader.metadata()?.is_file() {

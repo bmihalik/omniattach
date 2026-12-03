@@ -8,19 +8,27 @@ pub struct ExternalAdapter<B> {
     backend: B,
     runner: Arc<dyn Runner>,
 }
+
 impl<B> ExternalAdapter<B> {
+    /// Wraps a backend that runs its tools as local processes.
     pub fn new(backend: B) -> Self {
         Self {
             backend,
             runner: Arc::new(omniattach_backends::ProcessRunner),
         }
     }
+
+    /// Uses another command runner (for tests or sandboxes).
     pub fn with_runner(mut self, runner: Arc<dyn Runner>) -> Self {
         self.runner = runner;
         self
     }
 }
+
 impl<B: Backend + 'static> Converter for ExternalAdapter<B> {
+    /// Runs the backend on the staged input with the job's timeout, cancellation and limits,
+    /// and turns its bundle into facade data. Needs external execution to be allowed; options
+    /// are not accepted.
     fn convert(
         &self,
         input: &StagedInput,
@@ -88,6 +96,7 @@ impl<B: Backend + 'static> Converter for ExternalAdapter<B> {
         Ok(data)
     }
 }
+
 impl OmniAttachBuilder {
     /// Adds installed-tool contracts, WITHOUT probing or starting any tool.
     /// Model-dependent ASR registration is deliberately separate.
@@ -166,6 +175,9 @@ impl OmniAttachBuilder {
             ExternalAdapter::new(LibreOffice::new(OfficeFormat::Xlsx)),
         )
     }
+
+    /// Adds a transcription route for audio and video using whisper.cpp with `model` and
+    /// `language`.
     pub fn with_whisper_cpp(
         self,
         model: impl Into<PathBuf>,

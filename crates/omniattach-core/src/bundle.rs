@@ -22,6 +22,7 @@ pub struct ConversionBundle {
 }
 
 impl ConversionBundle {
+    /// An empty, completed bundle for `source`, with the current schema version.
     pub fn new(source: SourceManifest) -> Self {
         Self {
             schema_version: BUNDLE_SCHEMA.into(),

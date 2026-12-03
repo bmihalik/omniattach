@@ -80,10 +80,12 @@ fn grid(segments: &[Segment]) -> Option<(Vec<f64>, Vec<f64>)> {
 mod tests {
     use super::*;
 
+    /// The grids found in a content stream.
     fn find(data: &[u8]) -> Result<Vec<PdfTableGrid>> {
         discover(&Content::decode(data).unwrap(), 1, &Options::default())
     }
 
+    /// The grid follows the current transformation.
     #[test]
     fn transforms_grid() {
         let g = find(b"2 0 0 2 5 7 cm 0 0 m 20 0 l 0 10 m 20 10 l 0 20 m 20 20 l 0 0 m 0 20 l 10 0 m 10 20 l 20 0 m 20 20 l S").unwrap();
@@ -92,18 +94,21 @@ mod tests {
         assert_eq!(g[0].y_boundaries, vec![7., 27., 47.]);
     }
 
+    /// Stroked rectangles form a grid.
     #[test]
     fn rectangles_form_a_grid() {
         let g = find(b"0 0 20 20 re 10 0 m 10 20 l 0 10 m 20 10 l S").unwrap();
         assert_eq!(g[0].x_boundaries, vec![0., 10., 20.]);
     }
 
+    /// Unsupported content fails.
     #[test]
     fn unsupported_content_fails() {
         assert!(find(b"/F Do").is_err());
         assert!(find(b"W n").is_err());
     }
 
+    /// Separate strokes, partial rulings and curves are ignored.
     #[test]
     fn separate_strokes_partial_rulings_and_curves_are_ignored() {
         assert!(find(b"0 0 m 20 0 l S 0 10 m 20 10 l S").unwrap().is_empty());

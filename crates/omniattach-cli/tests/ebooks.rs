@@ -1,13 +1,17 @@
+//! Command-line tests for MOBI ebooks: probe, plan, Markdown export and errors.
 #![cfg(feature = "documents")]
 use serde_json::Value;
 use std::process::{Command, Output};
 
+/// Runs the `omniattach` binary with `args`.
 fn run(args: &[&str]) -> Output {
     Command::new(env!("CARGO_BIN_EXE_omniattach"))
         .args(args)
         .output()
         .unwrap()
 }
+
+/// Asserts success and returns the JSON printed on stdout.
 fn success(output: &Output) -> Value {
     assert!(
         output.status.success(),
@@ -16,6 +20,8 @@ fn success(output: &Output) -> Value {
     );
     serde_json::from_slice(&output.stdout).unwrap()
 }
+
+/// A minimal uncompressed MOBI file of `version`, optionally marked encrypted.
 fn fixture(version: u32, encrypted: bool) -> Vec<u8> {
     let text = b"<p>Hello ebook CLI</p>";
     let mut header = vec![0u8; 280];
@@ -36,6 +42,8 @@ fn fixture(version: u32, encrypted: bool) -> Vec<u8> {
     bytes.extend_from_slice(text);
     bytes
 }
+
+/// Probe, plan and Markdown export of a MOBI need no external permission.
 #[test]
 fn probe_plan_and_markdown_export_work_without_external_permission() {
     for (extension, version) in [("mobi", 6), ("azw3", 8)] {
@@ -78,6 +86,8 @@ fn probe_plan_and_markdown_export_work_without_external_permission() {
         }
     }
 }
+
+/// `--format mobi` reads a file with another extension.
 #[test]
 fn explicit_format_accepts_renamed_input() {
     let dir = tempfile::tempdir().unwrap();
@@ -94,6 +104,8 @@ fn explicit_format_accepts_renamed_input() {
     ]));
     assert!(output.join("document.json").is_file());
 }
+
+/// Broken and DRM-protected files fail and export nothing.
 #[test]
 fn malformed_and_encrypted_ebooks_fail_without_export() {
     for data in [b"not an ebook".to_vec(), fixture(8, true)] {
@@ -114,6 +126,8 @@ fn malformed_and_encrypted_ebooks_fail_without_export() {
         assert!(!output.exists());
     }
 }
+
+/// `capabilities` lists the ebook formats.
 #[test]
 fn capabilities_advertise_ebook_formats() {
     let value = success(&run(&["capabilities"]));

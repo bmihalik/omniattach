@@ -1,3 +1,6 @@
+//! Document backends that run external tools: Poppler (pdftotext), Tesseract OCR and
+//! LibreOffice format conversion.
+
 use crate::{
     ArtifactBundle, AssetKind, Backend, BackendContext, Capability, Error, Location, Manifest,
     Result, Tool, parse_pdf_pages, parse_tesseract_tsv, workspace::Workspace,
@@ -9,7 +12,9 @@ pub struct Poppler {
     pub tool: Tool,
     pub layout: bool,
 }
+
 impl Default for Poppler {
+    /// pdftotext from PATH, without `-layout`.
     fn default() -> Self {
         Self {
             tool: Tool::new("pdftotext"),
@@ -17,13 +22,19 @@ impl Default for Poppler {
         }
     }
 }
+
 impl Backend for Poppler {
+    /// The backend id, `poppler`.
     fn id(&self) -> &str {
         "poppler"
     }
+
+    /// Poppler extracts PDF text.
     fn capability(&self) -> Capability {
         Capability::PdfText
     }
+
+    /// Runs pdftotext on the source and returns one text unit per page.
     fn convert(&self, source: &Path, ctx: &BackendContext<'_>) -> Result<ArtifactBundle> {
         let ws = Workspace::new(source, ctx.scratch_parent.as_deref(), &ctx.limits)?;
         let mut manifest = Manifest::new(self.id(), ws.source.clone());
@@ -68,7 +79,9 @@ pub struct Tesseract {
     pub language: String,
     pub page_segmentation: Option<u8>,
 }
+
 impl Default for Tesseract {
+    /// tesseract from PATH, English, default page segmentation.
     fn default() -> Self {
         Self {
             tool: Tool::new("tesseract"),
@@ -77,13 +90,19 @@ impl Default for Tesseract {
         }
     }
 }
+
 impl Backend for Tesseract {
+    /// The backend id, `tesseract`.
     fn id(&self) -> &str {
         "tesseract"
     }
+
+    /// Tesseract recognizes text in images.
     fn capability(&self) -> Capability {
         Capability::Ocr
     }
+
+    /// Runs tesseract on the source image and returns its text.
     fn convert(&self, source: &Path, ctx: &BackendContext<'_>) -> Result<ArtifactBundle> {
         let ws = Workspace::new(source, ctx.scratch_parent.as_deref(), &ctx.limits)?;
         let mut manifest = Manifest::new(self.id(), ws.source.clone());
@@ -119,7 +138,9 @@ pub enum OfficeFormat {
     Ods,
     Pdf,
 }
+
 impl OfficeFormat {
+    /// The file extension LibreOffice writes for this format.
     pub fn extension(self) -> &'static str {
         match self {
             Self::Docx => "docx",
@@ -131,6 +152,8 @@ impl OfficeFormat {
             Self::Pdf => "pdf",
         }
     }
+
+    /// The media type of this format.
     pub fn media_type(self) -> &'static str {
         match self {
             Self::Docx => "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
@@ -145,12 +168,15 @@ impl OfficeFormat {
         }
     }
 }
+
 #[derive(Debug, Clone)]
 pub struct LibreOffice {
     pub tool: Tool,
     pub format: OfficeFormat,
 }
+
 impl LibreOffice {
+    /// LibreOffice from PATH, converting to `format`.
     pub fn new(format: OfficeFormat) -> Self {
         Self {
             tool: Tool::new("libreoffice"),
@@ -158,6 +184,8 @@ impl LibreOffice {
         }
     }
 }
+
+/// A `file://` URI for a local path, percent-encoding everything but unreserved characters.
 fn file_uri(path: &Path) -> String {
     use std::fmt::Write;
     let mut uri = String::from("file://");
@@ -179,13 +207,20 @@ fn file_uri(path: &Path) -> String {
     }
     uri
 }
+
 impl Backend for LibreOffice {
+    /// The backend id, `libreoffice`.
     fn id(&self) -> &str {
         "libreoffice"
     }
+
+    /// LibreOffice converts between Office formats.
     fn capability(&self) -> Capability {
         Capability::OfficeConversion
     }
+
+    /// Converts the source with headless LibreOffice, using a throwaway user profile in the
+    /// workspace, and returns the converted file.
     fn convert(&self, source: &Path, ctx: &BackendContext<'_>) -> Result<ArtifactBundle> {
         let ws = Workspace::new(source, ctx.scratch_parent.as_deref(), &ctx.limits)?;
         std::fs::create_dir(ws.root().join("out"))?;

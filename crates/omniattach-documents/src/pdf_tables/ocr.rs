@@ -49,13 +49,17 @@ pub struct PdfTableOcrPage {
 
 /// Pixels darker than this are ink (glyphs, black rules).
 const INK: u8 = 170;
+
 /// Rules may be printed lighter grey than text...
 const RULE_INK: u8 = 200;
+
 /// ...but must be this much darker than both sides of the line.
 const CONTRAST: u8 = 25;
+
 /// Words below this native confidence are dropped (Tesseract reports -1 for
 /// non-word records; low but real words near rulings are kept).
 const MIN_CONFIDENCE: f64 = 0.0;
+
 /// Ruling fragments OCR glues to words.
 const NOISE: &[char] = &['|', '_', '[', ']'];
 
@@ -178,6 +182,7 @@ impl GrayRaster {
 }
 
 impl PdfTableOcrPage {
+    /// The factor from raster pixels to PDF points; checks the DPI and raster size.
     fn scale(&self) -> Result<f64> {
         if !(self.dpi.is_finite() && (36.0..=2400.0).contains(&self.dpi)) {
             return Err(invalid("OCR raster DPI must be in 36..=2400"));
@@ -556,6 +561,7 @@ mod tests {
         }
     }
 
+    /// A ruled scanned table becomes Markdown.
     #[test]
     fn ruled_scan_becomes_markdown() {
         let p = page();
@@ -569,6 +575,7 @@ mod tests {
         );
     }
 
+    /// The OCR copy of the raster drops shading and rules but keeps the letters.
     #[test]
     fn ocr_copy_drops_shading_and_rules_but_keeps_glyphs() {
         let mut r = page().raster;
@@ -581,6 +588,7 @@ mod tests {
         assert_eq!(GrayRaster::from_pnm(&clean.to_pgm()).unwrap(), clean);
     }
 
+    /// PGM and PPM rasters are read.
     #[test]
     fn parses_pgm_and_ppm() {
         let g = GrayRaster::from_pnm(b"P5\n# c\n2 1\n255\n\x00\xff").unwrap();

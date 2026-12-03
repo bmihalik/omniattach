@@ -9,7 +9,9 @@
     allow(dead_code, unused_imports)
 )]
 pub(crate) mod chars;
+
 mod mathml;
+
 mod omml;
 
 pub(crate) use mathml::{MathNode, mathml_latex, mathml_text};
@@ -26,6 +28,7 @@ pub(crate) const MAX_DEPTH: usize = 64;
 struct Out(String);
 
 impl Out {
+    /// Appends a LaTeX token, adding a space when a command would otherwise run into a letter.
     fn push(&mut self, token: &str) {
         if token.is_empty() {
             return;
@@ -39,6 +42,8 @@ impl Out {
         }
         self.0.push_str(token);
     }
+
+    /// The collected LaTeX, trimmed.
     fn finish(self) -> String {
         self.0.trim().to_owned()
     }
@@ -114,6 +119,7 @@ fn accent(c: char) -> Option<&'static str> {
 mod tests {
     use super::*;
 
+    /// The LaTeX of an OMML fragment wrapped in `m:oMath`.
     fn omml(xml: &str) -> String {
         let wrapped = format!(
             "<m:oMath xmlns:m=\"http://schemas.openxmlformats.org/officeDocument/2006/math\">{xml}</m:oMath>"
@@ -122,11 +128,14 @@ mod tests {
         omml_latex(doc.root_element())
     }
 
+    /// The LaTeX of a MathML string.
     fn mathml(xml: &str) -> String {
         let doc = roxmltree::Document::parse(xml).unwrap();
         mathml_latex(&MathNode::from_xml(doc.root_element()))
     }
 
+    /// OMML scripts, fractions, radicals, n-ary operators, delimiters, functions and accents
+    /// convert.
     #[test]
     fn omml_scripts_fractions_and_operators() {
         let r = |t: &str| format!("<m:r><m:t>{t}</m:t></m:r>");
@@ -179,6 +188,7 @@ mod tests {
         assert_eq!(omml(&acc), r"\hat{x}");
     }
 
+    /// MathML uses its TeX annotation when present and converts the layout otherwise.
     #[test]
     fn mathml_with_and_without_tex_annotation() {
         let ns = "xmlns=\"http://www.w3.org/1998/Math/MathML\"";

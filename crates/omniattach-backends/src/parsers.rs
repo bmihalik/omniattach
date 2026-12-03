@@ -1,3 +1,6 @@
+//! Parsers for external tool output: Whisper transcripts, pdftotext pages and Tesseract TSV,
+//! all turned into text units.
+
 use crate::{BoundingBox, Error, Location, Result, TextKind, TextUnit};
 
 #[derive(Debug, Clone, Copy, serde::Serialize, serde::Deserialize)]
@@ -7,6 +10,7 @@ pub enum TranscriptFormat {
     WhisperSegments,
 }
 
+/// A non-negative timestamp in seconds as whole milliseconds.
 fn seconds_ms(value: &serde_json::Value) -> Result<u64> {
     let n = value
         .as_f64()
@@ -18,6 +22,9 @@ fn seconds_ms(value: &serde_json::Value) -> Result<u64> {
     }
     Ok((n * 1000.0).round() as u64)
 }
+
+/// Transcript segments with start and end times, from whisper.cpp JSON (`transcription`)
+/// or a Whisper segment list (`segments`).
 pub fn parse_transcript(json: &[u8], format: TranscriptFormat) -> Result<Vec<TextUnit>> {
     let value: serde_json::Value = serde_json::from_slice(json)?;
     let records = value
@@ -73,6 +80,8 @@ pub fn parse_transcript(json: &[u8], format: TranscriptFormat) -> Result<Vec<Tex
     }
     Ok(result)
 }
+
+/// Splits pdftotext output at form feeds into one text unit per page.
 pub fn parse_pdf_pages(text: &str) -> Vec<TextUnit> {
     if text.is_empty() {
         return vec![];
@@ -91,6 +100,9 @@ pub fn parse_pdf_pages(text: &str) -> Vec<TextUnit> {
         })
         .collect()
 }
+
+/// Word units with bounding boxes and confidence from Tesseract's TSV output; the header line
+/// must match exactly.
 pub fn parse_tesseract_tsv(text: &str) -> Result<Vec<TextUnit>> {
     let mut lines = text.lines();
     let expected = "level\tpage_num\tblock_num\tpar_num\tline_num\tword_num\tleft\ttop\twidth\theight\tconf\ttext";
@@ -146,6 +158,7 @@ pub fn parse_tesseract_tsv(text: &str) -> Result<Vec<TextUnit>> {
     }
     Ok(words)
 }
+
 /// Parses FFmpeg showinfo records only; timestamps are normalized by the adapter's setpts filter.
 pub fn parse_frame_times(stderr: &str) -> Result<Vec<u64>> {
     let mut result = Vec::new();

@@ -1,9 +1,13 @@
+//! Tests for fallback conversion: route order, acceptance rules, retry classes, limits,
+//! deadlines and the attempt report.
+
 use omniattach::*;
 use std::{
     fs,
     sync::{Arc, Mutex},
     time::Duration,
 };
+
 #[derive(Clone, Copy)]
 enum Step {
     Text(&'static str),
@@ -16,11 +20,14 @@ enum Step {
     Timeout,
     Spoof,
 }
+
 struct Script {
     id: &'static str,
     step: Step,
     calls: Arc<Mutex<Vec<String>>>,
 }
+
+/// Writes `text` as a Markdown artifact and returns it as conversion data.
 fn output(input: &StagedInput, text: &str) -> Result<ConversionData> {
     fs::write(input.output_dir.join("result.md"), text)?;
     let mut data = ConversionData::default();
@@ -32,7 +39,9 @@ fn output(input: &StagedInput, text: &str) -> Result<ConversionData> {
         .push(PendingArtifact::new("result.md", "text/markdown"));
     Ok(data)
 }
+
 impl Converter for Script {
+    /// Plays the scripted step: text, an artifact, a failure, a delay or a forbidden output.
     fn convert(
         &self,
         input: &StagedInput,
@@ -74,6 +83,8 @@ impl Converter for Script {
         }
     }
 }
+
+/// A test route for text and PDF input.
 fn route(id: &str) -> Route {
     Route::new(
         id,
@@ -82,6 +93,8 @@ fn route(id: &str) -> Route {
         ExecutionKind::InProcess,
     )
 }
+
+/// An engine with one scripted converter per route id, recording the calls.
 fn engine(steps: &[(&'static str, Step)], calls: &Arc<Mutex<Vec<String>>>) -> OmniAttach {
     let mut b = OmniAttach::builder();
     for (id, step) in steps {
@@ -98,12 +111,16 @@ fn engine(steps: &[(&'static str, Step)], calls: &Arc<Mutex<Vec<String>>>) -> Om
     }
     b.build()
 }
+
+/// A temporary text input and a Markdown request for it.
 fn input() -> (tempfile::TempDir, ConversionRequest) {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("source.txt");
     fs::write(&path, b"stable").unwrap();
     (dir, ConversionRequest::new(path, Goal::Markdown))
 }
+
+/// The report and cause of a fallback failure.
 fn unpack(error: Error) -> (Box<FallbackReport>, Box<Error>) {
     if let Error::Fallback { report, source } = error {
         (report, source)
@@ -111,9 +128,14 @@ fn unpack(error: Error) -> (Box<FallbackReport>, Box<Error>) {
         panic!("missing fallback failure report: {error}")
     }
 }
+
+/// The fallback report payload of a successful bundle.
 fn report(bundle: &FacadeBundle) -> FallbackReport {
     serde_json::from_value(bundle.payload("omniattach/fallback/0.1").unwrap().clone()).unwrap()
 }
+
+/// Routes are tried in order until one succeeds; without fallback several matches are
+/// ambiguous.
 #[test]
 fn order_first_success_and_ordinary_ambiguity_are_distinct() {
     let calls = Arc::new(Mutex::new(Vec::new()));
@@ -141,6 +163,9 @@ fn order_first_success_and_ordinary_ambiguity_are_distinct() {
         .unwrap();
     assert!(direct.payload("omniattach/fallback/0.1").is_none());
 }
+
+/// Acceptance rules count non-whitespace characters, including Unicode, and handle
+/// artifact-only results.
 #[test]
 fn acceptance_handles_empty_unicode_and_artifact_only_results() {
     let calls = Arc::new(Mutex::new(Vec::new()));
@@ -172,6 +197,8 @@ fn acceptance_handles_empty_unicode_and_artifact_only_results() {
     assert!(matches!(*err, Error::FallbackExhausted));
     assert_eq!(trace.attempts[0].outcome, FallbackOutcome::Rejected);
 }
+
+/// The whole chain is checked before any converter runs.
 #[test]
 fn preflight_checks_entire_chain_before_any_converter() {
     let calls = Arc::new(Mutex::new(Vec::new()));
@@ -233,6 +260,9 @@ fn preflight_checks_entire_chain_before_any_converter() {
     );
     assert!(matches!(*err, Error::Configuration(_)));
 }
+
+/// Unsafe output, limit errors, unknown errors and cancellation never move on to the next
+/// route.
 #[test]
 fn unsafe_output_limits_opaque_errors_and_cancellation_never_retry() {
     for step in [
@@ -256,6 +286,9 @@ fn unsafe_output_limits_opaque_errors_and_cancellation_never_retry() {
         assert_eq!(trace.attempts[0].outcome, FallbackOutcome::TerminalError);
     }
 }
+
+/// Every attempt reads the same snapshot, failed attempts are cleaned up and only the chosen
+/// result is exported.
 #[test]
 fn snapshot_options_rejected_cleanup_and_selected_export_are_preserved() {
     use sha2::{Digest, Sha256};
@@ -324,6 +357,8 @@ fn snapshot_options_rejected_cleanup_and_selected_export_are_preserved() {
         serde_json::from_slice(&fs::read(destination.join("manifest.json")).unwrap()).unwrap();
     assert_eq!(json["route"]["id"], "b");
 }
+
+/// Deadlines and input or export limits end the fallback.
 #[test]
 fn deadlines_and_input_export_limits_are_terminal() {
     let calls = Arc::new(Mutex::new(Vec::new()));
@@ -349,6 +384,8 @@ fn deadlines_and_input_export_limits_are_terminal() {
     assert!(matches!(*err, Error::Limit(_)));
     assert_eq!(calls.lock().unwrap().join(","), "a");
 }
+
+/// A per-attempt timeout is retried only when enabled, and progress ends with one final event.
 #[test]
 fn attempt_timeout_requires_explicit_retry_and_progress_has_one_final_event() {
     let calls = Arc::new(Mutex::new(Vec::new()));
@@ -386,13 +423,17 @@ fn attempt_timeout_requires_explicit_retry_and_progress_has_one_final_event() {
             .all(|e| e[0].elapsed_ms <= e[1].elapsed_ms)
     );
 }
+
 #[cfg(feature = "backends")]
 mod external {
     use super::*;
+
     struct Runner {
         calls: Mutex<Vec<String>>,
     }
+
     impl backends::Runner for Runner {
+        /// Records the tool name and answers like the configured fake tools.
         fn run(
             &self,
             s: &backends::CommandSpec,
@@ -419,6 +460,9 @@ mod external {
             })
         }
     }
+
+    /// After the native route declines and Marker is missing, MinerU succeeds and its image
+    /// links still work.
     #[test]
     fn native_rejection_missing_marker_and_mineru_success_keep_asset_links() {
         let calls = Arc::new(Mutex::new(Vec::new()));
@@ -472,6 +516,8 @@ mod external {
             b"png"
         );
     }
+
+    /// Tool failures move on to the next route, but limit errors inside a tool do not.
     #[test]
     fn explicit_process_failures_retry_but_nested_limits_do_not() {
         for limited in [false, true] {
@@ -534,6 +580,8 @@ mod external {
         }
     }
 }
+
+/// Parse errors of the native reader keep their type and end the fallback.
 #[cfg(feature = "documents")]
 #[test]
 fn native_parse_errors_remain_typed_and_terminal() {

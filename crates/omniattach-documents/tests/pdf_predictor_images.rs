@@ -1,9 +1,12 @@
+//! Tests for exporting Flate images with PNG predictors.
 #![cfg(feature = "pdf")]
 use lopdf::{Object, Stream, dictionary};
 use omniattach_documents::*;
 use std::io::Cursor;
 
-// A single stored DEFLATE block keeps synthetic fixtures dependency-free.
+/// A zlib stream with one stored (uncompressed) block.
+///
+/// A single stored DEFLATE block keeps synthetic fixtures dependency-free.
 fn zlib_stored(data: &[u8]) -> Vec<u8> {
     let len = u16::try_from(data.len()).unwrap();
     let mut out = vec![0x78, 0x01, 0x01];
@@ -18,6 +21,8 @@ fn zlib_stored(data: &[u8]) -> Vec<u8> {
     out.extend_from_slice(&((b << 16) | a).to_be_bytes());
     out
 }
+
+/// A 2×2 Flate image stream with predictor parameters.
 fn raster(color: &str, filtered: &[u8], params: Object) -> Stream {
     Stream::new(
         dictionary! {"Type" => "XObject", "Subtype" => "Image", "Width" => 2,
@@ -26,6 +31,8 @@ fn raster(color: &str, filtered: &[u8], params: Object) -> Stream {
         zlib_stored(filtered),
     )
 }
+
+/// A gray image with PNG predictor 15.
 fn gray() -> Stream {
     raster(
         "DeviceGray",
@@ -33,6 +40,8 @@ fn gray() -> Stream {
         Object::Dictionary(dictionary! {"Predictor" => 15, "Columns" => 2}),
     )
 }
+
+/// A one-page PDF showing `image` between two texts.
 fn fixture(image: Stream) -> Vec<u8> {
     let mut pdf = lopdf::Document::with_version("1.5");
     let pages = pdf.new_object_id();
@@ -57,6 +66,8 @@ fn fixture(image: Stream) -> Vec<u8> {
     pdf.save_to(&mut bytes).unwrap();
     bytes
 }
+
+/// The paragraph texts of a document.
 fn paragraph_text(doc: &Document) -> Vec<&str> {
     doc.blocks
         .iter()
@@ -65,6 +76,7 @@ fn paragraph_text(doc: &Document) -> Vec<&str> {
         .collect()
 }
 
+/// Predictor 15 gray and RGB images keep their pixels, and a reused image is one asset.
 #[test]
 fn predictor15_pdf_round_trips_gray_rgb_pixels_and_reuses_asset() {
     let rgb = raster(
@@ -120,6 +132,8 @@ fn predictor15_pdf_round_trips_gray_rgb_pixels_and_reuses_asset() {
         assert_eq!(restored, doc);
     }
 }
+
+/// Rejected images still split the text and leave no broken link.
 #[test]
 fn rejected_predictor_images_keep_text_boundaries_without_dangling_links() {
     let mut bad_filter = gray();
@@ -165,6 +179,8 @@ fn rejected_predictor_images_keep_text_boundaries_without_dangling_links() {
         );
     }
 }
+
+/// Normal PDF extraction does not export these images.
 #[test]
 fn ordinary_pdf_extraction_does_not_opt_in_to_predictor_export() {
     let bytes = fixture(gray());

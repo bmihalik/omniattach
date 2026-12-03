@@ -15,16 +15,27 @@ use crate::{Error, Result};
 use serde::{Deserialize, Serialize};
 
 mod cell_lines;
+
 mod convert;
+
 pub mod discovery;
+
 mod filled;
+
 mod frame;
+
 mod layout;
+
 mod multipage;
+
 pub mod ocr;
+
 mod open_rows;
+
 mod paths;
+
 pub(crate) mod rules;
+
 mod stroked;
 
 /// Join settings live in [`crate::Options`]; re-exported here for callers
@@ -44,14 +55,17 @@ pub use multipage::{
 
 /// Output schema of [`PdfTableConversion`].
 pub const TABLE_SCHEMA: &str = "omniattach/pdf-table/0.1";
+
 /// Output schema of [`PdfTableDiscovery`].
 pub const DISCOVERY_SCHEMA: &str = "omniattach/pdf-table-discovery/0.2";
 
 /// Hard engine caps, applied in addition to the configurable [`crate::Limits`].
 const MAX_BOUNDARIES: usize = 257;
+
 const MAX_CELLS: usize = 16_384;
 const MAX_CANDIDATES: usize = 128;
 const MAX_TEXT_BYTES: u64 = 8 * 1024 * 1024;
+
 /// Adjacent grid boundaries must be further apart than this (PDF units).
 const MIN_BOUNDARY_GAP: f64 = 0.5;
 
@@ -88,11 +102,13 @@ pub enum PdfTextAssignment {
 }
 
 impl PdfTextAssignment {
+    /// True for the default strict text assignment (text must lie inside a cell).
     fn is_contained(&self) -> bool {
         *self == Self::Contained
     }
 }
 
+/// True for zero, so a zero rotation is left out of JSON.
 fn is_zero(n: &u16) -> bool {
     *n == 0
 }
@@ -130,6 +146,8 @@ impl PdfTableGrid {
     }
 }
 
+/// The column and row counts of a grid; boundaries must be finite, increasing and within the
+/// limit.
 fn dimensions(xs: &[f64], ys: &[f64]) -> Result<(usize, usize)> {
     for axis in [xs, ys] {
         if axis.len() < 2
@@ -150,10 +168,12 @@ fn dimensions(xs: &[f64], ys: &[f64]) -> Result<(usize, usize)> {
     Ok((columns, rows))
 }
 
+/// An invalid-input error.
 fn invalid(message: impl Into<String>) -> Error {
     Error::InvalidInput(message.into())
 }
 
+/// A limit error.
 fn limit(message: &str) -> Error {
     Error::LimitExceeded(message.into())
 }
@@ -178,6 +198,7 @@ fn markdown(rows: &[Vec<String>]) -> String {
     out
 }
 
+/// An inspection report holding `elements`, for tests.
 #[cfg(test)]
 fn test_report(elements: serde_json::Value) -> crate::PdfInspection {
     serde_json::from_value(serde_json::json!({
@@ -191,6 +212,7 @@ fn test_report(elements: serde_json::Value) -> crate::PdfInspection {
     .unwrap()
 }
 
+/// A text element for test reports.
 #[cfg(test)]
 fn test_text(sequence: usize, text: &str, bounds: [f64; 4]) -> serde_json::Value {
     serde_json::json!({

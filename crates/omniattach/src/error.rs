@@ -1,5 +1,8 @@
+//! The error type of the facade, with the stable error codes and exit codes the CLI reports.
+
 use crate::{FallbackReport, Format, Goal};
 pub type Result<T> = std::result::Result<T, Error>;
+
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
     #[error("I/O: {0}")]

@@ -1,10 +1,17 @@
+//! HTML reader (also used for EPUB chapters and Kindle books): headings, paragraphs, lists,
+//! quotes, code, tables and MathML or TeX math.
+
 use crate::math::MathNode;
 use crate::{BlockKind, Cell, Document, Error, Options, Result, SourceSpan, Table};
 use scraper::{ElementRef, Html, Node, Selector};
 
+/// A CSS selector from a constant string.
 fn selector(s: &str) -> Selector {
     Selector::parse(s).unwrap()
 }
+
+/// True when the element or one of its ancestors is not rendered (script, style, head,
+/// `hidden`).
 fn hidden(element: ElementRef<'_>) -> bool {
     std::iter::once(element)
         .chain(element.ancestors().filter_map(ElementRef::wrap))
@@ -15,9 +22,12 @@ fn hidden(element: ElementRef<'_>) -> bool {
             ) || e.value().attr("hidden").is_some()
         })
 }
+
+/// The visible text of an element, whitespace collapsed unless `pre`.
 fn content(element: ElementRef<'_>, pre: bool) -> String {
     rich(element, pre).text
 }
+
 /// A MathML `math` element as a math tree.
 fn math_node(node: ego_tree::NodeRef<'_, Node>, depth: usize) -> MathNode {
     match node.value() {
@@ -40,6 +50,7 @@ fn math_node(node: ego_tree::NodeRef<'_, Node>, depth: usize) -> MathNode {
         _ => MathNode::Text(String::new()),
     }
 }
+
 /// Text of a block with its MathML formulas as LaTeX spans.
 struct Rich {
     text: String,
@@ -47,8 +58,12 @@ struct Rich {
     /// The only content is one `display="block"` formula.
     display: bool,
 }
+
 /// Stands for one formula while whitespace is normalized.
 const MATH_MARK: char = '\u{E000}';
+
+/// The visible text of an element with its formulas: MathML and TeX spans become LaTeX math
+/// spans, and a lone display formula is flagged.
 fn rich(element: ElementRef<'_>, pre: bool) -> Rich {
     let mut out = String::new();
     let mut formulas = Vec::new();
@@ -122,6 +137,7 @@ fn rich(element: ElementRef<'_>, pre: bool) -> Rich {
         display,
     }
 }
+
 /// TeX written by Pandoc and MathJax pages: `<span class="math inline">`
 /// holding `\(...\)` and `<span class="math display">` holding `\[...\]`
 /// or `$$...$$`. Returns the LaTeX and whether it is display math.
@@ -140,6 +156,7 @@ fn tex_span(e: ElementRef<'_>) -> Option<(String, bool)> {
     let latex = inner.split_whitespace().collect::<Vec<_>>().join(" ");
     (!latex.is_empty()).then_some((latex, block))
 }
+
 /// A KindleGen (MOBI 6) heading: a paragraph whose text is all inside
 /// `<font size>` 4 or larger, as KindleGen writes `<hN>` (7 and 6 → 1,
 /// 5 → 2, 4 → 3).
@@ -175,6 +192,8 @@ fn font_heading(element: ElementRef<'_>) -> Option<u8> {
     }
     level
 }
+
+/// True when an ancestor is itself read as a block, so the element is not read twice.
 fn selected_ancestor(element: ElementRef<'_>) -> bool {
     element.ancestors().filter_map(ElementRef::wrap).any(|e| {
         matches!(
@@ -195,6 +214,7 @@ fn selected_ancestor(element: ElementRef<'_>) -> bool {
         )
     })
 }
+
 /// How the HTML was written.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Flavor {
@@ -202,6 +222,9 @@ pub(crate) enum Flavor {
     /// KindleGen MOBI 6 markup: headings are `<font size>` paragraphs.
     Mobi,
 }
+
+/// Reads the block elements of an HTML page into the document: headings (also KindleGen font
+/// headings for MOBI), paragraphs with math, list items, quotes, code, tables and equations.
 pub(crate) fn extract(
     doc: &mut Document,
     text: &str,
@@ -366,6 +389,7 @@ pub(crate) fn extract(
 mod tests {
     use super::*;
 
+    /// KindleGen font-size paragraphs are headings in MOBI mode only.
     #[test]
     fn kindlegen_font_paragraphs_are_headings() {
         let html = r#"<p><font size="7"><b>Moby Dick</b></font></p><p height="1em"><font size="5"><b> CHAPTER 1. Loomings. </b></font></p><p>Call me <font size="5">Ishmael</font>.</p>"#;

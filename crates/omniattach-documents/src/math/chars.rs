@@ -425,6 +425,8 @@ pub(crate) fn math_char(c: char) -> bool {
         || matches!(c, '+' | '−' | '^')
 }
 
+/// The LaTeX for one math character in a style: letters and digits with their alphabet variant
+/// (bold, script, ...), Greek letters and symbols as commands.
 pub(crate) fn symbol(c: char, style: Style) -> String {
     let wrap = |command: &str, inner: &str| format!("\\{command}{{{inner}}}");
     if let Some((base, variant)) = alphanumeric(c) {

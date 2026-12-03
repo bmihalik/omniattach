@@ -1,5 +1,8 @@
+//! Command-line arguments of `omniattach`: global flags, subcommands and their options.
+
 use clap::{Args, Parser, Subcommand, ValueEnum};
 use std::path::PathBuf;
+
 #[derive(Debug, Parser)]
 #[command(
     name = "omniattach",
@@ -21,6 +24,7 @@ pub struct Cli {
     #[command(subcommand)]
     pub command: Command,
 }
+
 #[derive(Debug, Subcommand)]
 pub enum Command {
     /// Describe compiled support and registered routes, not tool health.
@@ -42,6 +46,7 @@ pub enum Command {
     /// Convert and export a new durable directory.
     Convert(ConvertArgs),
 }
+
 /// Extraction work limits (omniattach-documents `Limits`); unset flags keep
 /// the library defaults. A document that hits a limit fails with
 /// LIMIT_EXCEEDED naming the limit to raise.
@@ -69,6 +74,7 @@ pub struct LimitArgs {
     #[arg(long, value_parser = clap::value_parser!(u64).range(1..))]
     pub max_cells: Option<u64>,
 }
+
 impl LimitArgs {
     /// The set flags as `Limits` field names and values.
     pub fn entries(&self) -> Vec<(&'static str, u64)> {
@@ -86,6 +92,7 @@ impl LimitArgs {
         .collect()
     }
 }
+
 #[derive(Debug, Args)]
 pub struct PdfTablesArgs {
     pub input: PathBuf,
@@ -108,6 +115,7 @@ pub struct PdfTablesArgs {
     #[command(flatten)]
     pub limits: LimitArgs,
 }
+
 #[derive(Debug, Args)]
 pub struct PdfTableArgs {
     #[command(flatten)]
@@ -118,6 +126,7 @@ pub struct PdfTableArgs {
     #[arg(long, value_enum, default_value = "json")]
     pub output_format: TableOutputFormat,
 }
+
 #[derive(Debug, Args)]
 pub struct PdfEquationsArgs {
     pub input: PathBuf,
@@ -144,6 +153,7 @@ pub struct PdfEquationsArgs {
     #[command(flatten)]
     pub limits: LimitArgs,
 }
+
 #[derive(Debug, Args)]
 pub struct PdfTablesAllArgs {
     pub input: PathBuf,
@@ -161,6 +171,7 @@ pub struct PdfTablesAllArgs {
     #[command(flatten)]
     pub limits: LimitArgs,
 }
+
 /// Page-break joining rules of `pdf-tables-all`; unset flags keep the
 /// `--join-config` file's value or the library default.
 #[derive(Debug, Clone, Default, Args)]
@@ -191,17 +202,20 @@ pub struct JoinArgs {
     #[arg(long, value_enum)]
     pub split_rows: Option<SplitRowsArg>,
 }
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
 pub enum JoinBetweenArg {
     Furniture,
     Any,
 }
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
 pub enum SplitRowsArg {
     Auto,
     Always,
     Never,
 }
+
 /// `N` or `A-B`, one-based.
 pub fn parse_pages(text: &str) -> std::result::Result<(u32, u32), String> {
     let number = |s: &str| {
@@ -220,17 +234,20 @@ pub fn parse_pages(text: &str) -> std::result::Result<(u32, u32), String> {
     }
     Ok((first, last))
 }
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
 pub enum TableOutputFormat {
     Json,
     Markdown,
 }
+
 #[derive(Debug, Args)]
 pub struct ProbeArgs {
     pub input: PathBuf,
     #[arg(long, default_value_t = 536870912)]
     pub max_input_bytes: u64,
 }
+
 #[derive(Debug, Args)]
 pub struct XmlArgs {
     pub input: PathBuf,
@@ -245,6 +262,7 @@ pub struct XmlArgs {
     #[arg(long, default_value_t = 30000)]
     pub timeout_ms: u64,
 }
+
 #[derive(Debug, Clone, Args)]
 pub struct RequestArgs {
     pub input: PathBuf,
@@ -301,11 +319,13 @@ pub struct RequestArgs {
     #[arg(long, value_name = "FILE")]
     pub xml_mapping: Option<PathBuf>,
 }
+
 #[derive(Debug, Args)]
 pub struct PlanArgs {
     #[command(flatten)]
     pub request: RequestArgs,
 }
+
 #[derive(Debug, Args)]
 pub struct ConvertArgs {
     #[command(flatten)]
@@ -318,12 +338,14 @@ pub struct ConvertArgs {
     #[arg(long,value_enum,default_value_t=ProgressMode::None)]
     pub progress: ProgressMode,
 }
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
 pub enum StdoutMode {
     Manifest,
     Text,
     None,
 }
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
 pub enum ProgressMode {
     None,

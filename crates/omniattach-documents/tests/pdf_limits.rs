@@ -4,6 +4,7 @@ use lopdf::{Object, Stream, dictionary};
 use omniattach_documents::pdf_equations::find_pdf_equations_bytes;
 use omniattach_documents::{Error, Limits, Options, inspect_pdf_bytes};
 
+/// A PDF that uses forms many times.
 fn forms_pdf() -> Vec<u8> {
     let mut doc = lopdf::Document::with_version("1.4");
     let pages = doc.new_object_id();
@@ -38,12 +39,14 @@ fn forms_pdf() -> Vec<u8> {
     bytes
 }
 
+/// Options allowing `n` form uses.
 fn with_forms(n: usize) -> Options {
     let mut options = Options::default();
     options.limits.pdf_form_invocations = n;
     options
 }
 
+/// The form use limit can be raised.
 #[test]
 fn form_invocation_limit_is_configurable() {
     let bytes = forms_pdf();
@@ -62,6 +65,7 @@ fn form_invocation_limit_is_configurable() {
     assert!(find_pdf_equations_bytes("forms.pdf", &bytes, None, &with_forms(3)).is_ok());
 }
 
+/// Limits can be given as a partial JSON object.
 #[test]
 fn limits_read_any_subset_from_json() {
     let limits: Limits = serde_json::from_str(r#"{"pdf_form_invocations": 50000}"#).unwrap();

@@ -1,3 +1,7 @@
+//! Example: prints the raw content inspection report of a PDF, or with `--names` the stable
+//! element names.
+
+/// Inspects the PDF and prints the report or the naming plan as JSON.
 #[cfg(feature = "pdf")]
 fn main() -> omniattach_documents::Result<()> {
     let usage = || {
@@ -24,6 +28,8 @@ fn main() -> omniattach_documents::Result<()> {
     println!("{json}");
     Ok(())
 }
+
+/// Explains that the example needs the `pdf` feature.
 #[cfg(not(feature = "pdf"))]
 fn main() {
     eprintln!("pdf-inspect requires --features pdf");

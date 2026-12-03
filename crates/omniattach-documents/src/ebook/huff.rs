@@ -6,6 +6,7 @@ struct Phrase<'a> {
     bytes: &'a [u8],
     literal: bool,
 }
+
 pub(super) struct Decoder<'a> {
     fast: [(usize, bool, u64); 256],
     minimum: [u64; 33],
@@ -14,6 +15,8 @@ pub(super) struct Decoder<'a> {
 }
 
 impl<'a> Decoder<'a> {
+    /// Reads the HUFF code tables and the CDIC phrase dictionaries, checking their structure
+    /// and the work budget.
     pub(super) fn new(records: &[&'a [u8]], budget: usize) -> Result<Self> {
         let huff = *records
             .first()
@@ -103,6 +106,7 @@ impl<'a> Decoder<'a> {
         Ok(decoder)
     }
 
+    /// Decompresses one HUFF/CDIC record into `out`.
     pub(super) fn decode(
         &self,
         data: &[u8],
@@ -113,6 +117,8 @@ impl<'a> Decoder<'a> {
         self.expand(data, out, limit, work, &mut Vec::new())
     }
 
+    /// Decodes the bit stream, expanding dictionary phrases recursively (depth 32 at most,
+    /// cycles rejected).
     fn expand(
         &self,
         data: &[u8],
@@ -189,9 +195,13 @@ impl<'a> Decoder<'a> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Writes a big-endian 32-bit number into `data`.
     fn put32(data: &mut [u8], offset: usize, value: u32) {
         data[offset..offset + 4].copy_from_slice(&value.to_be_bytes());
     }
+
+    /// A minimal HUFF record and CDIC dictionary.
     fn dictionary() -> (Vec<u8>, Vec<u8>) {
         let mut huff = vec![0; 24 + 1024 + 256];
         huff[..4].copy_from_slice(b"HUFF");
@@ -214,6 +224,8 @@ mod tests {
         }
         (huff, cdic)
     }
+
+    /// Literal phrases decode and the budgets hold.
     #[test]
     fn literal_dictionary_roundtrip_and_budgets() {
         let (h, c) = dictionary();
@@ -237,6 +249,8 @@ mod tests {
                 .is_err()
         );
     }
+
+    /// Nested phrases expand and cycles are rejected.
     #[test]
     fn recursive_phrases_and_cycles() {
         let (h, mut c) = dictionary();
@@ -254,6 +268,8 @@ mod tests {
                 .is_err()
         );
     }
+
+    /// Truncated or invalid tables are rejected.
     #[test]
     fn rejects_truncated_or_invalid_tables() {
         let (mut h, c) = dictionary();
@@ -261,6 +277,8 @@ mod tests {
         put32(&mut h, 8, u32::MAX);
         assert!(Decoder::new(&[&h, &c], 65536).is_err());
     }
+
+    /// A generated AZW3 with HUFF compression and both trailer flags reads correctly.
     #[cfg(feature = "azw3")]
     #[test]
     fn generated_azw3_with_huff_and_both_trailer_flags() {

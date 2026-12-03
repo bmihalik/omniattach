@@ -1,3 +1,5 @@
+//! Tests for the `custom:pdf-images` route from the command line: image export, budgets and
+//! skipped image filters.
 #![cfg(feature = "documents")]
 use serde_json::Value;
 use std::{
@@ -5,7 +7,9 @@ use std::{
     process::{Command, Output},
 };
 
-// Structural JPEG stream: image decoding is covered separately by fixture validation.
+/// A one-page PDF with text before and after two uses of one image encoded with `filter`.
+///
+/// Structural JPEG stream: image decoding is covered separately by fixture validation.
 fn fixture(filter: &str) -> Vec<u8> {
     let content = "BT /F1 12 Tf (Before) Tj ET /Im Do BT /F1 12 Tf (After) Tj ET /Im Do";
     let objects = [
@@ -32,12 +36,16 @@ fn fixture(filter: &str) -> Vec<u8> {
     );
     bytes
 }
+
+/// Runs the `omniattach` binary with `args`.
 fn run(args: &[&str]) -> Output {
     Command::new(env!("CARGO_BIN_EXE_omniattach"))
         .args(args)
         .output()
         .unwrap()
 }
+
+/// Asserts success and returns the JSON printed on stdout.
 fn success(output: &Output) -> Value {
     assert!(
         output.status.success(),
@@ -46,6 +54,8 @@ fn success(output: &Output) -> Value {
     );
     serde_json::from_slice(&output.stdout).unwrap()
 }
+
+/// The route exports Markdown and its images with relative links, without external permission.
 #[test]
 fn opt_in_route_exports_relocatable_declared_images_without_external_permission() {
     let dir = tempfile::tempdir().unwrap();
@@ -109,6 +119,8 @@ fn opt_in_route_exports_relocatable_declared_images_without_external_permission(
     fs::rename(&out, &moved).unwrap();
     assert_eq!(fs::read(moved.join(image_path)).unwrap(), b"ABCD");
 }
+
+/// Bad options and export budgets fail before anything is exported.
 #[test]
 fn options_and_export_budgets_fail_before_durable_export() {
     let dir = tempfile::tempdir().unwrap();
@@ -138,6 +150,9 @@ fn options_and_export_budgets_fail_before_durable_export() {
         assert!(!out.exists());
     }
 }
+
+/// Images with unsupported filters are skipped, and an existing export directory is never
+/// overwritten.
 #[test]
 fn unsupported_filter_is_skipped_and_existing_export_is_not_overwritten() {
     let dir = tempfile::tempdir().unwrap();

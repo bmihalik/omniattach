@@ -2,6 +2,7 @@
 use clap::Parser;
 use omniattach_cli::args::{Cli, Command, TableOutputFormat};
 
+/// `--page` is optional and the output format can be chosen.
 #[test]
 fn parses_optional_page_and_format() {
     let cli = Cli::try_parse_from(["omniattach", "pdf-equations", "paper.pdf"]).unwrap();
@@ -52,6 +53,7 @@ mod binary {
 
     const CONTENT: &str = "BT /F1 10 Tf 1 0 0 1 200 300 Tm (x = y + 1) Tj ET\nBT /F1 10 Tf 1 0 0 1 450 300 Tm ((7)) Tj ET\n";
 
+    /// A one-page PDF with a typeset equation.
     fn pdf() -> Vec<u8> {
         let objects = [
             "<< /Type /Catalog /Pages 2 0 R >>".to_owned(),
@@ -77,6 +79,7 @@ mod binary {
         bytes
     }
 
+    /// Runs `pdf-equations` on the fixture with `extra` flags.
     fn run(extra: &[&str]) -> std::process::Output {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("eq.pdf");
@@ -89,6 +92,7 @@ mod binary {
             .unwrap()
     }
 
+    /// The equation is printed as JSON and as Markdown.
     #[test]
     fn json_and_markdown() {
         let out = run(&[]);
@@ -112,6 +116,7 @@ mod binary {
         );
     }
 
+    /// `--recognize-images` needs a worker configuration.
     #[test]
     #[cfg(feature = "equation-worker")]
     fn recognize_images_needs_a_worker_config() {
@@ -129,6 +134,7 @@ mod binary {
         assert!(String::from_utf8_lossy(&out.stderr).contains("worker-config"));
     }
 
+    /// A missing page and the output cap give clean errors.
     #[test]
     fn missing_page_and_output_cap_fail_cleanly() {
         let out = run(&["--page", "2"]);

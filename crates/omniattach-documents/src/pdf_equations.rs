@@ -2,8 +2,11 @@
 //! ([`find_pdf_equations`]) and opt-in recognition of selected image
 //! occurrences through an [`EquationRecognizer`].
 mod latex;
+
 mod layout;
+
 mod native;
+
 use crate::{
     Block, BlockKind, Diagnostic, Document, Error, ExtractedAsset, Options, Result, SourceSpan,
 };
@@ -18,12 +21,15 @@ use std::collections::BTreeSet;
 /// Implementations may retain a loaded model. They receive native asset bytes,
 /// not viewer-space crops. The caller owns deadlines/isolation for this trusted callback.
 pub trait EquationRecognizer {
+    /// Returns the LaTeX for the equation image of `block`.
     fn recognize(&mut self, block: &Block, asset: &ExtractedAsset) -> Result<String>;
 }
+
 impl<F> EquationRecognizer for F
 where
     F: FnMut(&Block, &ExtractedAsset) -> Result<String>,
 {
+    /// Calls the closure.
     fn recognize(&mut self, block: &Block, asset: &ExtractedAsset) -> Result<String> {
         self(block, asset)
     }
@@ -35,7 +41,9 @@ pub struct EquationLimits {
     pub max_image_bytes: usize,
     pub max_latex_bytes: usize,
 }
+
 impl Default for EquationLimits {
+    /// At most 64 equations, 8 MiB per image and 16 KiB of LaTeX each.
     fn default() -> Self {
         Self {
             max_equations: 64,
@@ -44,12 +52,14 @@ impl Default for EquationLimits {
         }
     }
 }
+
 #[derive(Debug, Clone, Serialize)]
 #[serde(tag = "status", rename_all = "snake_case")]
 pub enum EquationOutcome {
     Recognized { latex: String },
     Fallback { reason: String },
 }
+
 #[derive(Debug, Clone, Serialize)]
 pub struct EquationResult {
     pub block_id: String,
@@ -58,6 +68,7 @@ pub struct EquationResult {
     #[serde(flatten)]
     pub outcome: EquationOutcome,
 }
+
 /// The canonical document is preserved; only this wrapper's Markdown substitutes math.
 #[derive(Debug, Clone, Serialize)]
 pub struct EquationDocument {
@@ -65,16 +76,24 @@ pub struct EquationDocument {
     document: Document,
     equations: Vec<EquationResult>,
 }
+
 impl EquationDocument {
+    /// The converted document.
     pub fn document(&self) -> &Document {
         &self.document
     }
+
+    /// The result for each equation image.
     pub fn equations(&self) -> &[EquationResult] {
         &self.equations
     }
+
+    /// The result as indented JSON.
     pub fn to_json(&self) -> Result<String> {
         Ok(serde_json::to_string_pretty(self)?)
     }
+
+    /// The document as Markdown with recognized equations in place of their images.
     pub fn to_markdown(&self) -> String {
         if !self
             .equations
@@ -130,6 +149,8 @@ impl EquationDocument {
         }
     }
 }
+
+/// The LaTeX without surrounding `\[ \]`, `\( \)` or `$$` delimiters.
 pub(crate) fn math_body(latex: &str) -> &str {
     let text = latex.trim();
     for (left, right) in [(r"\[", r"\]"), (r"\(", r"\)"), ("$$", "$$")] {

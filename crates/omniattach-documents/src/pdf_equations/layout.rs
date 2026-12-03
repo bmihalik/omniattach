@@ -70,12 +70,17 @@ struct Item {
 }
 
 impl Item {
+    /// Horizontal centre.
     fn cx(&self) -> f64 {
         (self.l + self.r) / 2.0
     }
+
+    /// Vertical centre.
     fn cy(&self) -> f64 {
         (self.b + self.t) / 2.0
     }
+
+    /// The text of a symbol or word item.
     fn text(&self) -> Option<&str> {
         match &self.node {
             Node::Sym(s, _) | Node::Word(s, _) => Some(s),
@@ -114,6 +119,7 @@ enum Shape {
 }
 
 impl Shape {
+    /// The width of the bar or brace.
     fn span(&self) -> f64 {
         match self {
             Shape::Bar(b) | Shape::Brace(b, _) => b.to - b.from,
@@ -121,6 +127,8 @@ impl Shape {
     }
 }
 
+/// Finds horizontal braces: chains of short rules forming the left half, tip and right half of
+/// a brace; other rules stay bars.
 fn braces(bars: &[Bar]) -> Vec<Shape> {
     let mut sorted = bars.to_vec();
     sorted.sort_by(|a, b| a.y.total_cmp(&b.y).then(a.from.total_cmp(&b.from)));
@@ -160,6 +168,8 @@ fn braces(bars: &[Bar]) -> Vec<Shape> {
 /// when the text around the rules does not look like a brace.
 type Side<'a> = &'a dyn Fn(&Item) -> bool;
 
+/// Turns a brace and the items just above or below it into an over- or underbrace with its
+/// label; returns false when nothing fits.
 fn brace(items: &mut Vec<Item>, bar: Bar) -> bool {
     let inside = |i: &Item| i.cx() > bar.from && i.cx() < bar.to;
     let above = |i: &Item| inside(i) && i.b >= bar.y - 0.3 * i.size && i.b <= bar.y + 1.5 * i.size;
@@ -222,6 +232,7 @@ fn brace(items: &mut Vec<Item>, bar: Bar) -> bool {
     true
 }
 
+/// True for an upright word of ASCII letters (a function name or text).
 fn upright_letters(item: &Item) -> bool {
     matches!(&item.node, Node::Sym(s, Style::Upright) | Node::Word(s, Style::Upright)
         if s.chars().all(|c| c.is_ascii_alphabetic()))
@@ -283,6 +294,7 @@ fn words(mut glyphs: Vec<Glyph>) -> Vec<Item> {
     items
 }
 
+/// Removes the items `keep` selects and returns them.
 fn take(items: &mut Vec<Item>, keep: impl Fn(usize, &Item) -> bool) -> Vec<Item> {
     let mut taken = Vec::new();
     let mut i = 0;
@@ -298,6 +310,7 @@ fn take(items: &mut Vec<Item>, keep: impl Fn(usize, &Item) -> bool) -> Vec<Item>
     taken
 }
 
+/// The bounding box of items as [left, bottom, right, top].
 fn extent(items: &[Item]) -> [f64; 4] {
     items.iter().fold(
         [
@@ -465,6 +478,8 @@ fn main(items: &[Item]) -> Option<(f64, f64)> {
     Some((size, base))
 }
 
+/// Builds the layout of one row: accents, limits, stretched delimiters and cases, then stacked
+/// rows or a sequence.
 fn row(mut items: Vec<Item>) -> Vec<Node> {
     if items.is_empty() {
         return Vec::new();
@@ -657,6 +672,7 @@ fn accents(items: &mut Vec<Item>) {
     }
 }
 
+/// True for a large operator or limit word, whose scripts become limits.
 fn is_operator(item: &Item) -> bool {
     match &item.node {
         Node::Sym(s, _) => latex::big_operator(s),
@@ -884,6 +900,7 @@ mod tests {
     use super::*;
     use crate::pdf_equations::latex::render;
 
+    /// A test glyph with a text, style, position and size.
     fn g(text: &str, style: Style, l: f64, base: f64, size: f64) -> Glyph {
         let w = 0.5 * size * text.chars().count() as f64;
         Glyph {
@@ -896,6 +913,7 @@ mod tests {
         }
     }
 
+    /// Scripts, fractions and roots are rebuilt from glyph positions.
     #[test]
     fn scripts_fraction_and_root() {
         use Style::*;
@@ -930,6 +948,7 @@ mod tests {
         assert_eq!(latex, r"\frac{QK^T}{\sqrt{d_k}}=x_t^2");
     }
 
+    /// Function words, limits and accents are rebuilt.
     #[test]
     fn words_limits_and_accents() {
         use Style::*;
@@ -947,6 +966,7 @@ mod tests {
         assert_eq!(render(&build(glyphs, &[])), r"\log\sum_i^n\bar{\alpha}_i");
     }
 
+    /// Two rules with a tip form an underbrace.
     #[test]
     fn underbrace_from_two_rules() {
         use Style::*;
@@ -972,6 +992,7 @@ mod tests {
         assert_eq!(render(&build(glyphs, &bars)), r"\underbrace{a+b}_{n}");
     }
 
+    /// A large left brace with stacked rows becomes a cases block.
     #[test]
     fn cases_block() {
         use Style::*;

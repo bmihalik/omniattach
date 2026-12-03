@@ -4,21 +4,29 @@ use roxmltree::Node;
 
 pub(crate) const M: &str = "http://schemas.openxmlformats.org/officeDocument/2006/math";
 
+/// True when `n` is the OMML element `name`.
 fn is(n: Node<'_, '_>, name: &str) -> bool {
     n.is_element() && n.has_tag_name((M, name))
 }
+
+/// The first OMML child element `name`.
 fn child<'a, 'i>(n: Node<'a, 'i>, name: &str) -> Option<Node<'a, 'i>> {
     n.children().find(|c| is(*c, name))
 }
+
 /// `m:val` of `<Pr><name m:val=".."/>`.
 fn prop<'a>(n: Node<'a, '_>, pr: &str, name: &str) -> Option<&'a str> {
     child(n, pr)
         .and_then(|p| child(p, name))
         .map(|c| c.attribute((M, "val")).unwrap_or(""))
 }
+
+/// True for an OMML on/off value that means on.
 fn on(value: Option<&str>) -> bool {
     matches!(value, Some("on" | "1" | "true" | ""))
 }
+
+/// The first character of a value, or `default` when the attribute is missing.
 fn first_char(value: Option<&str>, default: Option<char>) -> Option<char> {
     match value {
         Some(v) => v.chars().next(),
@@ -70,6 +78,8 @@ fn part(node: Node<'_, '_>, name: &str, depth: usize) -> String {
     child(node, name).map_or_else(String::new, |c| seq(c, depth))
 }
 
+/// The LaTeX of one OMML element: runs, scripts, fractions, radicals, n-ary operators,
+/// delimiters, functions, limits, accents, bars, boxes, arrays and matrices.
 fn element(n: Node<'_, '_>, depth: usize) -> String {
     let name = n.tag_name().name();
     if n.tag_name().namespace() != Some(M) {

@@ -1,3 +1,7 @@
+//! Office and ODF readers: DOCX (styles, numbering, notes, text boxes), PPTX (slides in reading
+//! order, tables, notes), ODT/ODP (lists, notes, formula objects) and EPUB packages, plus their
+//! embedded images.
+
 use crate::{BlockKind, Cell, Document, Error, Options, Result, SourceSpan, Table};
 use crate::{
     package::{Package, resolve},
@@ -16,21 +20,31 @@ const DRAW: &str = "urn:oasis:names:tc:opendocument:xmlns:drawing:1.0";
 const TABLE: &str = "urn:oasis:names:tc:opendocument:xmlns:table:1.0";
 const XLINK: &str = "http://www.w3.org/1999/xlink";
 const STYLE: &str = "urn:oasis:names:tc:opendocument:xmlns:style:1.0";
+
 /// Upper bound for one <text:s text:c="N"/> run, so a hostile count cannot blow up memory.
 const MAX_SPACE_RUN: usize = 1000;
+
 /// Maximum basedOn hops when resolving inherited heading styles, so cycles cannot loop forever.
 const MAX_STYLE_DEPTH: usize = 16;
+
+/// True when `node` is the element `name` in namespace `uri`.
 fn is(node: Node<'_, '_>, uri: &str, name: &str) -> bool {
     node.has_tag_name((uri, name))
 }
+
+/// True when an ancestor of `node` (not the node itself) is the element `name` in `uri`.
 fn ancestor(node: Node<'_, '_>, uri: &str, name: &str) -> bool {
     node.ancestors().skip(1).any(|n| is(n, uri, name))
 }
+
 const MC: &str = "http://schemas.openxmlformats.org/markup-compatibility/2006";
 const MATH: &str = crate::math::OMML;
+
+/// The text of a Word or DrawingML paragraph, math included as characters.
 fn run_text(node: Node<'_, '_>, uri: &str) -> String {
     rich_text(node, uri, false).0
 }
+
 /// True when `n` is inside an `mc:Fallback` below `top` whose
 /// `mc:AlternateContent` also has an `mc:Choice` (the choice is read).
 fn in_fallback(n: Node<'_, '_>, top: Node<'_, '_>) -> bool {
@@ -40,6 +54,7 @@ fn in_fallback(n: Node<'_, '_>, top: Node<'_, '_>) -> bool {
                 .is_some_and(|p| p.children().any(|c| is(c, MC, "Choice")))
     })
 }
+
 /// The branch of an `mc:AlternateContent` that is read: the first
 /// `mc:Choice`, else the `mc:Fallback`.
 fn alternate<'a, 'input>(node: Node<'a, 'input>) -> Option<Node<'a, 'input>> {
@@ -47,6 +62,7 @@ fn alternate<'a, 'input>(node: Node<'a, 'input>) -> Option<Node<'a, 'input>> {
         .find(|c| is(*c, MC, "Choice"))
         .or_else(|| node.children().find(|c| is(*c, MC, "Fallback")))
 }
+
 /// True when `n` is inside a math zone below `top`.
 fn in_math(n: Node<'_, '_>, top: Node<'_, '_>) -> bool {
     n.ancestors()
@@ -54,6 +70,7 @@ fn in_math(n: Node<'_, '_>, top: Node<'_, '_>) -> bool {
         .take_while(|a| *a != top)
         .any(|a| is(a, MATH, "oMath") || is(a, MATH, "oMathPara"))
 }
+
 /// Text of `top` with its math: OMML zones become their characters in the
 /// text and LaTeX spans (`InlineMath`). With `skip_textboxes`, text of text
 /// boxes inside `top` is left out (they are their own blocks).
@@ -99,6 +116,7 @@ fn rich_text(
     }
     (out, math)
 }
+
 /// Add a paragraph with its math: a paragraph that is one display math
 /// zone (`m:oMathPara`, or only math) becomes an equation block.
 fn push_rich(
@@ -117,18 +135,21 @@ fn push_rich(
         block.math = math;
     }
 }
+
 /// True when `n` sits inside a text box that is itself inside `top`.
 fn in_textbox_below(n: Node<'_, '_>, top: Node<'_, '_>) -> bool {
     n.ancestors()
         .take_while(|a| *a != top)
         .any(|a| is(a, W, "txbxContent"))
 }
+
 /// True when `n` sits inside a tracked move-from region that is itself inside `top`.
 fn in_move_from(n: Node<'_, '_>, top: Node<'_, '_>) -> bool {
     n.ancestors()
         .take_while(|a| *a != top)
         .any(|a| is(a, W, "moveFrom"))
 }
+
 /// Paragraphs inside text boxes that belong to `anchor` (nested text boxes
 /// included; a text box's VML fallback copy is skipped).
 fn textbox_paragraphs<'a, 'input>(anchor: Node<'a, 'input>) -> Vec<Node<'a, 'input>> {
@@ -137,11 +158,15 @@ fn textbox_paragraphs<'a, 'input>(anchor: Node<'a, 'input>) -> Vec<Node<'a, 'inp
         .filter(|n| is(*n, W, "p") && in_textbox_below(*n, anchor) && !in_fallback(*n, anchor))
         .collect()
 }
+
 /// Formula objects of an ODF document, by `draw:object` node: (text, LaTeX).
 type Formulas = std::collections::HashMap<roxmltree::NodeId, (String, String)>;
+
+/// The text of an ODF paragraph without its notes or formula objects.
 fn odf_text(node: Node<'_, '_>) -> String {
     odf_rich(node, &Formulas::new()).0
 }
+
 /// Reads the MathML of every formula object (`draw:object` pointing at a
 /// `<dir>/content.xml` member, or holding the `math` element inline).
 fn odf_formulas(
@@ -184,6 +209,7 @@ fn odf_formulas(
     }
     Ok(out)
 }
+
 /// Text of an ODF paragraph with formula objects as math spans; notes
 /// (citation and body) are left out, their paragraphs are blocks of their own.
 fn odf_rich(node: Node<'_, '_>, formulas: &Formulas) -> (String, Vec<crate::InlineMath>) {
@@ -222,9 +248,12 @@ fn odf_rich(node: Node<'_, '_>, formulas: &Formulas) -> (String, Vec<crate::Inli
     }
     (out, math)
 }
+
 /// Ordered flag per list style and level, from `text:list-style`
 /// definitions in content.xml and styles.xml.
 type ListStyles = BTreeMap<String, BTreeMap<usize, bool>>;
+
+/// The numbered or bulleted kind of every list style level, from the given XML trees.
 fn odf_list_styles(trees: &[&roxmltree::Document<'_>]) -> ListStyles {
     let mut out = ListStyles::new();
     for tree in trees {
@@ -250,6 +279,7 @@ fn odf_list_styles(trees: &[&roxmltree::Document<'_>]) -> ListStyles {
     }
     out
 }
+
 /// Whether the list item paragraph `node` at `depth` is numbered: the
 /// nearest enclosing `text:list` with a style decides.
 fn odf_ordered(node: Node<'_, '_>, depth: usize, styles: &ListStyles) -> bool {
@@ -266,6 +296,9 @@ fn odf_ordered(node: Node<'_, '_>, depth: usize, styles: &ListStyles) -> bool {
         })
         .unwrap_or(false)
 }
+
+/// A table from Office rows: pads short rows, checks the cell limit and takes the first row as
+/// the header when a body row follows.
 fn new_table(
     name: Option<String>,
     source: SourceSpan,
@@ -315,6 +348,7 @@ fn raster_type(member: &str) -> Option<&'static str> {
     })
 }
 
+/// The package members below `prefix` (embedded media), folders excluded.
 fn media_members(pkg: &Package<'_>, prefix: &str) -> Vec<String> {
     pkg.member_names()
         .into_iter()
@@ -391,6 +425,8 @@ struct StyleInfo {
     outline: Option<u8>,
 }
 
+/// The paragraph styles of a DOCX with their outline level and `basedOn` parent, for heading
+/// detection.
 fn docx_styles(pkg: &mut Package<'_>, options: &Options) -> Result<BTreeMap<String, StyleInfo>> {
     let mut out = BTreeMap::new();
     if !pkg.contains("word/styles.xml") {
@@ -624,6 +660,8 @@ fn docx_note_members(pkg: &Package<'_>) -> Vec<String> {
         .collect()
 }
 
+/// Reads a footnotes, endnotes, header or footer part as paragraphs marked with their kind in
+/// the source path.
 fn docx_note_part(
     doc: &mut Document,
     pkg: &mut Package<'_>,
@@ -676,6 +714,8 @@ fn docx_note_part(
     Ok(())
 }
 
+/// Reads a DOCX: body paragraphs (headings from styles and outline levels, list items from
+/// numbering, math), tables, text boxes, notes, headers, footers and images.
 pub(crate) fn docx(doc: &mut Document, bytes: &[u8], options: &Options) -> Result<()> {
     let mut pkg = Package::open(bytes, options)?;
     let styles = docx_styles(&mut pkg, options)?;
@@ -837,6 +877,8 @@ pub(crate) fn docx(doc: &mut Document, bytes: &[u8], options: &Options) -> Resul
     Ok(())
 }
 
+/// Reads a PPTX slide by slide in shape order: text with math, tables, speaker notes and
+/// images.
 pub(crate) fn pptx(doc: &mut Document, bytes: &[u8], options: &Options) -> Result<()> {
     let mut pkg = Package::open(bytes, options)?;
     let presentation = pkg.text("ppt/presentation.xml")?;
@@ -964,6 +1006,9 @@ pub(crate) fn pptx(doc: &mut Document, bytes: &[u8], options: &Options) -> Resul
     doc.warn("PPTX_TEXT_ONLY", "Slides read in p:spTree order, with grouped shapes read in their own XML order (the order PowerPoint uses for its selection pane and accessibility reading order); shape text (mc:AlternateContent read from its choice), equations as LaTeX, tables with the first row as header, speaker notes and embedded raster images only; charts, SmartArt and previews are not extracted");
     Ok(())
 }
+
+/// Reads an ODT or ODP: headings, paragraphs and lists with math from formula objects, notes,
+/// tables and images; for ODP each block records its slide.
 pub(crate) fn odf(doc: &mut Document, bytes: &[u8], slides: bool, options: &Options) -> Result<()> {
     let mut pkg = Package::open(bytes, options)?;
     let input = pkg.text("content.xml")?;
@@ -1144,6 +1189,9 @@ pub(crate) fn odf(doc: &mut Document, bytes: &[u8], slides: bool, options: &Opti
     doc.warn("ODF_BASIC", "Text, tables (first row as header) and embedded raster images; formula objects as LaTeX; list items numbered or bulleted from their list style, nested items linked to their enclosing item through parent_id with the depth in the source path; note bodies as their own paragraphs (source.path footnote:<id>); styles and page layout are not reconstructed");
     Ok(())
 }
+
+/// Reads an EPUB: finds the package document, then reads each spine chapter in order as HTML,
+/// plus the images.
 pub(crate) fn epub(doc: &mut Document, bytes: &[u8], options: &Options) -> Result<()> {
     const CONTAINER: &str = "urn:oasis:names:tc:opendocument:xmlns:container";
     const OPF: &str = "http://www.idpf.org/2007/opf";

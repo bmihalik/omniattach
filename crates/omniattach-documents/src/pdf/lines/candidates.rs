@@ -10,6 +10,7 @@ pub struct PdfBounds {
     pub top: f64,
     pub estimated: bool,
 }
+
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
 pub enum PdfElementKind {
@@ -18,6 +19,7 @@ pub enum PdfElementKind {
     EquationCandidate,
     TableCandidate,
 }
+
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 pub struct PdfElementAnchor {
     pub page: u32,
@@ -27,6 +29,7 @@ pub struct PdfElementAnchor {
     pub object_id: Option<(u32, u16)>,
     pub resource_name: Option<String>,
 }
+
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct PdfElement {
     pub sequence: usize,
@@ -46,6 +49,7 @@ pub struct PdfElement {
     pub derived_from: Vec<usize>,
     pub evidence: Vec<String>,
 }
+
 /// One decoded text-show run for [`Collector::text`].
 pub(super) struct TextRun<'a> {
     pub text: Option<&'a str>,
@@ -55,6 +59,8 @@ pub(super) struct TextRun<'a> {
     pub rotation: Option<f64>,
     pub font: Option<&'a str>,
 }
+
+/// The bounding box of a set of points; non-finite coordinates are an error.
 pub(super) fn bounds<I: IntoIterator<Item = [f64; 2]>>(
     points: I,
     estimated: bool,
@@ -81,12 +87,15 @@ pub(super) fn bounds<I: IntoIterator<Item = [f64; 2]>>(
     }
     Ok(result)
 }
+
 pub(super) struct Collector {
     page: u32,
     max: usize,
     elements: Vec<PdfElement>,
 }
+
 impl Collector {
+    /// An element collector for `page` holding at most `max` elements.
     pub(super) fn new(page: u32, max: usize) -> Self {
         Self {
             page,
@@ -94,6 +103,8 @@ impl Collector {
             elements: Vec::new(),
         }
     }
+
+    /// A new element of `kind` anchored at a content operation inside the given forms.
     fn element(&self, kind: PdfElementKind, operation: usize, forms: &[(u32, u16)]) -> PdfElement {
         PdfElement {
             sequence: 0,
@@ -115,6 +126,8 @@ impl Collector {
             evidence: Vec::new(),
         }
     }
+
+    /// Adds an element with the next sequence number, within the limit.
     fn push(&mut self, mut element: PdfElement) -> Result<usize> {
         if self.elements.len() >= self.max {
             return Err(Error::LimitExceeded("PDF inspection elements".into()));
@@ -124,6 +137,9 @@ impl Collector {
         self.elements.push(element);
         Ok(sequence)
     }
+
+    /// Adds a text run element with its area, font and decoded text, and marks short math-like
+    /// runs as equation candidates.
     pub(super) fn text(
         &mut self,
         operation: usize,
@@ -163,6 +179,8 @@ impl Collector {
         }
         Ok(())
     }
+
+    /// Adds an image element with its object id, resource name and area.
     pub(super) fn image(
         &mut self,
         operation: usize,
@@ -183,6 +201,8 @@ impl Collector {
         self.push(element)?;
         Ok(())
     }
+
+    /// Adds a candidate for a tagged `Formula` or `Table` marked-content section.
     pub(super) fn tag(&mut self, operation: usize, forms: &[(u32, u16)], tag: &[u8]) -> Result<()> {
         let kind = match tag {
             b"Formula" => PdfElementKind::EquationCandidate,
@@ -196,6 +216,8 @@ impl Collector {
         self.push(element)?;
         Ok(())
     }
+
+    /// Adds a table candidate for a ruled grid.
     pub(super) fn grid(
         &mut self,
         operation: usize,
@@ -208,10 +230,14 @@ impl Collector {
         self.push(element)?;
         Ok(())
     }
+
+    /// The collected elements.
     pub(super) fn finish(self) -> Vec<PdfElement> {
         self.elements
     }
 }
+
+/// True for short text that looks like math: math symbols, or an `=` with few words.
 fn math_hint(text: &str) -> bool {
     let short = text.chars().count() <= 160;
     short
@@ -222,13 +248,16 @@ fn math_hint(text: &str) -> bool {
                 && text.chars().any(char::is_alphabetic)
                 && text.split_whitespace().count() <= 12))
 }
+
 pub(super) struct PathTrace {
     segments: Vec<([f64; 2], [f64; 2])>,
     current: Option<[f64; 2]>,
     start: Option<[f64; 2]>,
     max: usize,
 }
+
 impl PathTrace {
+    /// An empty path trace holding at most `max` segments.
     pub(super) fn new(max: usize) -> Self {
         Self {
             segments: Vec::new(),
@@ -237,6 +266,8 @@ impl PathTrace {
             max,
         }
     }
+
+    /// Fails on non-finite coordinates.
     fn valid(point: [f64; 2]) -> Result<()> {
         if point.iter().all(|n| n.is_finite()) {
             Ok(())
@@ -244,12 +275,16 @@ impl PathTrace {
             Err(Error::Parse("non-finite PDF path geometry".into()))
         }
     }
+
+    /// Starts a new subpath at `point`.
     pub(super) fn move_to(&mut self, point: [f64; 2]) -> Result<()> {
         Self::valid(point)?;
         self.current = Some(point);
         self.start = Some(point);
         Ok(())
     }
+
+    /// Adds a straight segment from the current point.
     pub(super) fn line_to(&mut self, point: [f64; 2]) -> Result<()> {
         Self::valid(point)?;
         if let Some(previous) = self.current {
@@ -261,11 +296,15 @@ impl PathTrace {
         self.current = Some(point);
         Ok(())
     }
+
+    /// Moves to the end of a curve without recording a segment.
     pub(super) fn curve_end(&mut self, point: [f64; 2]) -> Result<()> {
         Self::valid(point)?;
         self.current = Some(point);
         Ok(())
     }
+
+    /// Closes the subpath back to its start.
     pub(super) fn close(&mut self) -> Result<()> {
         if self.current != self.start
             && let Some(start) = self.start
@@ -275,6 +314,8 @@ impl PathTrace {
         self.current = self.start;
         Ok(())
     }
+
+    /// Adds the four sides of a rectangle.
     pub(super) fn rectangle(&mut self, points: [[f64; 2]; 4]) -> Result<()> {
         self.move_to(points[0])?;
         for p in &points[1..] {
@@ -282,11 +323,16 @@ impl PathTrace {
         }
         self.close()
     }
+
+    /// Forgets the current path.
     pub(super) fn clear(&mut self) {
         self.segments.clear();
         self.current = None;
         self.start = None;
     }
+
+    /// The area of the path when it is a ruled grid: at least three lines spanning the full
+    /// width and three spanning the full height.
     pub(super) fn grid(&self) -> Result<Option<PdfBounds>> {
         let Some(area) = bounds(self.segments.iter().flat_map(|(a, b)| [*a, *b]), true)? else {
             return Ok(None);

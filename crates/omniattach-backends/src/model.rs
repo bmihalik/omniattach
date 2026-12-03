@@ -1,3 +1,6 @@
+//! The result manifest of a backend run: source facts, text units with locations, assets, tool
+//! invocations and diagnostics.
+
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
@@ -91,6 +94,7 @@ pub struct Manifest {
 }
 
 impl Manifest {
+    /// An empty manifest for `backend` and `source`.
     pub fn new(backend: &str, source: Source) -> Self {
         Self {
             schema_version: "omniattach-backends/0.1".into(),
@@ -103,12 +107,16 @@ impl Manifest {
             metadata: serde_json::json!({}),
         }
     }
+
+    /// Adds a warning diagnostic.
     pub fn warn(&mut self, code: &str, message: &str) {
         self.diagnostics.push(Diagnostic {
             code: code.into(),
             message: message.into(),
         });
     }
+
+    /// The manifest as indented JSON.
     pub fn to_json(&self) -> crate::Result<String> {
         Ok(serde_json::to_string_pretty(self)?)
     }

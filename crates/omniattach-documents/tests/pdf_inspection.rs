@@ -1,8 +1,14 @@
+//! Tests for the PDF content inspection report: order, forms, hints, budgets and source
+//! identity.
 #![cfg(feature = "pdf")]
 use lopdf::{Document as Pdf, Object, ObjectId, Stream, dictionary};
 use omniattach_documents::*;
+
 const GRID: &str =
     "0 0 m 100 0 l 0 20 m 100 20 l 0 40 m 100 40 l 0 0 m 0 40 l 50 0 m 50 40 l 100 0 m 100 40 l";
+
+/// A PDF with the given page contents and an optional form, returning its bytes and the image
+/// and form ids.
 fn fixture(pages: &[&str], form: Option<&str>) -> (Vec<u8>, ObjectId, ObjectId) {
     let mut pdf = Pdf::with_version("1.5");
     let font=pdf.add_object(dictionary! {"Type"=>"Font","Subtype"=>"Type1","BaseFont"=>"Helvetica","Encoding"=>"WinAnsiEncoding"});
@@ -32,6 +38,8 @@ fn fixture(pages: &[&str], form: Option<&str>) -> (Vec<u8>, ObjectId, ObjectId) 
     pdf.save_to(&mut bytes).unwrap();
     (bytes, image, form_id)
 }
+
+/// Text and image order and repeated images are kept.
 #[test]
 fn text_image_order_and_repeated_image_occurrences_are_retained() {
     let (bytes, image, _) = fixture(
@@ -63,6 +71,8 @@ fn text_image_order_and_repeated_image_occurrences_are_retained() {
     assert!(r.elements[0].bounds.unwrap().estimated);
     assert_eq!(r.elements[0].text.as_deref(), Some("before"));
 }
+
+/// Forms record their path and form cycles fail.
 #[test]
 fn forms_retain_occurrence_paths_and_cycles_fail() {
     let (bytes, image, form) = fixture(&["/Fm Do /Fm Do"], Some("q 20 0 0 10 0 0 cm /Im Do Q"));
@@ -82,6 +92,8 @@ fn forms_retain_occurrence_paths_and_cycles_fail() {
         Err(Error::InvalidInput(_))
     ));
 }
+
+/// Equation and tag hints do not replace the text.
 #[test]
 fn equations_and_direct_tags_are_hints_without_replacing_text() {
     let (bytes, _, _) = fixture(
@@ -111,6 +123,8 @@ fn equations_and_direct_tags_are_hints_without_replacing_text() {
         1
     );
 }
+
+/// Only stroked grids give geometric table hints.
 #[test]
 fn only_stroked_grid_paths_produce_geometric_table_hints() {
     for (paint, count) in [("S", 1), ("n", 0), ("f", 0)] {
@@ -133,6 +147,8 @@ fn only_stroked_grid_paths_produce_geometric_table_hints() {
             .is_empty()
     );
 }
+
+/// Sequence numbers and hint references count across pages.
 #[test]
 fn sequence_and_hint_references_are_global_across_pages() {
     let (bytes, _, _) = fixture(
@@ -153,6 +169,8 @@ fn sequence_and_hint_references_are_global_across_pages() {
     let decoded: PdfInspection = serde_json::from_str(&r.to_json().unwrap()).unwrap();
     assert_eq!(decoded, r);
 }
+
+/// Inspection does not change text extraction or call OCR.
 #[test]
 fn inspection_does_not_change_native_text_or_invoke_ocr() {
     let (bytes, _, _) = fixture(
@@ -184,6 +202,8 @@ fn inspection_does_not_change_native_text_or_invoke_ocr() {
             .is_empty()
     );
 }
+
+/// Budgets and undecodable text are reported.
 #[test]
 fn budgets_and_undecodable_text_are_explicit() {
     let (bytes, _, _) = fixture(&["BT /F1 12 Tf (x = y) Tj ET"], None);
@@ -219,6 +239,8 @@ fn budgets_and_undecodable_text_are_explicit() {
     assert!(r.diagnostics.iter().any(|d| d.code == "PDF_UNDECODED_TEXT"));
     assert!(inspect_pdf_bytes("bad.pdf", b"not PDF", &Options::default()).is_err());
 }
+
+/// The file API keeps the source identity and writes nothing.
 #[test]
 fn local_file_api_preserves_source_identity_without_sidecars() {
     use sha2::{Digest, Sha256};

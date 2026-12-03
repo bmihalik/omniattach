@@ -1,4 +1,5 @@
 //! Print native display equations: `pdf-equations FILE.pdf [PAGE]`.
+/// Prints the equations found in a PDF (all pages or one) as JSON.
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut args = std::env::args().skip(1);
     let path = args.next().ok_or("usage: pdf-equations FILE.pdf [PAGE]")?;

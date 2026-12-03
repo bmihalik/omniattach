@@ -2,17 +2,23 @@
 use crate::{Document, Error, Format, Options, Result};
 
 mod flows;
+
 mod huff;
 
+/// An invalid-input error for a MOBI or AZW3 problem.
 fn invalid(message: &str) -> Error {
     Error::InvalidInput(format!("MOBI/AZW3: {message}"))
 }
+
+/// A big-endian 16-bit number at `offset`.
 fn u16_at(bytes: &[u8], offset: usize) -> Result<usize> {
     let value = bytes
         .get(offset..offset + 2)
         .ok_or_else(|| invalid("truncated header"))?;
     Ok(u16::from_be_bytes([value[0], value[1]]) as usize)
 }
+
+/// A big-endian 32-bit number at `offset`.
 fn u32_at(bytes: &[u8], offset: usize) -> Result<usize> {
     let value = bytes
         .get(offset..offset + 4)
@@ -20,6 +26,7 @@ fn u32_at(bytes: &[u8], offset: usize) -> Result<usize> {
     Ok(u32::from_be_bytes([value[0], value[1], value[2], value[3]]) as usize)
 }
 
+/// Removes the trailing entries a text record carries, as listed by the extra-data flags.
 fn strip_trailers(mut record: &[u8], flags: usize) -> Result<&[u8]> {
     // Entries for bits 1..15 end in a backwards variable-width length,
     // including the bytes encoding that length. Bit 0 is the overlap suffix.
@@ -56,6 +63,7 @@ fn strip_trailers(mut record: &[u8], flags: usize) -> Result<&[u8]> {
     Ok(record)
 }
 
+/// Appends bytes to the decoded text within the size limit.
 fn append(out: &mut Vec<u8>, bytes: &[u8], limit: usize) -> Result<()> {
     if bytes.len() > limit.saturating_sub(out.len()) {
         return Err(Error::LimitExceeded("ebook decoded bytes".into()));
@@ -64,6 +72,7 @@ fn append(out: &mut Vec<u8>, bytes: &[u8], limit: usize) -> Result<()> {
     Ok(())
 }
 
+/// Decompresses one PalmDOC (LZ77-style) text record.
 fn palmdoc(record: &[u8], out: &mut Vec<u8>, limit: usize) -> Result<()> {
     let base = out.len();
     let mut pos = 0;
@@ -102,6 +111,7 @@ fn palmdoc(record: &[u8], out: &mut Vec<u8>, limit: usize) -> Result<()> {
     Ok(())
 }
 
+/// Decodes the book text as UTF-8 or Windows-1252.
 fn decode_text(bytes: &[u8], encoding: usize) -> Result<String> {
     match encoding {
         65001 => String::from_utf8(bytes.to_vec()).map_err(|e| invalid(&format!("UTF-8: {e}"))),
@@ -113,6 +123,9 @@ fn decode_text(bytes: &[u8], encoding: usize) -> Result<String> {
     }
 }
 
+/// Reads a MOBI or AZW3 book: checks the Palm database and MOBI headers, rejects DRM,
+/// decompresses the text records (PalmDOC or HUFF/CDIC), selects the KF8 primary flow and reads
+/// the HTML and the title.
 pub(crate) fn extract(
     doc: &mut Document,
     bytes: &[u8],
@@ -290,6 +303,8 @@ pub(crate) fn extract(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Trailer entries for flags 1 and 3 are removed correctly.
     #[test]
     fn trailer_flags_one_and_three() {
         assert_eq!(strip_trailers(b"abc\0", 1).unwrap(), b"abc");
@@ -298,6 +313,8 @@ mod tests {
         assert!(strip_trailers(b"", 1).is_err());
         assert!(strip_trailers(b"\0\0\0\0", 2).is_err());
     }
+
+    /// PalmDOC literals and back-references decode, and the size limit holds.
     #[test]
     fn palmdoc_literals_backrefs_and_limits() {
         let mut out = Vec::new();

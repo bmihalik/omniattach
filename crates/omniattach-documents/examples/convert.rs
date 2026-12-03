@@ -1,4 +1,9 @@
+//! Example: converts a file and prints it as Markdown, text, JSON or CSV. Usage: `convert INPUT
+//! [markdown|text|json|csv] [XML_MAPPING.json]`.
+
 use omniattach_documents::{Options, XmlTableSpec, extract};
+
+/// Extracts the input (with an XML mapping when given) and prints it in the chosen format.
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut args = std::env::args().skip(1);
     let input = args

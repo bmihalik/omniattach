@@ -2,8 +2,11 @@
 #![cfg(feature = "backends")]
 use omniattach::*;
 use std::{sync::Arc, time::Duration};
+
 struct PdfRunner;
+
 impl backends::Runner for PdfRunner {
+    /// Answers pdftotext with two pages of text.
     fn run(
         &self,
         spec: &backends::CommandSpec,
@@ -18,6 +21,8 @@ impl backends::Runner for PdfRunner {
         })
     }
 }
+
+/// The backend bridge keeps pdftotext's text without making up page locations.
 #[test]
 fn bridge_maps_pdf_text_without_inventing_page_locations() {
     let temp = tempfile::tempdir().unwrap();
@@ -47,6 +52,8 @@ fn bridge_maps_pdf_text_without_inventing_page_locations() {
     assert_eq!(bundle.manifest().text[1].location["page"], 2);
     assert!(bundle.payload("omniattach-backends/0.1").is_some());
 }
+
+/// Adding the external defaults only registers routes; nothing runs.
 #[test]
 fn explicit_external_defaults_are_registration_only() {
     let engine = OmniAttach::builder()
@@ -61,6 +68,8 @@ fn explicit_external_defaults_are_registration_only() {
             .all(|r| r.execution == ExecutionKind::External)
     );
 }
+
+/// Configuring a model route does not touch the model until a conversion.
 #[test]
 fn model_configuration_does_not_load_model_until_conversion() {
     let engine = OmniAttach::builder()
@@ -74,6 +83,7 @@ fn model_configuration_does_not_load_model_until_conversion() {
 mod legacy_office {
     use super::*;
 
+    /// The CRC-32 checksum used in ZIP entries.
     fn crc32(data: &[u8]) -> u32 {
         let mut crc = 0xffff_ffffu32;
         for &b in data {
@@ -89,6 +99,7 @@ mod legacy_office {
         !crc
     }
 
+    /// A ZIP archive with uncompressed (stored) entries.
     fn stored_zip(entries: &[(&str, &[u8])]) -> Vec<u8> {
         let mut out = Vec::new();
         let mut central = Vec::new();
@@ -145,6 +156,7 @@ mod legacy_office {
         out
     }
 
+    /// A DOCX with one paragraph of `text`.
     fn minimal_docx(text: &str) -> Vec<u8> {
         let xml = format!(
             r#"<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:r><w:t>{text}</w:t></w:r></w:p></w:body></w:document>"#
@@ -152,6 +164,7 @@ mod legacy_office {
         stored_zip(&[("word/document.xml", xml.as_bytes())])
     }
 
+    /// A PPTX with one slide holding `text`.
     fn minimal_pptx(text: &str) -> Vec<u8> {
         let pres = r#"<p:presentation xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><p:sldIdLst><p:sldId id="1" r:id="rA"/></p:sldIdLst></p:presentation>"#;
         let rels = r#"<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rA" Target="slides/slide1.xml"/></Relationships>"#;
@@ -166,7 +179,9 @@ mod legacy_office {
     }
 
     struct FakeLibreOfficeRunner;
+
     impl backends::Runner for FakeLibreOfficeRunner {
+        /// Pretends to be LibreOffice: writes a minimal DOCX or PPTX as the converted file.
         fn run(
             &self,
             spec: &backends::CommandSpec,
@@ -206,6 +221,7 @@ mod legacy_office {
         }
     }
 
+    /// DOC, RTF and PPT are converted by LibreOffice and then read by the documents route.
     #[test]
     fn legacy_office_pipelines_convert_doc_rtf_and_ppt_through_documents() {
         let engine = OmniAttach::builder()

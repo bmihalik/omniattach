@@ -5,6 +5,8 @@ use std::{
     path::{Path, PathBuf},
     process::Command,
 };
+
+/// Runs ffmpeg quietly with `args` and fails the test if it fails.
 fn run(args: &[&str]) {
     let output = Command::new("ffmpeg")
         .args(["-hide_banner", "-loglevel", "error", "-nostdin", "-y"])
@@ -17,6 +19,8 @@ fn run(args: &[&str]) {
         String::from_utf8_lossy(&output.stderr)
     );
 }
+
+/// Generates a short test video with a scene change into `root`.
 fn video(root: &Path) -> PathBuf {
     let path = root.join("source.mkv");
     run(&[
@@ -38,6 +42,8 @@ fn video(root: &Path) -> PathBuf {
     ]);
     path
 }
+
+/// Real ffmpeg extracts 16 kHz mono audio and ffprobe describes the source.
 #[test]
 #[ignore = "requires installed ffmpeg and ffprobe; run explicitly"]
 fn real_audio_normalization_and_probe() {
@@ -63,6 +69,8 @@ fn real_audio_normalization_and_probe() {
     assert_eq!(stream["channels"], 1);
     assert_eq!(stream["codec_name"], "pcm_s16le");
 }
+
+/// Scene-cut sampling returns the first frame and the frame at the scene change.
 #[test]
 #[ignore = "requires installed ffmpeg; run explicitly"]
 fn real_scene_cut_frames_include_first_frame_and_transition() {
@@ -85,6 +93,8 @@ fn real_scene_cut_frames_include_first_frame_and_transition() {
     assert_eq!(times, vec![0, 1000]);
     assert!(result.asset_path(1).unwrap().is_file());
 }
+
+/// Interval sampling keeps decoded timestamps and warns when the frame cap is reached.
 #[test]
 #[ignore = "requires installed ffmpeg; run explicitly"]
 fn real_interval_frames_keep_pts_and_frame_cap_diagnostic() {
@@ -114,6 +124,8 @@ fn real_interval_frames_keep_pts_and_frame_cap_diagnostic() {
             .any(|d| d.code == "FRAME_LIMIT_REACHED")
     );
 }
+
+/// A two-page PDF built by hand: one page with "Hello omniattach", one blank page.
 fn pdf() -> Vec<u8> {
     let stream = "BT /F1 12 Tf 20 100 Td (Hello omniattach) Tj ET";
     let objects=["<< /Type /Catalog /Pages 2 0 R >>".to_owned(),
@@ -142,6 +154,8 @@ fn pdf() -> Vec<u8> {
     ));
     data.into_bytes()
 }
+
+/// Real pdftotext gives one unit per page, including the blank page, with page numbers.
 #[test]
 #[ignore = "requires installed pdftotext; run explicitly"]
 fn real_pdf_page_provenance_and_blank_page() {
@@ -156,6 +170,8 @@ fn real_pdf_page_provenance_and_blank_page() {
     assert_eq!(result.manifest.text[1].location.page, Some(2));
     assert!(result.manifest.text[1].text.is_empty());
 }
+
+/// Real LibreOffice converts a flat ODP file using a private user profile.
 #[test]
 #[ignore = "requires installed libreoffice and pdftotext; run explicitly"]
 fn real_libreoffice_converts_fodp_in_isolated_profile() {

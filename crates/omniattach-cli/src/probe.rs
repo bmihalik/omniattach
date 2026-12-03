@@ -1,6 +1,10 @@
+//! The `probe` command: detects a file's format from its signature and extension, without
+//! converting it.
+
 use crate::{CliError, Result, Runtime};
 use serde_json::{Value, json};
 use std::{fs::File, io::Read, path::Path};
+
 /// Conservative signature/extension inspection, usable without conversion support.
 pub fn probe(path: &Path, limit: u64, runtime: &Runtime) -> Result<Value> {
     runtime.check()?;
@@ -65,6 +69,8 @@ pub fn probe(path: &Path, limit: u64, runtime: &Runtime) -> Result<Value> {
         json!({"schema":"omniattach-cli/probe/0.1","source":path,"bytes":metadata.len(),"detection":{"format":format,"basis":basis,"extension_hint":hint,"warnings":warnings},"conversion_support_checked":false}),
     )
 }
+
+/// The format name an extension suggests, or `unknown`.
 pub fn extension_format(extension: &str) -> &'static str {
     match extension
         .trim_start_matches('.')

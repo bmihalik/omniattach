@@ -1,7 +1,9 @@
+//! Tests for the OCR callback on PDF pages without text.
 #![cfg(feature = "pdf")]
 use omniattach_documents::*;
 use std::sync::Arc;
 
+/// A one-page PDF with a bookmark outline and no text.
 fn pdf_with_outline() -> Vec<u8> {
     let objects = [
         "<< /Type /Catalog /Pages 2 0 R /Outlines 4 0 R >>",
@@ -31,6 +33,7 @@ fn pdf_with_outline() -> Vec<u8> {
     out
 }
 
+/// A two-page PDF without text.
 fn two_page_blank_pdf() -> Vec<u8> {
     let objects = [
         "<< /Type /Catalog /Pages 2 0 R >>",
@@ -59,6 +62,7 @@ fn two_page_blank_pdf() -> Vec<u8> {
     out
 }
 
+/// Pages without text use OCR when a callback is given.
 #[test]
 fn pdf_pages_without_text_use_ocr_when_supplied() {
     let options = Options {
@@ -74,6 +78,7 @@ fn pdf_pages_without_text_use_ocr_when_supplied() {
     assert_eq!(last.source.page, Some(1));
 }
 
+/// Without OCR such pages are reported.
 #[test]
 fn pdf_pages_without_text_are_reported_without_ocr() {
     let doc = extract_bytes("a.pdf", &pdf_with_outline(), &Options::default()).unwrap();
@@ -84,6 +89,7 @@ fn pdf_pages_without_text_are_reported_without_ocr() {
     );
 }
 
+/// An OCR failure is recorded and the other pages continue.
 #[test]
 fn pdf_page_ocr_failure_records_diagnostic_and_continues_remaining_pages() {
     let options = Options {

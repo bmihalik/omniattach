@@ -1,9 +1,12 @@
 //! Explicit image projection API plus a new-directory example writer.
+/// Explains that the example needs the `pdf` feature.
 #[cfg(not(feature = "pdf"))]
 fn main() {
     eprintln!("pdf-images requires --features pdf");
     std::process::exit(2);
 }
+
+/// Converts a PDF with the image projection and writes Markdown and images into a new folder.
 #[cfg(feature = "pdf")]
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     use std::{io::Read, path::PathBuf};
@@ -28,10 +31,14 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     }
     Ok(())
 }
+
 #[cfg(feature = "pdf")]
 mod export {
     use omniattach_documents::{Document, Error, Result};
     use std::{collections::BTreeSet, fs, io::Write, path::Path};
+
+    /// Writes the Markdown and every image asset into a new folder; refuses unsafe names and
+    /// existing files.
     pub(super) fn write_new(doc: &Document, destination: &Path) -> Result<()> {
         let mut names = BTreeSet::new();
         for asset in &doc.assets {
@@ -76,10 +83,13 @@ mod export {
         }
         Ok(())
     }
+
     #[cfg(test)]
     mod tests {
         use super::*;
         use omniattach_documents::{Block, BlockKind, ExtractedAsset, Options, SourceSpan};
+
+        /// A test document with one image asset.
         fn document() -> Document {
             let mut doc =
                 omniattach_documents::extract_bytes("empty.txt", b"", &Options::default()).unwrap();
@@ -106,6 +116,8 @@ mod export {
             });
             doc
         }
+
+        /// The images are written as linked and existing output is not overwritten.
         #[test]
         fn writes_linked_bytes_and_refuses_overwrite() {
             let doc = document();
@@ -122,6 +134,8 @@ mod export {
             );
             assert!(write_new(&doc, &output).is_err());
         }
+
+        /// Unsafe asset names fail before anything is created.
         #[test]
         fn rejects_unsafe_paths_before_creating_output() {
             let mut doc = document();

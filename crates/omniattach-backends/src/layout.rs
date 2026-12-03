@@ -26,13 +26,17 @@ pub enum MinerUProfile {
     /// Historical mineru -p INPUT -o OUT -b pipeline command contract.
     LegacyPipeline,
 }
+
 #[derive(Debug, Clone)]
 pub struct MinerU {
     pub tool: Tool,
     pub profile: MinerUProfile,
     pub output: LayoutOutputConfig,
 }
+
 impl MinerU {
+    /// A MinerU backend for the given invocation profile (Python SDK script or the legacy
+    /// `mineru` CLI).
     pub fn new(profile: MinerUProfile) -> Self {
         Self {
             tool: Tool::new(match profile {
@@ -44,19 +48,29 @@ impl MinerU {
         }
     }
 }
+
 impl Default for MinerU {
+    /// MinerU through its Python SDK.
     fn default() -> Self {
         Self::new(MinerUProfile::SdkSave)
     }
 }
+
 const MINERU_SAVE: &str = "import sys\nfrom mineru.parser import parse\nfrom mineru.parser.writer import FileBasedDataWriter\nparse(sys.argv[1]).save(FileBasedDataWriter(sys.argv[2]))\n";
+
 impl Backend for MinerU {
+    /// The backend id, `mineru`.
     fn id(&self) -> &str {
         "mineru"
     }
+
+    /// MinerU converts documents to Markdown.
     fn capability(&self) -> Capability {
         Capability::MarkdownConversion
     }
+
+    /// Runs MinerU on the source PDF in a private workspace and packages its Markdown and
+    /// images.
     fn convert(&self, source: &Path, ctx: &BackendContext<'_>) -> Result<ArtifactBundle> {
         let ws = prepare(source, ctx)?;
         let mut manifest = Manifest::new(self.id(), ws.source.clone());
@@ -85,11 +99,13 @@ impl Backend for MinerU {
         package(ws, manifest, &self.output, profile, ctx)
     }
 }
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum MarkerMode {
     Fast,
     Balanced,
 }
+
 #[derive(Debug, Clone)]
 pub struct Marker {
     pub tool: Tool,
@@ -97,7 +113,9 @@ pub struct Marker {
     pub force_ocr: bool,
     pub output: LayoutOutputConfig,
 }
+
 impl Default for Marker {
+    /// marker_single with its default mode and no forced OCR.
     fn default() -> Self {
         Self {
             tool: Tool::new("marker_single"),
@@ -107,13 +125,20 @@ impl Default for Marker {
         }
     }
 }
+
 impl Backend for Marker {
+    /// The backend id, `marker`.
     fn id(&self) -> &str {
         "marker"
     }
+
+    /// Marker converts documents to Markdown.
     fn capability(&self) -> Capability {
         Capability::MarkdownConversion
     }
+
+    /// Runs marker_single on the source PDF in a private workspace and packages its Markdown
+    /// and images.
     fn convert(&self, source: &Path, ctx: &BackendContext<'_>) -> Result<ArtifactBundle> {
         let ws = prepare(source, ctx)?;
         let mut manifest = Manifest::new(self.id(), ws.source.clone());
@@ -140,6 +165,8 @@ impl Backend for Marker {
         package(ws, manifest, &self.output, "marker-single-markdown", ctx)
     }
 }
+
+/// Fails with `Cancelled` once the job was cancelled.
 fn check(ctx: &BackendContext<'_>) -> Result<()> {
     if ctx.run_options.cancellation.is_cancelled() {
         Err(Error::Cancelled)
@@ -147,6 +174,8 @@ fn check(ctx: &BackendContext<'_>) -> Result<()> {
         Ok(())
     }
 }
+
+/// Copies the source into a new workspace and checks that it starts like a PDF.
 fn prepare(source: &Path, ctx: &BackendContext<'_>) -> Result<Workspace> {
     check(ctx)?;
     let ws = Workspace::new(source, ctx.scratch_parent.as_deref(), &ctx.limits)?;
@@ -162,6 +191,9 @@ fn prepare(source: &Path, ctx: &BackendContext<'_>) -> Result<Workspace> {
     fs::create_dir(ws.root().join("out"))?;
     Ok(ws)
 }
+
+/// True for a non-empty relative path with only normal components (no `..`, drive letters,
+/// backslashes or NUL).
 fn safe_relative(path: &str) -> bool {
     !path.is_empty()
         && !path.contains(['\\', ':', '\0'])
@@ -169,6 +201,9 @@ fn safe_relative(path: &str) -> bool {
             .components()
             .all(|c| matches!(c, Component::Normal(_)))
 }
+
+/// The media type of a layout output file from its extension, for the kinds that are kept
+/// (Markdown, JSON and images).
 fn media_type(path: &str) -> Option<&'static str> {
     match Path::new(path)
         .extension()?
@@ -188,6 +223,7 @@ fn media_type(path: &str) -> Option<&'static str> {
         _ => None,
     }
 }
+
 #[derive(Default)]
 struct Scan {
     files: BTreeMap<String, u64>,
@@ -195,6 +231,10 @@ struct Scan {
     bytes: u64,
     ignored: usize,
 }
+
+/// Walks the tool's output directory (at most 32 levels) and records its regular files and
+/// sizes. Symlinks and anything outside the workspace are rejected; entry and byte limits
+/// apply.
 fn scan(
     ws: &Workspace,
     relative: &str,
@@ -267,6 +307,9 @@ fn scan(
     }
     Ok(())
 }
+
+/// Checks one link or image target of the Markdown. Web and mail links are counted as remote
+/// (returns 1); images must point to a produced file next to the document.
 fn reference(
     dest: &str,
     image: bool,
@@ -327,6 +370,9 @@ fn reference(
     }
     Ok(0)
 }
+
+/// Checks every link, image and inline HTML element of the layout Markdown; media, scripts and
+/// embeds are rejected. Returns the number of remote links.
 fn validate_markdown(
     text: &str,
     document: &str,
@@ -382,6 +428,9 @@ fn validate_markdown(
     }
     Ok(remote)
 }
+
+/// Finds the Markdown (configured path, or the only `.md` file), validates it and moves it with
+/// its referenced images into the result bundle.
 fn package(
     ws: Workspace,
     mut manifest: Manifest,

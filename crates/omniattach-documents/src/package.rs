@@ -1,3 +1,6 @@
+//! ZIP packages (DOCX, PPTX, XLSX, ODF, EPUB): opening within the entry and size limits,
+//! reading members, and resolving relative member paths.
+
 use crate::{Error, Options, Result};
 use std::{
     collections::HashSet,
@@ -8,7 +11,9 @@ pub(crate) struct Package<'a> {
     zip: zip::ZipArchive<Cursor<&'a [u8]>>,
     limit: u64,
 }
+
 impl<'a> Package<'a> {
+    /// Opens a ZIP archive and checks its entry count and unpacked size against the limits.
     pub fn open(bytes: &'a [u8], options: &Options) -> Result<Self> {
         let mut zip =
             zip::ZipArchive::new(Cursor::new(bytes)).map_err(|e| Error::Parse(e.to_string()))?;
@@ -40,19 +45,27 @@ impl<'a> Package<'a> {
             limit: options.limits.archive_bytes,
         })
     }
+
+    /// True when the archive has a member with this name.
     pub fn contains(&self, name: &str) -> bool {
         self.zip.index_for_name(name).is_some()
     }
+
+    /// The names of all members.
     pub fn member_names(&self) -> Vec<String> {
         self.zip
             .file_names()
             .filter_map(|n| n.ok().map(|s| s.into_owned()))
             .collect()
     }
+
+    /// A member decoded as text.
     pub fn text(&mut self, name: &str) -> Result<String> {
         let data = self.bytes(name)?;
         super::text::decode(&data, None).map(|x| x.0)
     }
+
+    /// The bytes of a member, within the unpacked size limit.
     pub fn bytes(&mut self, name: &str) -> Result<Vec<u8>> {
         let file = self
             .zip
@@ -66,6 +79,7 @@ impl<'a> Package<'a> {
         Ok(data)
     }
 }
+
 /// Resolve an internal package relationship and reject schemes, absolute paths and root escape.
 pub(crate) fn resolve(base: &str, href: &str) -> Result<String> {
     let href = href.split('#').next().unwrap_or("");

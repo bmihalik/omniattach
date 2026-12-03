@@ -1,3 +1,5 @@
+//! Two converters in a row: the first one's selected artifact becomes the input of the second.
+
 use crate::*;
 
 /// Runs first -> explicitly selected artifact -> second. Both converters are caller-configured.
@@ -10,7 +12,10 @@ pub struct ArtifactPipeline<A, B> {
     pub intermediate_format: Format,
     pub first_options: serde_json::Value,
 }
+
 impl<A, B> ArtifactPipeline<A, B> {
+    /// A pipeline running `first` for `first_goal`, then `second` on its artifact of
+    /// `intermediate_format`.
     pub fn new(first: A, second: B, first_goal: Goal, intermediate_format: Format) -> Self {
         Self {
             first,
@@ -22,7 +27,10 @@ impl<A, B> ArtifactPipeline<A, B> {
         }
     }
 }
+
 impl<A: Converter, B: Converter> Converter for ArtifactPipeline<A, B> {
+    /// Runs the first converter, picks its one artifact of the intermediate format, verifies it
+    /// and runs the second converter on it; diagnostics of both stages are kept.
     fn convert(
         &self,
         input: &StagedInput,

@@ -1,9 +1,14 @@
+//! Audio and video backends built on ffmpeg and ffprobe: audio extraction, media probing and
+//! video frame sampling.
+
 use crate::{
     ArtifactBundle, AssetKind, Backend, BackendContext, Capability, Error, Location, Manifest,
     Result, Tool, parse_frame_times, workspace::Workspace,
 };
 use std::path::Path;
 
+/// The ffmpeg command prefix shared by the media backends: quiet, no stdin, input file from the
+/// workspace.
 fn input(tool: &Tool, ws: &Workspace, verbose: bool) -> crate::CommandSpec {
     tool.command(ws.root())
         .args([
@@ -23,14 +28,18 @@ fn input(tool: &Tool, ws: &Workspace, verbose: bool) -> crate::CommandSpec {
 pub struct FfmpegAudio {
     pub tool: Tool,
 }
+
 impl Default for FfmpegAudio {
+    /// ffmpeg from PATH.
     fn default() -> Self {
         Self {
             tool: Tool::new("ffmpeg"),
         }
     }
 }
+
 impl FfmpegAudio {
+    /// Extracts the first audio track as 16 kHz mono WAV into the workspace.
     pub(crate) fn prepare(
         &self,
         ws: &Workspace,
@@ -61,13 +70,19 @@ impl FfmpegAudio {
         Ok(())
     }
 }
+
 impl Backend for FfmpegAudio {
+    /// The backend id, `ffmpeg-audio`.
     fn id(&self) -> &str {
         "ffmpeg-audio"
     }
+
+    /// ffmpeg extracts audio.
     fn capability(&self) -> Capability {
         Capability::Audio
     }
+
+    /// Extracts the audio track and returns it as a WAV asset.
     fn convert(&self, source: &Path, ctx: &BackendContext<'_>) -> Result<ArtifactBundle> {
         let ws = Workspace::new(source, ctx.scratch_parent.as_deref(), &ctx.limits)?;
         let mut manifest = Manifest::new(self.id(), ws.source.clone());
@@ -88,20 +103,28 @@ impl Backend for FfmpegAudio {
 pub struct Ffprobe {
     pub tool: Tool,
 }
+
 impl Default for Ffprobe {
+    /// ffprobe from PATH.
     fn default() -> Self {
         Self {
             tool: Tool::new("ffprobe"),
         }
     }
 }
+
 impl Backend for Ffprobe {
+    /// The backend id, `ffprobe`.
     fn id(&self) -> &str {
         "ffprobe"
     }
+
+    /// ffprobe describes media files.
     fn capability(&self) -> Capability {
         Capability::MediaProbe
     }
+
+    /// Runs ffprobe and returns its JSON description of formats and streams.
     fn convert(&self, source: &Path, ctx: &BackendContext<'_>) -> Result<ArtifactBundle> {
         let ws = Workspace::new(source, ctx.scratch_parent.as_deref(), &ctx.limits)?;
         let mut manifest = Manifest::new(self.id(), ws.source.clone());
@@ -138,6 +161,7 @@ pub enum FrameSelection {
     /// First frame plus frames at least interval_ms apart (uses decoded PTS, no assumed FPS).
     Interval { interval_ms: u64 },
 }
+
 #[derive(Debug, Clone)]
 pub struct FfmpegFrames {
     pub tool: Tool,
@@ -145,7 +169,9 @@ pub struct FfmpegFrames {
     pub max_frames: usize,
     pub width: u32,
 }
+
 impl Default for FfmpegFrames {
+    /// ffmpeg from PATH, sampling frames at scene cuts (threshold 0.35), at most 1,000 frames.
     fn default() -> Self {
         Self {
             tool: Tool::new("ffmpeg"),
@@ -155,13 +181,20 @@ impl Default for FfmpegFrames {
         }
     }
 }
+
 impl Backend for FfmpegFrames {
+    /// The backend id, `ffmpeg-frames`.
     fn id(&self) -> &str {
         "ffmpeg-frames"
     }
+
+    /// ffmpeg samples video frames.
     fn capability(&self) -> Capability {
         Capability::VideoFrames
     }
+
+    /// Samples video frames (scene cuts or a fixed interval), scaled to the configured width,
+    /// and returns them as image assets with their timestamps.
     fn convert(&self, source: &Path, ctx: &BackendContext<'_>) -> Result<ArtifactBundle> {
         if self.max_frames == 0 || self.max_frames > ctx.limits.artifact_count || self.width == 0 {
             return Err(Error::Configuration(
