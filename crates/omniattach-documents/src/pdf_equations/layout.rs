@@ -48,6 +48,10 @@ pub(super) enum Node {
         upper: Vec<Node>,
     },
     Rows(Vec<Vec<Node>>),
+    /// `cases` rows: value and condition.
+    Cases(Vec<(Vec<Node>, Vec<Node>)>),
+    Underbrace(Vec<Node>, Vec<Node>),
+    Overbrace(Vec<Node>, Vec<Node>),
     /// Wide horizontal gap.
     Space,
     Empty,
@@ -84,12 +88,138 @@ impl Item {
 pub(super) fn build(glyphs: Vec<Glyph>, bars: &[Bar]) -> Vec<Node> {
     let mut items = words(glyphs);
     accents(&mut items);
-    let mut bars = bars.to_vec();
-    bars.sort_by(|a, b| (a.to - a.from).total_cmp(&(b.to - b.from)));
-    for bar in bars {
-        structure(&mut items, bar);
+    let all: Vec<Bar> = bars.to_vec();
+    let mut shapes = braces(bars);
+    shapes.sort_by(|a, b| a.span().total_cmp(&b.span()));
+    for shape in shapes {
+        match shape {
+            Shape::Bar(bar) => structure(&mut items, bar, &all),
+            Shape::Brace(bar, pieces) => {
+                if !brace(&mut items, bar) {
+                    for piece in pieces {
+                        structure(&mut items, piece, &all);
+                    }
+                }
+            }
+        }
     }
     row(items)
+}
+
+enum Shape {
+    Bar(Bar),
+    /// Collinear rules with small gaps: TeX's brace fill (the brace tips
+    /// are glyph pieces without text).
+    Brace(Bar, Vec<Bar>),
+}
+
+impl Shape {
+    fn span(&self) -> f64 {
+        match self {
+            Shape::Bar(b) | Shape::Brace(b, _) => b.to - b.from,
+        }
+    }
+}
+
+fn braces(bars: &[Bar]) -> Vec<Shape> {
+    let mut sorted = bars.to_vec();
+    sorted.sort_by(|a, b| a.y.total_cmp(&b.y).then(a.from.total_cmp(&b.from)));
+    let mut out = Vec::new();
+    let mut chain: Vec<Bar> = Vec::new();
+    // TeX's brace fill draws two rules per brace (left and right of the
+    // tip), so longer chains are adjacent braces.
+    let flush = |chain: &mut Vec<Bar>, out: &mut Vec<Shape>| {
+        if chain.len() == 1 || chain.len() % 2 == 1 {
+            out.extend(chain.drain(..).map(Shape::Bar));
+            return;
+        }
+        for pair in chain.chunks(2) {
+            let whole = Bar {
+                y: pair[0].y,
+                from: pair[0].from - 4.0,
+                to: pair[1].to + 4.0,
+            };
+            out.push(Shape::Brace(whole, pair.to_vec()));
+        }
+        chain.clear();
+    };
+    for bar in sorted {
+        let joins = chain.last().is_some_and(|p| {
+            (p.y - bar.y).abs() < 0.3 && bar.from - p.to > 1.0 && bar.from - p.to < 15.0
+        });
+        if !joins {
+            flush(&mut chain, &mut out);
+        }
+        chain.push(bar);
+    }
+    flush(&mut chain, &mut out);
+    out
+}
+
+/// `\underbrace{content}_{label}` or `\overbrace{content}^{label}`; false
+/// when the text around the rules does not look like a brace.
+type Side<'a> = &'a dyn Fn(&Item) -> bool;
+
+fn brace(items: &mut Vec<Item>, bar: Bar) -> bool {
+    let inside = |i: &Item| i.cx() > bar.from && i.cx() < bar.to;
+    let above = |i: &Item| inside(i) && i.b >= bar.y - 0.3 * i.size && i.b <= bar.y + 1.5 * i.size;
+    let below = |i: &Item| inside(i) && i.t <= bar.y + 0.3 * i.size && i.t >= bar.y - 1.5 * i.size;
+    let size_of = |f: &dyn Fn(&Item) -> bool| {
+        items
+            .iter()
+            .filter(|i| f(i) && !i.neutral)
+            .map(|i| i.size)
+            .fold(0.0, f64::max)
+    };
+    let (up, down) = (size_of(&above), size_of(&below));
+    if up == 0.0 || down == 0.0 {
+        return false;
+    }
+    let under = down <= 0.85 * up;
+    if !under && up > 0.85 * down {
+        return false;
+    }
+    let (content_side, label_side): (Side, Side) = if under {
+        (&above, &below)
+    } else {
+        (&below, &above)
+    };
+    let mut content = take(items, |_, i| content_side(i));
+    let mut label = take(items, |_, i| label_side(i));
+    if under {
+        attach(items, &mut content, |i| {
+            inside(i) && i.b >= bar.y - 0.3 * i.size
+        });
+        attach(items, &mut label, |i| {
+            inside(i) && i.t <= bar.y + 0.3 * i.size
+        });
+    } else {
+        attach(items, &mut content, |i| {
+            inside(i) && i.t <= bar.y + 0.3 * i.size
+        });
+        attach(items, &mut label, |i| {
+            inside(i) && i.b >= bar.y - 0.3 * i.size
+        });
+    }
+    let (size, base) = main(&content).unwrap_or((up.max(down), bar.y));
+    let [l, b, r, t] = extent(&content);
+    let [_, lb, _, lt] = extent(&label);
+    let (content, label) = (row(content), row(label));
+    items.push(Item {
+        node: if under {
+            Node::Underbrace(content, label)
+        } else {
+            Node::Overbrace(content, label)
+        },
+        l: l.min(bar.from),
+        b: if under { bar.y } else { b.min(lb) },
+        r: r.max(bar.to),
+        t: if under { t } else { t.max(lt) },
+        base,
+        size,
+        neutral: false,
+    });
+    true
 }
 
 fn upright_letters(item: &Item) -> bool {
@@ -181,7 +311,7 @@ fn extent(items: &[Item]) -> [f64; 4] {
 }
 
 /// Turn one rule into a root, fraction or overline when text fits.
-fn structure(items: &mut Vec<Item>, bar: Bar) {
+fn structure(items: &mut Vec<Item>, bar: Bar, bars: &[Bar]) {
     let radical = items.iter().position(|i| {
         i.text() == Some("√")
             && (i.r - bar.from).abs() < 0.5 * i.size.max(4.0)
@@ -191,7 +321,15 @@ fn structure(items: &mut Vec<Item>, bar: Bar) {
     if let Some(index) = radical {
         let root = items.remove(index);
         // Large radicals reach far below their estimated box.
-        let floor = (root.b - 0.3 * root.size).min(bar.y - 3.0 * root.size);
+        // ... but never past another rule underneath (a fraction bar).
+        let below = bars
+            .iter()
+            .filter(|b| b.y < bar.y - 0.5 && b.to > bar.from && b.from < bar.to)
+            .map(|b| b.y)
+            .fold(f64::NEG_INFINITY, f64::max);
+        let floor = (root.b - 0.3 * root.size)
+            .min(bar.y - 3.0 * root.size)
+            .max(below);
         let body = take(items, |_, i| {
             i.cx() > bar.from - 0.5
                 && i.cx() < bar.to + 0.5
@@ -333,9 +471,154 @@ fn row(mut items: Vec<Item>) -> Vec<Node> {
     }
     accents(&mut items);
     limits(&mut items);
+    if let Some((size, base)) = main(&items) {
+        stretch_delimiters(&mut items, size, base);
+        cases(&mut items, size, base);
+    }
     match split_rows(items) {
         Ok(rows) => vec![Node::Rows(rows.into_iter().map(sequence).collect())],
         Err(items) => sequence(items),
+    }
+}
+
+/// `\left`/`\right` delimiters are centred on the math axis; only their
+/// top is known for hanging TeX glyphs, so mirror it.
+fn stretch_delimiters(items: &mut [Item], size: f64, base: f64) {
+    let axis = base + 0.25 * size;
+    for i in items.iter_mut().filter(|i| i.neutral) {
+        let delimiter = i.text().is_some_and(|t| {
+            matches!(
+                t,
+                "(" | ")"
+                    | "["
+                    | "]"
+                    | "{"
+                    | "}"
+                    | "|"
+                    | "‖"
+                    | "∥"
+                    | "⟨"
+                    | "⟩"
+                    | "⌊"
+                    | "⌋"
+                    | "⌈"
+                    | "⌉"
+            )
+        });
+        if delimiter && i.t > axis {
+            i.b = i.b.min(2.0 * axis - i.t);
+        }
+    }
+}
+
+/// A tall `{` followed by stacked rows: `\begin{cases}`.
+fn cases(items: &mut Vec<Item>, size: f64, base: f64) {
+    let mut start = 0;
+    while let Some(k) = items
+        .iter()
+        .skip(start)
+        .position(|i| i.neutral && i.text() == Some("{"))
+        .map(|k| k + start)
+    {
+        start = k + 1;
+        let mut brace = items[k].clone();
+        // A hanging TeX brace only gives its top; centre it on the axis of
+        // what stands left of it (usually `=`).
+        let left = items
+            .iter()
+            .filter(|i| !i.neutral && i.size >= 0.85 * size && i.r <= brace.l + 0.5)
+            .filter(|i| i.base > brace.b - 1.5 * size && i.base < brace.t)
+            .max_by(|a, b| a.r.total_cmp(&b.r))
+            .map_or(base, |i| i.base);
+        let axis = left + 0.25 * size;
+        if brace.t > axis {
+            brace.b = brace.b.min(2.0 * axis - brace.t);
+        }
+        if brace.t - brace.b <= 1.6 * size {
+            continue;
+        }
+        let mut order: Vec<usize> = (0..items.len())
+            .filter(|&j| {
+                j != k
+                    && items[j].l >= brace.r - 0.5 * size
+                    && items[j].cy() > brace.b
+                    && items[j].cy() < brace.t
+            })
+            .collect();
+        order.sort_by(|&a, &b| items[a].l.total_cmp(&items[b].l));
+        let mut right = brace.r;
+        let mut region = Vec::new();
+        for j in order {
+            if items[j].l - right > 1.8 * size || (items[j].neutral && items[j].text() == Some("}"))
+            {
+                break;
+            }
+            right = right.max(items[j].r);
+            region.push(j);
+        }
+        let mut lines: Vec<f64> = region
+            .iter()
+            .map(|&j| &items[j])
+            .filter(|i| !i.neutral && i.size >= 0.85 * size)
+            .map(|i| i.base)
+            .collect();
+        lines.sort_by(|a, b| b.total_cmp(a));
+        lines.dedup_by(|a, b| (*b - *a).abs() < 0.9 * size);
+        if lines.len() < 2 {
+            continue;
+        }
+        let mut rows: Vec<Vec<Item>> = vec![Vec::new(); lines.len()];
+        let mut taken = region.clone();
+        taken.push(k);
+        taken.sort_unstable();
+        for &j in taken.iter().rev() {
+            let item = items.remove(j);
+            if j == k {
+                continue;
+            }
+            let y = if item.neutral {
+                item.cy() - 0.25 * size
+            } else {
+                item.base
+            };
+            let n = (0..lines.len())
+                .min_by(|&a, &b| (lines[a] - y).abs().total_cmp(&(lines[b] - y).abs()))
+                .unwrap_or(0);
+            rows[n].push(item);
+        }
+        let rows = rows
+            .into_iter()
+            .map(|mut cells| {
+                cells.sort_by(|a, b| a.l.total_cmp(&b.l));
+                // Value and condition are split at the widest gap.
+                let mut best: Option<(f64, usize)> = None;
+                let mut edge = f64::NEG_INFINITY;
+                for (n, c) in cells.iter().enumerate() {
+                    if n > 0 && c.l - edge > 0.8 * size && best.is_none_or(|(g, _)| c.l - edge > g)
+                    {
+                        best = Some((c.l - edge, n));
+                    }
+                    edge = edge.max(c.r);
+                }
+                let condition = best.map_or_else(Vec::new, |(_, n)| cells.split_off(n));
+                (row(cells), row(condition))
+            })
+            .collect();
+        let at = k.min(items.len());
+        items.insert(
+            at,
+            Item {
+                node: Node::Cases(rows),
+                l: brace.l,
+                b: brace.b,
+                r: right,
+                t: brace.t,
+                base: left,
+                size,
+                neutral: false,
+            },
+        );
+        start = at + 1;
     }
 }
 
@@ -645,5 +928,56 @@ mod tests {
             g("i", Italic, 35.0, 98.0, 7.0),
         ];
         assert_eq!(render(&build(glyphs, &[])), r"\log\sum_i^n\bar{\alpha}_i");
+    }
+
+    #[test]
+    fn underbrace_from_two_rules() {
+        use Style::*;
+        // TeX draws \underbrace{a+b}_{n} as two collinear rules under the content.
+        let glyphs = vec![
+            g("a", Italic, 10.0, 100.0, 10.0),
+            g("+", Upright, 16.0, 100.0, 10.0),
+            g("b", Italic, 23.0, 100.0, 10.0),
+            g("n", Italic, 18.0, 88.0, 7.0),
+        ];
+        let bars = [
+            Bar {
+                y: 97.0,
+                from: 10.0,
+                to: 18.0,
+            },
+            Bar {
+                y: 97.0,
+                from: 22.0,
+                to: 30.0,
+            },
+        ];
+        assert_eq!(render(&build(glyphs, &bars)), r"\underbrace{a+b}_{n}");
+    }
+
+    #[test]
+    fn cases_block() {
+        use Style::*;
+        let mut brace = g("{", Upright, 22.0, 80.0, 10.0);
+        brace.bounds = [22.0, 82.0, 27.0, 122.0];
+        brace.neutral = true;
+        // `{` then values, a one-em gap and conditions on two baselines.
+        let glyphs = vec![
+            g("f", Italic, 0.0, 100.0, 10.0),
+            g("=", Upright, 8.0, 100.0, 10.0),
+            brace,
+            g("1", Upright, 30.0, 107.0, 10.0),
+            g("i", Upright, 45.0, 107.0, 10.0),
+            g("f", Upright, 50.0, 107.0, 10.0),
+            g("0", Upright, 30.0, 92.0, 10.0),
+            g("e", Upright, 45.0, 92.0, 10.0),
+            g("l", Upright, 50.0, 92.0, 10.0),
+            g("s", Upright, 55.0, 92.0, 10.0),
+            g("e", Upright, 60.0, 92.0, 10.0),
+        ];
+        assert_eq!(
+            render(&build(glyphs, &[])),
+            r"f=\begin{cases}1 & \mathrm{if} \\ 0 & \mathrm{else}\end{cases}"
+        );
     }
 }

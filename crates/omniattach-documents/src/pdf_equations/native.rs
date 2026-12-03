@@ -13,9 +13,10 @@ use std::collections::BTreeMap;
 use std::path::Path;
 
 /// Output schema of [`PdfEquationScan`].
-pub const NATIVE_EQUATION_SCHEMA: &str = "omniattach/pdf-native-equations/0.1";
+pub const NATIVE_EQUATION_SCHEMA: &str = "omniattach/pdf-native-equations/0.2";
 
-/// Display equations found in a PDF.
+/// Equations found in a PDF: displays (with `display: true`) and inline
+/// math in prose lines (`display: false`), in page and reading order.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct PdfEquationScan {
     pub schema_version: String,
@@ -25,7 +26,7 @@ pub struct PdfEquationScan {
     pub warnings: Vec<String>,
 }
 
-/// One display equation rebuilt from positioned text.
+/// One equation rebuilt from positioned text.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct PdfEquation {
     pub page: u32,
@@ -38,7 +39,21 @@ pub struct PdfEquation {
     pub text: String,
     /// Inspection element sequences the equation was built from.
     pub source_sequences: Vec<usize>,
+    /// Display equation (own line) or inline math inside a sentence.
+    #[serde(default = "display_default")]
+    pub display: bool,
+    /// For inline math: the text of the line around it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub context: Option<String>,
+    /// Set when the equation is an image: its inspection element sequence.
+    /// `latex` stays empty until a formula worker recognizes it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub image_sequence: Option<usize>,
     pub warnings: Vec<String>,
+}
+
+fn display_default() -> bool {
+    true
 }
 
 /// Find display equations in `page` (all pages when `None`) of a PDF file.
@@ -74,7 +89,19 @@ pub fn find_pdf_equations_bytes(
         ));
     }
     let mut pages: BTreeMap<u32, Vec<Run>> = BTreeMap::new();
+    let mut images: BTreeMap<u32, Vec<(usize, PdfBounds)>> = BTreeMap::new();
     for e in &report.elements {
+        if e.kind == PdfElementKind::Image
+            && page.is_none_or(|p| p == e.anchor.page)
+            && let Some(b) = &e.bounds
+        {
+            images
+                .entry(e.anchor.page)
+                .or_default()
+                .push((e.sequence, *b));
+            pages.entry(e.anchor.page).or_default();
+            continue;
+        }
         if e.kind != PdfElementKind::Text
             || e.text_rotation.is_some()
             || page.is_some_and(|p| p != e.anchor.page)
@@ -109,7 +136,8 @@ pub fn find_pdf_equations_bytes(
     };
     for (number, runs) in pages {
         let rules = rules.remove(&number).unwrap_or_default();
-        for equation in page_equations(number, runs, &rules) {
+        let images = images.remove(&number).unwrap_or_default();
+        for equation in page_equations(number, runs, &rules, &images) {
             if scan.equations.len() >= options.limits.blocks {
                 scan.warnings.push("equation limit reached".into());
                 return Ok(scan);
@@ -287,7 +315,12 @@ fn median(mut values: Vec<f64>) -> f64 {
     values[values.len() / 2]
 }
 
-fn page_equations(page: u32, runs: Vec<Run>, rules: &[Rule]) -> Vec<PdfEquation> {
+fn page_equations(
+    page: u32,
+    runs: Vec<Run>,
+    rules: &[Rule],
+    images: &[(usize, PdfBounds)],
+) -> Vec<PdfEquation> {
     let h = median(
         runs.iter()
             .filter(|r| !r.neutral)
@@ -332,7 +365,7 @@ fn page_equations(page: u32, runs: Vec<Run>, rules: &[Rule]) -> Vec<PdfEquation>
         }
     }
     let mut math: Vec<Segment> = Vec::new();
-    let mut prose_lines: Vec<[f64; 4]> = Vec::new();
+    let mut prose_lines: Vec<Segment> = Vec::new();
     let mut numbers: Vec<Segment> = Vec::new();
     for (_, _, mut members) in lines {
         members.sort_by(|&a, &b| runs[a].l.total_cmp(&runs[b].l));
@@ -391,7 +424,7 @@ fn page_equations(page: u32, runs: Vec<Run>, rules: &[Rule]) -> Vec<PdfEquation>
                 .iter()
                 .any(|&i| runs[i].math_font || runs[i].text.chars().any(latex::math_char));
             if (prose >= 12 && 2 * prose >= total) || prose_words(&s, &runs, &textual) >= 4 {
-                prose_lines.push([s.l, s.b, s.r, s.t]);
+                prose_lines.push(s);
                 continue;
             }
             if algorithm_step(&text) {
@@ -411,13 +444,15 @@ fn page_equations(page: u32, runs: Vec<Run>, rules: &[Rule]) -> Vec<PdfEquation>
     }
     // Numbers attach to the nearest math segment on their left that
     // overlaps vertically.
+    let mut orphans: Vec<Segment> = Vec::new();
     for n in numbers {
         let target = math
             .iter_mut()
             .filter(|s| s.l < n.l && s.number.is_none() && s.t.min(n.t) - s.b.max(n.b) > 0.0)
             .min_by(|a, b| (n.l - a.r).abs().total_cmp(&(n.l - b.r).abs()));
-        if let Some(s) = target {
-            s.number = n.number;
+        match target {
+            Some(s) => s.number = n.number,
+            None => orphans.push(n),
         }
     }
 
@@ -495,12 +530,512 @@ fn page_equations(page: u32, runs: Vec<Run>, rules: &[Rule]) -> Vec<PdfEquation>
     }
     let mut blocks: Vec<Segment> = blocks.into_values().collect();
     blocks.sort_by(|a, b| b.t.total_cmp(&a.t).then(a.l.total_cmp(&b.l)));
-    blocks
+    let blocks: Vec<Segment> = blocks
         .into_iter()
         .filter(|block| block.evidence)
         .filter(|block| block.number.is_some() || !continues_paragraph(block, &prose_lines, h))
-        .filter_map(|block| equation(page, block, &runs, &bars, h))
+        .filter(|block| displayed(block, &runs))
+        .collect();
+    let groups = environments(blocks, &runs, h);
+    let mut used = vec![false; runs.len()];
+    let mut out: Vec<PdfEquation> = Vec::new();
+    for group in groups {
+        for s in &group {
+            for &i in &s.runs {
+                used[i] = true;
+            }
+        }
+        out.push(display(page, group, &runs, &bars, h));
+    }
+    for s in &prose_lines {
+        for &i in &s.runs {
+            used[i] = true;
+        }
+    }
+    for line in &prose_lines {
+        out.extend(inline(page, line, &runs, &mut used, &bars, h, &textual));
+    }
+    out.extend(image_equations(
+        page,
+        images,
+        &prose_lines,
+        &orphans,
+        &runs,
+        h,
+    ));
+    out.sort_by(|a, b| {
+        b.bounds
+            .top
+            .total_cmp(&a.bounds.top)
+            .then(a.bounds.left.total_cmp(&b.bounds.left))
+    });
+    out
+}
+
+/// Images that sit on their own line like a display equation: 0.6 to 8
+/// text lines tall, wider than tall and no prose beside them. A `(n)` to
+/// the right on the same line becomes the number. Figures taller than
+/// eight lines are skipped; small standalone figures can still match.
+fn image_equations(
+    page: u32,
+    images: &[(usize, PdfBounds)],
+    prose: &[Segment],
+    numbers: &[Segment],
+    runs: &[Run],
+    h: f64,
+) -> Vec<PdfEquation> {
+    let mut out = Vec::new();
+    for (sequence, b) in images {
+        let (width, height) = (b.right - b.left, b.top - b.bottom);
+        if height < 0.6 * h || height > 8.0 * h || width < 1.5 * h || width < 1.2 * height {
+            continue;
+        }
+        let beside = |s: &Segment| {
+            s.t.min(b.top) - s.b.max(b.bottom) > 0.3 * h.min(height)
+                && s.l < b.right + 3.0 * h
+                && s.r > b.left - 3.0 * h
+        };
+        if prose.iter().any(beside) {
+            continue;
+        }
+        let centre = 0.5 * (b.top + b.bottom);
+        let number = numbers
+            .iter()
+            .filter(|n| {
+                n.l >= b.right - 0.5 * h && n.b <= centre + 0.5 * h && n.t >= centre - 0.5 * h
+            })
+            .min_by(|x, y| x.l.total_cmp(&y.l));
+        let mut sequences = vec![*sequence];
+        if let Some(n) = number {
+            sequences.extend(n.runs.iter().map(|&i| runs[i].sequence));
+        }
+        out.push(PdfEquation {
+            page,
+            number: number.and_then(|n| n.number.as_ref().map(|(text, _)| text.clone())),
+            bounds: *b,
+            latex: String::new(),
+            text: String::new(),
+            source_sequences: sequences,
+            display: true,
+            context: None,
+            image_sequence: Some(*sequence),
+            warnings: vec![
+                "equation image: LaTeX needs a formula worker (pdf-equations --recognize-images)"
+                    .into(),
+            ],
+        });
+    }
+    out
+}
+
+/// Display blocks need a relation or a number and are not number tables.
+fn displayed(block: &Segment, runs: &[Run]) -> bool {
+    let members: Vec<&Run> = block.runs.iter().map(|&i| &runs[i]).collect();
+    let text: String = members.iter().map(|r| r.text.as_str()).collect();
+    let relation = text.chars().any(latex::relation) || text.contains(":=");
+    let evidence = members
+        .iter()
+        .flat_map(|r| r.text.chars().map(move |c| (r, c)))
+        .filter(|(r, c)| !c.is_whitespace() && (r.math_font || latex::math_char(*c)))
+        .count();
+    if !(relation || block.number.is_some()) || evidence < 2 {
+        return false;
+    }
+    // Table rows of figures (`8.87±0.12  25.32`).
+    let visible = text.chars().filter(|c| !c.is_whitespace()).count();
+    let digits = text
+        .chars()
+        .filter(|c| c.is_ascii_digit() || *c == '.')
+        .count();
+    block.number.is_some() || 5 * digits < 3 * visible
+}
+
+/// Glyphs of a block (without its number), split from runs.
+fn glyphs_of(block: &Segment, runs: &[Run]) -> Vec<Glyph> {
+    let mut glyphs = Vec::new();
+    for &i in &block.runs {
+        split(&runs[i], &mut glyphs);
+    }
+    glyphs
+}
+
+fn first_relation_x(block: &Segment, runs: &[Run], h: f64) -> Option<f64> {
+    glyphs_of(block, runs)
+        .into_iter()
+        .filter(|g| g.size >= 0.85 * h && g.text.chars().all(latex::relation))
+        .map(|g| g.bounds[0])
+        .min_by(f64::total_cmp)
+}
+
+/// Rows of one `align`/`split`/`eqnarray`: a row that starts with a
+/// relation or operator, follows a row ending in one, or shares the
+/// column of the first relation continues the equation above. Each group
+/// keeps at most one number.
+fn environments(blocks: Vec<Segment>, runs: &[Run], h: f64) -> Vec<Vec<Segment>> {
+    let operator = |c: char| latex::relation(c) || matches!(c, '+' | '−' | '-' | '×' | '⋅' | '·');
+    let edge = |block: &Segment, first: bool| -> Option<char> {
+        let glyphs = glyphs_of(block, runs);
+        let main = glyphs.iter().filter(|g| g.size >= 0.85 * h);
+        let pick = if first {
+            main.min_by(|a, b| a.bounds[0].total_cmp(&b.bounds[0]))
+        } else {
+            main.max_by(|a, b| a.bounds[2].total_cmp(&b.bounds[2]))
+        };
+        pick.and_then(|g| g.text.chars().next())
+    };
+    let mut groups: Vec<Vec<Segment>> = Vec::new();
+    for block in blocks {
+        if let Some(group) = groups.last_mut() {
+            let upper = &group[group.len() - 1];
+            let gap = upper.b - block.t;
+            let overlap = block.l < upper.r && upper.l < block.r;
+            let numbered = group.iter().any(|s| s.number.is_some()) && block.number.is_some();
+            let aligned = match (
+                first_relation_x(upper, runs, h),
+                first_relation_x(&block, runs, h),
+            ) {
+                (Some(a), Some(b)) => (a - b).abs() < 2.0,
+                _ => false,
+            };
+            let continues = edge(&block, true).is_some_and(operator)
+                || edge(upper, false).is_some_and(operator)
+                || aligned;
+            if (-0.3 * h..1.0 * h).contains(&gap) && overlap && !numbered && continues {
+                group.push(block);
+                continue;
+            }
+        }
+        groups.push(vec![block]);
+    }
+    groups
+}
+
+fn bars_in(bars: &[Bar], [l, b, r, t]: [f64; 4], h: f64) -> Vec<Bar> {
+    bars.iter()
+        .filter(|bar| {
+            bar.y > b - 0.5 * h && bar.y < t + 0.5 * h && bar.from >= l - 2.0 && bar.to <= r + 2.0
+        })
+        .copied()
         .collect()
+}
+
+fn plain_text(members: &[&Run]) -> String {
+    let mut ordered = members.to_vec();
+    ordered.sort_by_key(|r| r.sequence);
+    let mut plain = String::new();
+    let mut last: Option<&Run> = None;
+    for r in &ordered {
+        if let Some(p) = last
+            && (r.l - p.r > 0.2 * r.size || (r.base - p.base).abs() > 0.5 * r.size)
+        {
+            plain.push(' ');
+        }
+        plain.push_str(&r.text);
+        last = Some(r);
+    }
+    plain.trim().to_string()
+}
+
+fn warnings_for(latex: &str) -> Vec<String> {
+    if latex.is_ascii() {
+        Vec::new()
+    } else {
+        vec!["LaTeX contains characters without a LaTeX mapping".into()]
+    }
+}
+
+fn display(page: u32, group: Vec<Segment>, runs: &[Run], bars: &[Bar], h: f64) -> PdfEquation {
+    let mut rows: Vec<Vec<layout::Node>> = Vec::new();
+    for block in &group {
+        let glyphs = glyphs_of(block, runs);
+        let bars = bars_in(bars, [block.l, block.b, block.r, block.t], h);
+        for (glyphs, bars) in split_alignment(glyphs, bars, h) {
+            let nodes = layout::build(glyphs, &bars);
+            match nodes.as_slice() {
+                [layout::Node::Rows(inner)] => rows.extend(inner.iter().cloned()),
+                _ => rows.push(nodes),
+            }
+        }
+    }
+    let latex = if rows.len() == 1 {
+        latex::equation(&rows[0])
+    } else {
+        latex::aligned(&rows)
+    };
+    let mut sequences = Vec::new();
+    let mut number = None;
+    let mut members: Vec<&Run> = Vec::new();
+    for block in &group {
+        if let Some((n, run)) = &block.number {
+            number = Some(n.clone());
+            sequences.push(runs[*run].sequence);
+        }
+        members.extend(block.runs.iter().map(|&i| &runs[i]));
+    }
+    sequences.extend(members.iter().map(|r| r.sequence));
+    sequences.sort_unstable();
+    let fold = |f: fn(&Segment) -> f64, min: bool| {
+        group
+            .iter()
+            .map(f)
+            .reduce(|a, b| if min { a.min(b) } else { a.max(b) })
+            .unwrap_or(0.0)
+    };
+    PdfEquation {
+        page,
+        number,
+        bounds: PdfBounds {
+            left: fold(|s| s.l, true),
+            bottom: fold(|s| s.b, true),
+            right: fold(|s| s.r, false),
+            top: fold(|s| s.t, false),
+            estimated: true,
+        },
+        warnings: warnings_for(&latex),
+        latex,
+        text: plain_text(&members),
+        source_sequences: sequences,
+        display: true,
+        image_sequence: None,
+        context: None,
+    }
+}
+
+/// Tightly stacked `align` rows (tall fractions touching the next row)
+/// are split at the baselines of relations that share one column, before
+/// any structure is built across rows.
+fn split_alignment(glyphs: Vec<Glyph>, bars: Vec<Bar>, h: f64) -> Vec<(Vec<Glyph>, Vec<Bar>)> {
+    let relations: Vec<&Glyph> = glyphs
+        .iter()
+        .filter(|g| !g.neutral && g.size >= 0.85 * h && g.text.chars().all(latex::relation))
+        .collect();
+    let mut best: Vec<f64> = Vec::new();
+    for r in &relations {
+        let mut bases: Vec<f64> = relations
+            .iter()
+            .filter(|o| (o.bounds[0] - r.bounds[0]).abs() < 2.0)
+            .map(|o| o.base)
+            .collect();
+        bases.sort_by(|a, b| b.total_cmp(a));
+        bases.dedup_by(|a, b| (*b - *a).abs() < 1.2 * h);
+        if bases.len() > best.len() {
+            best = bases;
+        }
+    }
+    if best.len() < 2 {
+        return vec![(glyphs, bars)];
+    }
+    let nearest = |y: f64| {
+        (0..best.len())
+            .min_by(|&a, &b| (best[a] - y).abs().total_cmp(&(best[b] - y).abs()))
+            .unwrap_or(0)
+    };
+    let mut rows: Vec<(Vec<Glyph>, Vec<Bar>)> = vec![(Vec::new(), Vec::new()); best.len()];
+    for g in glyphs {
+        let y = if g.neutral {
+            (g.bounds[1] + g.bounds[3]) / 2.0 - 0.25 * g.size
+        } else {
+            g.base
+        };
+        rows[nearest(y)].0.push(g);
+    }
+    for bar in bars {
+        rows[nearest(bar.y - 0.25 * h)].1.push(bar);
+    }
+    rows.retain(|(g, _)| !g.is_empty());
+    rows
+}
+
+/// Inline math of one prose line: runs in math fonts or with math symbols,
+/// plus the scripts, numerators and denominators just above or below them.
+fn inline(
+    page: u32,
+    line: &Segment,
+    runs: &[Run],
+    used: &mut [bool],
+    bars: &[Bar],
+    h: f64,
+    textual: &dyn Fn(&Run) -> bool,
+) -> Vec<PdfEquation> {
+    let mut bases: Vec<f64> = line.runs.iter().map(|&i| runs[i].base).collect();
+    bases.sort_by(f64::total_cmp);
+    let baseline = bases.get(bases.len() / 2).copied().unwrap_or(line.b);
+    // Text-font scripts (`d_{\text{model}}`) are math too.
+    let script = |r: &Run| r.size < 0.85 * h && (r.base - baseline).abs() > 0.1 * h;
+    let mathy =
+        |r: &Run| r.math_font || !textual(r) || r.text.chars().any(latex::math_char) || script(r);
+    // Scripts, numerators and denominators sit just above or below the line.
+    let near = |k: usize, extra: &Run| {
+        !used[k]
+            && !line.runs.contains(&k)
+            && (extra.size < 0.9 * h || extra.neutral)
+            && extra.t > line.b - 0.8 * h
+            && extra.b < line.t + 0.6 * h
+            && extra.r > line.l - 0.5 * h
+            && extra.l < line.r + 0.5 * h
+    };
+    let extras: Vec<usize> = (0..runs.len()).filter(|&k| near(k, &runs[k])).collect();
+    let mut order: Vec<usize> = line
+        .runs
+        .iter()
+        .copied()
+        .chain(extras.iter().copied())
+        .collect();
+    order.sort_by(|&a, &b| runs[a].l.total_cmp(&runs[b].l));
+    // Pieces in reading order: `None` breaks a group (a word, plain text).
+    let mut pieces: Vec<Option<(usize, Run)>> = Vec::new();
+    for i in order {
+        let r = &runs[i];
+        if r.text.trim().is_empty() {
+            continue;
+        }
+        if extras.contains(&i) || (mathy(r) && (r.math_font || !textual(r) || script(r))) {
+            pieces.push(Some((i, r.clone())));
+        } else if mathy(r) {
+            // A prose-font run such as ` = 3 be the value`: only the math
+            // before the first word and after the last word counts.
+            let (head, tail) = math_ends(r);
+            pieces.extend(head.map(|p| Some((i, p))));
+            if tail.is_some() || pieces.last().is_some_and(Option::is_some) {
+                pieces.push(None);
+            }
+            pieces.extend(tail.map(|p| Some((i, p))));
+        } else {
+            pieces.push(None);
+        }
+    }
+    let mut groups: Vec<Vec<(usize, Run)>> = Vec::new();
+    let mut right: Option<f64> = None;
+    for piece in pieces {
+        let Some((i, r)) = piece else {
+            right = None;
+            continue;
+        };
+        let edge = r.r;
+        match (right, groups.last_mut()) {
+            // TeX puts thick spaces around relations.
+            (Some(e), Some(g)) if r.l - e < 0.8 * h => g.push((i, r)),
+            _ => groups.push(vec![(i, r)]),
+        }
+        right = Some(right.map_or(edge, |e: f64| e.max(edge)));
+    }
+    let context = plain_text(&line.runs.iter().map(|&i| &runs[i]).collect::<Vec<_>>());
+    let mut out = Vec::new();
+    // `=`, `&` and `_` in links are not math.
+    if context.contains("://") || context.contains("www.") {
+        return out;
+    }
+    for mut group in groups {
+        // Punctuation after the math belongs to the sentence.
+        while group
+            .last()
+            .is_some_and(|(_, r)| r.text.trim().chars().all(|c| ".,;:".contains(c)))
+        {
+            group.pop();
+        }
+        let marker = |c: char| "∗*†‡§¶‖•∙◦ .,;:".contains(c);
+        let real = group.iter().any(|(_, r)| {
+            (r.math_font && r.text.chars().any(|c| !marker(c)))
+                || r.text.chars().any(|c| latex::math_char(c) && !marker(c))
+        });
+        // A lone operator between words (`GNMT + RL`) is prose.
+        let operand = group
+            .iter()
+            .any(|(_, r)| r.text.chars().any(char::is_alphanumeric));
+        if !real || !operand {
+            continue;
+        }
+        let l = group.iter().map(|(_, r)| r.l).fold(f64::INFINITY, f64::min);
+        let r = group
+            .iter()
+            .map(|(_, r)| r.r)
+            .fold(f64::NEG_INFINITY, f64::max);
+        for (i, _) in &group {
+            used[*i] = true;
+        }
+        let mut glyphs = Vec::new();
+        for (_, run) in &group {
+            split(run, &mut glyphs);
+        }
+        // Drop a trailing sentence comma or full stop typeset in math.
+        if let Some(last) = glyphs
+            .iter()
+            .enumerate()
+            .filter(|(_, g)| g.size >= 0.9 * h)
+            .max_by(|a, b| a.1.bounds[2].total_cmp(&b.1.bounds[2]))
+            .map(|(k, _)| k)
+            && matches!(glyphs[last].text.as_str(), "," | "." | ";" | ":")
+        {
+            glyphs.remove(last);
+        }
+        let bounds = group
+            .iter()
+            .fold([l, line.b, r, line.t], |[l, b, r, t], (_, x)| {
+                [l.min(x.l), b.min(x.b), r.max(x.r), t.max(x.t)]
+            });
+        let latex = latex::equation(&layout::build(glyphs, &bars_in(bars, bounds, h)));
+        if latex.is_empty() {
+            continue;
+        }
+        let member_runs: Vec<&Run> = group.iter().map(|(_, r)| r).collect();
+        let mut sequences: Vec<usize> = member_runs.iter().map(|r| r.sequence).collect();
+        sequences.sort_unstable();
+        sequences.dedup();
+        out.push(PdfEquation {
+            page,
+            number: None,
+            bounds: PdfBounds {
+                left: bounds[0],
+                bottom: bounds[1],
+                right: bounds[2],
+                top: bounds[3],
+                estimated: true,
+            },
+            warnings: warnings_for(&latex),
+            latex,
+            text: plain_text(&member_runs),
+            source_sequences: sequences,
+            display: false,
+            image_sequence: None,
+            context: Some(context.clone()),
+        });
+    }
+    out
+}
+
+/// The math before the first and after the last word (two or more
+/// letters) of a prose-font run, as runs with proportional bounds.
+fn math_ends(run: &Run) -> (Option<Run>, Option<Run>) {
+    let chars: Vec<char> = run.text.chars().collect();
+    let mut words: Vec<(usize, usize)> = Vec::new();
+    let mut k = 0;
+    while k < chars.len() {
+        if chars[k].is_alphabetic() {
+            let start = k;
+            while k < chars.len() && chars[k].is_alphabetic() {
+                k += 1;
+            }
+            if k - start >= 2 {
+                words.push((start, k));
+            }
+        } else {
+            k += 1;
+        }
+    }
+    let Some((&(first, _), &(_, last))) = words.first().zip(words.last()) else {
+        return (Some(run.clone()), None);
+    };
+    let width = (run.r - run.l) / chars.len().max(1) as f64;
+    let piece = |from: usize, to: usize| {
+        let text: String = chars[from..to].iter().collect();
+        (text.chars().any(latex::math_char)).then(|| Run {
+            text,
+            l: run.l + width * from as f64,
+            r: run.l + width * to as f64,
+            ..run.clone()
+        })
+    };
+    (piece(0, first), piece(last, chars.len()))
 }
 
 /// Words (adjacent text-font runs) with at least two letters.
@@ -533,10 +1068,10 @@ fn algorithm_step(text: &str) -> bool {
 }
 
 /// Inline math ending a paragraph: flush with the prose line right above.
-fn continues_paragraph(block: &Segment, prose: &[[f64; 4]], h: f64) -> bool {
-    prose.iter().any(|&[l, b, r, _]| {
-        let gap = b - block.t;
-        (-0.2 * h..0.6 * h).contains(&gap) && (block.l - l).abs() < 2.0 && block.r <= r + 2.0
+fn continues_paragraph(block: &Segment, prose: &[Segment], h: f64) -> bool {
+    prose.iter().any(|p| {
+        let gap = p.b - block.t;
+        (-0.2 * h..0.6 * h).contains(&gap) && (block.l - p.l).abs() < 2.0 && block.r <= p.r + 2.0
     })
 }
 
@@ -547,82 +1082,6 @@ fn boxed(rule: &Rule, rules: &[Rule]) -> bool {
             && (v.at - rule.from).abs().min((v.at - rule.to).abs()) < 1.0
             && v.from <= rule.at + 1.0
             && v.to >= rule.at - 1.0
-    })
-}
-
-fn equation(page: u32, block: Segment, runs: &[Run], bars: &[Bar], h: f64) -> Option<PdfEquation> {
-    let members: Vec<&Run> = block.runs.iter().map(|&i| &runs[i]).collect();
-    let bars: Vec<Bar> = bars
-        .iter()
-        .filter(|b| {
-            b.y > block.b - 0.5 * h
-                && b.y < block.t + 0.5 * h
-                && b.from >= block.l - 2.0
-                && b.to <= block.r + 2.0
-        })
-        .copied()
-        .collect();
-    let text: String = members.iter().map(|r| r.text.as_str()).collect();
-    let relation = text.chars().any(latex::relation) || text.contains(":=");
-    let evidence = members
-        .iter()
-        .flat_map(|r| r.text.chars().map(move |c| (r, c)))
-        .filter(|(r, c)| !c.is_whitespace() && (r.math_font || latex::math_char(*c)))
-        .count();
-    if !(relation || block.number.is_some()) || evidence < 2 {
-        return None;
-    }
-    // Table rows of figures (`8.87±0.12  25.32`).
-    let visible = text.chars().filter(|c| !c.is_whitespace()).count();
-    let digits = text
-        .chars()
-        .filter(|c| c.is_ascii_digit() || *c == '.')
-        .count();
-    if block.number.is_none() && 5 * digits >= 3 * visible {
-        return None;
-    }
-    let mut glyphs = Vec::new();
-    for r in &members {
-        split(r, &mut glyphs);
-    }
-    let latex = latex::render(&layout::build(glyphs, &bars));
-    let mut warnings = Vec::new();
-    if !latex.is_ascii() {
-        warnings.push("LaTeX contains characters without a LaTeX mapping".into());
-    }
-    let mut ordered = members.clone();
-    ordered.sort_by_key(|r| r.sequence);
-    let mut plain = String::new();
-    let mut last: Option<&Run> = None;
-    for r in &ordered {
-        if let Some(p) = last
-            && (r.l - p.r > 0.2 * r.size || (r.base - p.base).abs() > 0.5 * r.size)
-        {
-            plain.push(' ');
-        }
-        plain.push_str(&r.text);
-        last = Some(r);
-    }
-    let (number, mut sequences) = match block.number {
-        Some((n, run)) => (Some(n), vec![runs[run].sequence]),
-        None => (None, Vec::new()),
-    };
-    sequences.extend(members.iter().map(|r| r.sequence));
-    sequences.sort_unstable();
-    Some(PdfEquation {
-        page,
-        number,
-        bounds: PdfBounds {
-            left: block.l,
-            bottom: block.b,
-            right: block.r,
-            top: block.t,
-            estimated: true,
-        },
-        latex,
-        text: plain.trim().to_string(),
-        source_sequences: sequences,
-        warnings,
     })
 }
 

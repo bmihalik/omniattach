@@ -517,9 +517,59 @@ fn node_into(node: &Node, out: &mut String) {
                 &format!("\\begin{{matrix}}{}\\end{{matrix}}", body.join(r" \\ ")),
             );
         }
+        Node::Cases(rows) => {
+            let body: Vec<String> = rows
+                .iter()
+                .map(|(value, condition)| {
+                    let c = render(condition);
+                    if c.is_empty() {
+                        render(value)
+                    } else {
+                        format!("{} & {c}", render(value))
+                    }
+                })
+                .collect();
+            push(
+                out,
+                &format!("\\begin{{cases}}{}\\end{{cases}}", body.join(r" \\ ")),
+            );
+        }
+        Node::Underbrace(content, label) => push(
+            out,
+            &format!("\\underbrace{{{}}}_{{{}}}", render(content), render(label)),
+        ),
+        Node::Overbrace(content, label) => push(
+            out,
+            &format!("\\overbrace{{{}}}^{{{}}}", render(content), render(label)),
+        ),
         Node::Space => push(out, r"\qquad"),
         Node::Empty => push(out, "{}"),
     }
+}
+
+/// A whole equation: several top-level rows become `aligned`.
+pub(super) fn equation(nodes: &[Node]) -> String {
+    match nodes {
+        [Node::Rows(rows)] => aligned(rows),
+        _ => render(nodes),
+    }
+}
+
+/// `\begin{aligned}` with `&` before the first relation of each row.
+pub(super) fn aligned(rows: &[Vec<Node>]) -> String {
+    let body: Vec<String> = rows
+        .iter()
+        .map(|row| {
+            let at = row.iter().position(|n| {
+                matches!(n, Node::Sym(s, _) if s.chars().count() == 1 && s.chars().all(relation))
+            });
+            match at {
+                Some(k) => format!("{}&{}", render(&row[..k]), render(&row[k..])),
+                None => render(row),
+            }
+        })
+        .collect();
+    format!("\\begin{{aligned}}{}\\end{{aligned}}", body.join(r" \\ "))
 }
 
 /// LaTeX for one character in a font style.

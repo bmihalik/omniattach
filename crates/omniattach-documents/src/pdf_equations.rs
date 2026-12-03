@@ -139,6 +139,23 @@ fn math_body(latex: &str) -> &str {
     text
 }
 
+/// Image occurrence blocks of `document` (from [`crate::extract_pdf_with_images`])
+/// that `scan` reports as image equations, as (equation index, block ID).
+pub fn image_equation_blocks(document: &Document, scan: &PdfEquationScan) -> Vec<(usize, String)> {
+    scan.equations
+        .iter()
+        .enumerate()
+        .filter_map(|(index, equation)| {
+            let label = format!("Image occurrence {}", equation.image_sequence?);
+            document
+                .blocks
+                .iter()
+                .find(|b| b.text == label && matches!(b.kind, BlockKind::Image { .. }))
+                .map(|b| (index, b.id.clone()))
+        })
+        .collect()
+}
+
 /// Explicit opt-in convenience path; ordinary extraction and Options are unchanged.
 pub fn extract_pdf_with_equations(
     name: &str,

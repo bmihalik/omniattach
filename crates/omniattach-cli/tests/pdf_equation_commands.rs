@@ -26,6 +26,24 @@ fn parses_optional_page_and_format() {
     assert_eq!(args.page, Some(3));
     assert_eq!(args.output_format, TableOutputFormat::Markdown);
     assert!(Cli::try_parse_from(["omniattach", "pdf-equations", "a.pdf", "--page", "0"]).is_err());
+    let cli = Cli::try_parse_from([
+        "omniattach",
+        "pdf-equations",
+        "paper.pdf",
+        "--inline",
+        "--recognize-images",
+        "--worker-config",
+        "/opt/worker.json",
+    ])
+    .unwrap();
+    let Command::PdfEquations(args) = cli.command else {
+        panic!("wrong command");
+    };
+    assert!(args.inline && args.recognize_images);
+    assert_eq!(
+        args.worker_config.as_deref(),
+        Some(std::path::Path::new("/opt/worker.json"))
+    );
 }
 
 #[cfg(feature = "documents")]
@@ -82,15 +100,33 @@ mod binary {
         let json: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap();
         assert_eq!(
             json["schema_version"],
-            "omniattach/pdf-native-equations/0.1"
+            "omniattach/pdf-native-equations/0.2"
         );
         assert_eq!(json["equations"][0]["latex"], "x=y+1");
         assert_eq!(json["equations"][0]["number"], "7");
+        assert_eq!(json["equations"].as_array().unwrap().len(), 1);
         let out = run(&["--output-format", "markdown"]);
         assert_eq!(
             String::from_utf8(out.stdout).unwrap(),
             "## Page 1\n\n$$\nx=y+1 \\tag{7}\n$$\n\n"
         );
+    }
+
+    #[test]
+    #[cfg(feature = "equation-worker")]
+    fn recognize_images_needs_a_worker_config() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("eq.pdf");
+        std::fs::write(&path, pdf()).unwrap();
+        let out = Command::new(env!("CARGO_BIN_EXE_omniattach"))
+            .args(["pdf-equations", "--recognize-images"])
+            .arg(&path)
+            .env_remove("OMNIATTACH_PDF_EQUATION_WORKER_CONFIG")
+            .output()
+            .unwrap();
+        assert!(!out.status.success());
+        assert!(out.stdout.is_empty());
+        assert!(String::from_utf8_lossy(&out.stderr).contains("worker-config"));
     }
 
     #[test]

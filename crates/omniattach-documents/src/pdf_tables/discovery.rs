@@ -406,7 +406,7 @@ pub(crate) fn page_rules(
         }
         out.insert(
             page,
-            super::rules::collect(&content.content, options, content.media_box)?,
+            super::rules::collect_raw(&content.content, options, content.media_box)?,
         );
     }
     Ok(out)

@@ -17,7 +17,7 @@ Opt-in `#[ignore]` suites read local data from environment variables:
 |---|---|---|
 | `pdf::handoff_pdfs_match_poppler_words_and_source_lines` | `OMNIATTACH_PDF_LINES_DIR` | Local PDFs compared with `pdftotext` |
 | `lfe_equation_corpus` | `OMNIATTACH_EQUATION_CORPUS` | Corpus from `scripts/equations/fixtures.py` |
-| `pdf_native_equations` | `OMNIATTACH_EQUATION_SAMPLES` | Folder with `arxiv-1706.03762.pdf`, `arxiv-2006.11239.pdf`, `arxiv-1312.6114.pdf`, `arxiv-hep-th-9711200.pdf`, `wiki-maxwell.pdf` |
+| `pdf_native_equations` | `OMNIATTACH_EQUATION_SAMPLES` | Folder with `arxiv-1706.03762.pdf`, `arxiv-2006.11239.pdf`, `arxiv-1312.6114.pdf`, `arxiv-1412.6980.pdf`, `arxiv-hep-th-9711200.pdf`, `wiki-maxwell.pdf`, and `image-equations.pdf` from `scripts/equations/image_equations.py build` |
 | `pdf_tables::samples` | `OMNIATTACH_FILLED_TABLE_SAMPLE`, `OMNIATTACH_OPEN_ROWS_SAMPLE`, `OMNIATTACH_TABLE_SAMPLES` (folder) | Private real table PDFs (ruled, booktabs, rotated, shaded, scanned) |
 
 Run them with `-- --ignored`. See [PDF-ELEMENTS.md](PDF-ELEMENTS.md) for the PDF

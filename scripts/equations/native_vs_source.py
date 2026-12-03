@@ -116,6 +116,7 @@ ALIAS = {r'\le': r'\leq', r'\ge': r'\geq', r'\ne': r'\neq', r'\rightarrow': r'\t
 
 def tokens(s):
     s = re.sub(r'\\label\{[^}]*\}', '', s)
+    s = re.sub(r'\\(begin|end)\{[a-z*]*\}', '', s)
     s = s.replace('...', r'\ldots')
     out = []
     for t in re.findall(r'\\[A-Za-z]+\*?|\\.|\S', s):

@@ -23,7 +23,7 @@ Default features include the facade and documents, including Office, PDF, EPUB, 
 | convert INPUT --output NEW_DIR | Convert, durably export and print the result |
 | pdf-tables INPUT --page N | List table candidates on a PDF page (JSON) |
 | pdf-table INPUT --page N --candidate K | Convert one candidate (JSON, or `--output-format markdown`) |
-| pdf-equations INPUT [--page N] | Native-text display equations as LaTeX (JSON, or `--output-format markdown`) |
+| pdf-equations INPUT [--page N] [--inline] [--recognize-images] | Native-text equations as LaTeX (JSON, or `--output-format markdown`); image equations through a worker |
 
 ```sh
 omniattach capabilities --pretty
@@ -48,7 +48,7 @@ omniattach pdf-equations paper.pdf --output-format markdown
 omniattach convert report.pdf --goal custom:pdf-images --output report-images
 ```
 
-`pdf-tables`/`pdf-table` write only to stdout and accept `--max-input-bytes` and `--max-output-bytes`. They find ruled grids, rule-only (booktabs), open-sided, clipped and rotated tables; a page whose strict detectors decline now succeeds with `layout` candidates (or none) instead of failing. `--ocr` reads scanned pages by running `pdftoppm` and `tesseract` from PATH (`--ocr-language`, default `eng`; `--ocr-dpi`, default 300; Cargo feature `table-ocr`, on by default); missing or failing tools give `TOOL_UNAVAILABLE`/8. `pdf-equations` rebuilds equations typeset as text (TeX, Word, browser PDFs) as LaTeX with their numbers, all pages or `--page N`, with the same size caps; no model is involved. Recognizing equation images (`custom:pdf-equations`) needs a `workspace` build, `--external-backends`, `--allow-external` and a worker configured through `OMNIATTACH_PDF_EQUATION_WORKER_CONFIG`. See [PDF elements](../omniattach-documents/docs/PDF-ELEMENTS.md).
+`pdf-tables`/`pdf-table` write only to stdout and accept `--max-input-bytes` and `--max-output-bytes`. They find ruled grids, rule-only (booktabs), open-sided, clipped and rotated tables; a page whose strict detectors decline now succeeds with `layout` candidates (or none) instead of failing. `--ocr` reads scanned pages by running `pdftoppm` and `tesseract` from PATH (`--ocr-language`, default `eng`; `--ocr-dpi`, default 300; Cargo feature `table-ocr`, on by default); missing or failing tools give `TOOL_UNAVAILABLE`/8. `pdf-equations` rebuilds equations typeset as text (TeX, Word, browser PDFs) as LaTeX with their numbers, all pages or `--page N`, with the same size caps; no model is involved. Display equations are printed by default; `--inline` adds math inside sentences (with `display: false` and the line as `context`). Equation images are reported with empty `latex` and an `image_sequence`; `--recognize-images --worker-config worker.json` (or `OMNIATTACH_PDF_EQUATION_WORKER_CONFIG`) runs the configured formula worker once on all of them (Cargo feature `equation-worker`, on by default; failures give `TOOL_UNAVAILABLE`/8). The facade route `custom:pdf-equations` (a `workspace` build, `--external-backends`, `--allow-external`) recognizes the detected images with `--options-json '{}'` or hand-picked `block_ids`. See [PDF elements](../omniattach-documents/docs/PDF-ELEMENTS.md).
 
 ## External conversion
 

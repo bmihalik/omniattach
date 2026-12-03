@@ -87,6 +87,16 @@ pub(crate) fn collect(
     options: &Options,
     page: Option<Rect>,
 ) -> Result<Vec<Rule>> {
+    collect_raw(content, options, page).map(merge)
+}
+
+/// [`collect`] without joining nearby rules: equations need a fraction bar
+/// and the root vinculum right above it as two rules.
+pub(crate) fn collect_raw(
+    content: &Content,
+    options: &Options,
+    page: Option<Rect>,
+) -> Result<Vec<Rule>> {
     let mut rules = Vec::new();
     paths::scan(content, options, Clips::Ignore, |paint| {
         let start = rules.len();
@@ -123,7 +133,7 @@ pub(crate) fn collect(
         }
         Ok(())
     })?;
-    Ok(merge(rules))
+    Ok(rules)
 }
 
 fn segment((a, b): Segment) -> Option<Rule> {

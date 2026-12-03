@@ -33,7 +33,7 @@ pub enum Command {
     PdfTables(PdfTablesArgs),
     /// Convert one selected ruled-table candidate; does not export a directory.
     PdfTable(PdfTableArgs),
-    /// Rebuild native-text display equations as LaTeX (documents feature).
+    /// Rebuild native-text equations as LaTeX; find and optionally recognize equation images (documents feature).
     PdfEquations(PdfEquationsArgs),
     /// Resolve an advisory conversion route.
     Plan(PlanArgs),
@@ -78,6 +78,17 @@ pub struct PdfEquationsArgs {
     pub page: Option<u32>,
     #[arg(long, value_enum, default_value = "json")]
     pub output_format: TableOutputFormat,
+    /// Also report inline math found inside prose lines.
+    #[arg(long)]
+    pub inline: bool,
+    /// Recognize equation images with the formula worker (executes the
+    /// configured worker; requires the equation-worker feature).
+    #[arg(long)]
+    pub recognize_images: bool,
+    /// Formula worker config JSON for --recognize-images; defaults to
+    /// $OMNIATTACH_PDF_EQUATION_WORKER_CONFIG.
+    #[arg(long)]
+    pub worker_config: Option<PathBuf>,
     #[arg(long, default_value_t = 536870912)]
     pub max_input_bytes: u64,
     #[arg(long, default_value_t = 16777216)]

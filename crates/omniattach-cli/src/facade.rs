@@ -54,7 +54,7 @@ impl FacadeEngine {
                             omniattach::pdf_equations_adapter::EquationWorkerConfig::from_file(
                                 std::path::PathBuf::from(path),
                             )
-                            .map_err(map_error)?;
+                            .map_err(|e| map_error(e.into()))?;
                         builder = builder
                             .with_pdf_equation_worker(worker)
                             .map_err(map_error)?;

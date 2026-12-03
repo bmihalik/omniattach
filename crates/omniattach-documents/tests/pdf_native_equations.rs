@@ -41,10 +41,17 @@ fn pdf(content: &str) -> Vec<u8> {
         "F4" => font(&mut doc, "CMSY10"),
         "F5" => font(&mut doc, "CMR7"),
     };
+    let image = doc.add_object(Stream::new(
+        dictionary! {
+            "Type" => "XObject", "Subtype" => "Image", "Width" => 1, "Height" => 1,
+            "ColorSpace" => "DeviceRGB", "BitsPerComponent" => 8,
+        },
+        b"ABC".to_vec(),
+    ));
     let stream = doc.add_object(Stream::new(dictionary! {}, content.as_bytes().to_vec()));
     let page = doc.add_object(dictionary! {
         "Type" => "Page", "Parent" => pages, "Contents" => stream,
-        "Resources" => dictionary! {"Font" => fonts},
+        "Resources" => dictionary! {"Font" => fonts, "XObject" => dictionary! {"Im" => image}},
         "MediaBox" => vec![0.into(), 0.into(), 600.into(), 800.into()],
     });
     doc.objects.insert(
@@ -87,9 +94,10 @@ fn scan(content: &str) -> PdfEquationScan {
 #[test]
 fn display_equation_with_script_fraction_root_and_number() {
     let found = scan(DISPLAY);
-    assert_eq!(found.schema_version, "omniattach/pdf-native-equations/0.1");
-    assert_eq!(found.equations.len(), 1, "{found:#?}");
-    let eq = &found.equations[0];
+    assert_eq!(found.schema_version, "omniattach/pdf-native-equations/0.2");
+    let displays: Vec<_> = found.equations.iter().filter(|e| e.display).collect();
+    assert_eq!(displays.len(), 1, "{found:#?}");
+    let eq = displays[0];
     assert_eq!(eq.latex, r"x^2=\frac{a}{b}+\sqrt{y}");
     assert_eq!(eq.number.as_deref(), Some("1"));
     assert_eq!(eq.page, 1);
@@ -97,10 +105,73 @@ fn display_equation_with_script_fraction_root_and_number() {
 }
 
 #[test]
+fn inline_math_keeps_its_sentence() {
+    let found = scan(DISPLAY);
+    let inline: Vec<_> = found.equations.iter().filter(|e| !e.display).collect();
+    assert_eq!(inline.len(), 1, "{inline:#?}");
+    assert_eq!(inline[0].latex, "x=3");
+    assert!(
+        inline[0]
+            .context
+            .as_deref()
+            .is_some_and(|c| c.starts_with("Let x = 3 be")),
+        "{inline:#?}"
+    );
+}
+
+/// `a = b + c` continued by `= d (2)` on the next line.
+const ROWS: &str = "\
+BT /F1 10 Tf 1 0 0 1 72 700 Tm (This paragraph explains the following equation in plain words.) Tj ET
+BT /F2 10 Tf 1 0 0 1 200 600 Tm (a) Tj ET
+BT /F3 10 Tf 1 0 0 1 212 600 Tm (=) Tj ET
+BT /F2 10 Tf 1 0 0 1 224 600 Tm (b) Tj ET
+BT /F3 10 Tf 1 0 0 1 232 600 Tm (+) Tj ET
+BT /F2 10 Tf 1 0 0 1 242 600 Tm (c) Tj ET
+BT /F3 10 Tf 1 0 0 1 212 586 Tm (=) Tj ET
+BT /F2 10 Tf 1 0 0 1 224 586 Tm (d) Tj ET
+BT /F1 10 Tf 1 0 0 1 450 586 Tm ((2)) Tj ET
+";
+
+#[test]
+fn unnumbered_rows_join_the_numbered_equation() {
+    let found = scan(ROWS);
+    let displays: Vec<_> = found.equations.iter().filter(|e| e.display).collect();
+    assert_eq!(displays.len(), 1, "{displays:#?}");
+    assert_eq!(
+        displays[0].latex,
+        r"\begin{aligned}a&=b+c \\ &=d\end{aligned}"
+    );
+    assert_eq!(displays[0].number.as_deref(), Some("2"));
+}
+
+#[test]
+fn standalone_images_are_equation_candidates() {
+    let content = "\
+BT /F1 10 Tf 1 0 0 1 72 700 Tm (This paragraph explains the following equation in plain words.) Tj ET
+q 120 0 0 20 200 600 cm /Im Do Q
+BT /F1 10 Tf 1 0 0 1 450 606 Tm ((3)) Tj ET
+BT /F1 10 Tf 1 0 0 1 72 560 Tm (Click the) Tj ET
+q 12 0 0 9 112 559 cm /Im Do Q
+BT /F1 10 Tf 1 0 0 1 128 560 Tm (icon to open the settings of the viewer.) Tj ET
+q 300 0 0 200 100 300 cm /Im Do Q
+";
+    let found = scan(content);
+    let images: Vec<_> = found
+        .equations
+        .iter()
+        .filter(|e| e.image_sequence.is_some())
+        .collect();
+    assert_eq!(images.len(), 1, "{:#?}", found.equations);
+    assert_eq!(images[0].number.as_deref(), Some("3"));
+    assert!(images[0].latex.is_empty());
+    assert!(images[0].warnings[0].contains("formula worker"));
+}
+
+#[test]
 fn prose_and_bad_pages_are_rejected() {
     let prose =
         "BT /F1 10 Tf 1 0 0 1 72 500 Tm (Plain words without any math at all, x = 3.) Tj ET\n";
-    assert!(scan(prose).equations.is_empty());
+    assert!(scan(prose).equations.iter().all(|e| !e.display));
     let err = find_pdf_equations_bytes("math.pdf", &pdf(prose), Some(2), &Options::default());
     assert!(err.is_err());
 }
@@ -155,8 +226,54 @@ fn ddpm_paper() {
         numbered(&s, "14"),
         r"L_{\mathrm{simple}}(\theta):=\mathbb{E}_{t,\mathbf{x}_0,\boldsymbol{\epsilon}}[\|\boldsymbol{\epsilon}-\boldsymbol{\epsilon}_{\theta}(\sqrt{\bar{\alpha}_t}\mathbf{x}_0+\sqrt{1-\bar{\alpha}_t}\boldsymbol{\epsilon},t)\|^2]"
     );
+    // Three `\underbrace` terms (TeX brace rules) and `cases` blocks.
+    assert_eq!(numbered(&s, "5").matches(r"\underbrace{").count(), 3);
+    assert!(numbered(&s, "5").contains(r"}_{L_{t-1}}"));
+    let eq13 = numbered(&s, "13");
+    assert!(
+        eq13.starts_with(r"\begin{aligned}p_{\theta}(\mathbf{x}_0|\mathbf{x}_1)&="),
+        "{eq13}"
+    );
+    assert_eq!(eq13.matches(r"\begin{cases}").count(), 2, "{eq13}");
     let numbers = s.equations.iter().filter(|e| e.number.is_some()).count();
     assert!(numbers >= 24, "{numbers} numbered equations");
+}
+
+#[test]
+#[ignore = "needs OMNIATTACH_EQUATION_SAMPLES"]
+fn adam_long_proof_is_one_aligned_block() {
+    let s = sample("arxiv-1412.6980.pdf");
+    assert!(
+        s.equations.iter().any(|e| e.page == 13
+            && e.latex.starts_with(
+                r"\begin{aligned}\sum_{t=1}^T\frac{\hat{m}_{t,i}^2}{\sqrt{t\hat{v}_{t,i}}}&="
+            )
+            && e.latex
+                .contains(r"\frac{\sqrt{1-\beta_2^T}}{(1-\beta_1^T)^2}")),
+        "{:#?}",
+        s.equations
+            .iter()
+            .filter(|e| e.page == 13)
+            .map(|e| &e.latex)
+            .collect::<Vec<_>>()
+    );
+}
+
+/// `image-equations.pdf` from `scripts/equations/image_equations.py build`:
+/// 20 numbered equation images between prose, an inline icon and a figure.
+#[test]
+#[ignore = "needs OMNIATTACH_EQUATION_SAMPLES"]
+fn equation_images_are_detected_with_numbers() {
+    let s = sample("image-equations.pdf");
+    let images: Vec<_> = s
+        .equations
+        .iter()
+        .filter(|e| e.image_sequence.is_some())
+        .collect();
+    assert_eq!(images.len(), 20, "{images:#?}");
+    for (k, e) in images.iter().enumerate() {
+        assert_eq!(e.number.as_deref(), Some((k + 1).to_string().as_str()));
+    }
 }
 
 #[test]

@@ -106,7 +106,7 @@ fn scan(
         },
     ))
 }
-#[cfg(not(feature = "table-ocr"))]
+#[cfg(all(feature = "documents", not(feature = "table-ocr")))]
 fn no_ocr(args: &PdfTablesArgs) -> Result<()> {
     if args.ocr {
         return Err(CliError::unsupported(
@@ -242,9 +242,162 @@ fn equations_markdown(scan: &omniattach::documents::pdf_equations::PdfEquationSc
             .as_ref()
             .map(|n| format!(" \\tag{{{n}}}"))
             .unwrap_or_default();
-        out.push_str(&format!("$$\n{}{tag}\n$$\n\n", e.latex));
+        if !e.display {
+            let context = e.context.as_deref().unwrap_or_default();
+            out.push_str(&format!("- ${}$ — {context}\n\n", e.latex));
+        } else if e.latex.is_empty() {
+            let seq = e.image_sequence.unwrap_or_default();
+            out.push_str(&format!(
+                "<!-- equation image {seq}{tag}: not recognized -->\n\n"
+            ));
+        } else {
+            out.push_str(&format!("$$\n{}{tag}\n$$\n\n", e.latex));
+        }
     }
     out
+}
+
+/// Run the formula worker once on every equation image of `scan`.
+#[cfg(feature = "equation-worker")]
+fn recognize_images(
+    args: &PdfEquationsArgs,
+    scan: &mut omniattach::documents::pdf_equations::PdfEquationScan,
+    options: &omniattach::documents::Options,
+    runtime: &Runtime,
+) -> Result<()> {
+    use omniattach::documents::pdf_equations::image_equation_blocks;
+    use omniattach_backends::{
+        FormulaImage, FormulaWorkerConfig, ProcessRunner, RunOptions, run_formula_worker,
+    };
+    let path = args
+        .worker_config
+        .clone()
+        .or_else(|| std::env::var_os("OMNIATTACH_PDF_EQUATION_WORKER_CONFIG").map(Into::into))
+        .ok_or_else(|| {
+            CliError::usage(
+                "--recognize-images needs --worker-config or OMNIATTACH_PDF_EQUATION_WORKER_CONFIG",
+            )
+        })?;
+    let tool = |e: omniattach_backends::Error| {
+        CliError::new("TOOL_UNAVAILABLE", format!("formula worker failed: {e}"), 8)
+    };
+    let config = FormulaWorkerConfig::from_file(&path).map_err(tool)?;
+    if !scan.equations.iter().any(|e| e.image_sequence.is_some()) {
+        return Ok(());
+    }
+    let bytes = std::fs::read(&args.input)?;
+    let name = args
+        .input
+        .file_name()
+        .map_or_else(|| "input.pdf".into(), |n| n.to_string_lossy().into_owned());
+    let document = omniattach::documents::extract_pdf_with_images(&name, &bytes, options)
+        .map_err(map_error)?;
+    runtime.check()?;
+    let dir = tempfile::tempdir()?;
+    let mut images = Vec::new();
+    let found = image_equation_blocks(&document, scan);
+    for (index, equation) in scan.equations.iter_mut().enumerate() {
+        if equation.image_sequence.is_some() && !found.iter().any(|(i, _)| *i == index) {
+            equation.warnings.push(
+                "equation image could not be exported (see the pdf-images diagnostics); not recognized"
+                    .into(),
+            );
+        }
+    }
+    for (index, block_id) in found {
+        let asset = document
+            .blocks
+            .iter()
+            .find(|b| b.id == block_id)
+            .and_then(|b| match &b.kind {
+                omniattach::documents::BlockKind::Image { asset_id } => {
+                    document.assets.iter().find(|a| a.id == *asset_id)
+                }
+                _ => None,
+            });
+        let Some(asset) =
+            asset.filter(|a| matches!(a.media_type.as_str(), "image/png" | "image/jpeg"))
+        else {
+            scan.equations[index]
+                .warnings
+                .push("equation image is not PNG/JPEG; not recognized".into());
+            continue;
+        };
+        let file = dir.path().join(format!(
+            "eq{index}.{}",
+            if asset.media_type == "image/png" {
+                "png"
+            } else {
+                "jpg"
+            }
+        ));
+        std::fs::write(&file, &asset.bytes)?;
+        images.push(FormulaImage {
+            id: index.to_string(),
+            path: file,
+        });
+    }
+    if images.is_empty() {
+        return Ok(());
+    }
+    let mut check = || {
+        if runtime.is_cancelled() {
+            Err(omniattach_backends::Error::Cancelled)
+        } else {
+            Ok(())
+        }
+    };
+    let output = run_formula_worker(
+        &config,
+        &ProcessRunner,
+        dir.path(),
+        &images,
+        RunOptions::default(),
+        &mut check,
+    )
+    .map_err(tool)?;
+    runtime.check()?;
+    for (id, prediction) in output.predictions {
+        let Some(equation) = id
+            .parse::<usize>()
+            .ok()
+            .and_then(|i| scan.equations.get_mut(i))
+        else {
+            continue;
+        };
+        equation.warnings.clear();
+        match prediction {
+            Ok(latex) => {
+                let body = math_body(&latex);
+                if body.is_empty() {
+                    equation
+                        .warnings
+                        .push("formula worker returned no LaTeX".into());
+                } else {
+                    equation.latex = body.to_owned();
+                    equation
+                        .warnings
+                        .push("recognized from the image by the formula worker".into());
+                }
+            }
+            Err(message) => equation
+                .warnings
+                .push(format!("formula worker failed: {message}")),
+        }
+    }
+    Ok(())
+}
+
+/// LaTeX without `\[ \]`, `\( \)` or `$$` delimiters.
+#[cfg(feature = "equation-worker")]
+fn math_body(latex: &str) -> &str {
+    let text = latex.trim();
+    for (left, right) in [("\\[", "\\]"), ("\\(", "\\)"), ("$$", "$$")] {
+        if let Some(body) = text.strip_prefix(left).and_then(|s| s.strip_suffix(right)) {
+            return body.trim();
+        }
+    }
+    text
 }
 
 pub(super) fn equations(
@@ -260,12 +413,23 @@ pub(super) fn equations(
         let cap = usize::try_from(args.max_input_bytes)
             .map_err(|_| CliError::usage("max-input-bytes is too large on this platform"))?;
         options.limits.input_bytes = options.limits.input_bytes.min(cap);
-        let scan = omniattach::documents::pdf_equations::find_pdf_equations(
+        let mut scan = omniattach::documents::pdf_equations::find_pdf_equations(
             &args.input,
             args.page,
             &options,
         )
         .map_err(map_error)?;
+        if !args.inline {
+            scan.equations.retain(|e| e.display);
+        }
+        if args.recognize_images {
+            #[cfg(feature = "equation-worker")]
+            recognize_images(args, &mut scan, &options, runtime)?;
+            #[cfg(not(feature = "equation-worker"))]
+            return Err(CliError::unsupported(
+                "--recognize-images requires the equation-worker Cargo feature",
+            ));
+        }
         match args.output_format {
             TableOutputFormat::Json => emit(&scan, pretty, args.max_output_bytes, runtime, out),
             TableOutputFormat::Markdown => {

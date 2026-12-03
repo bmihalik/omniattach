@@ -15,8 +15,13 @@ use std::{
     },
     time::Duration,
 };
-fn fixture() -> Vec<u8> {
-    let content = b"q 10 0 0 10 0 0 cm /Im Do Q q 10 0 0 10 20 0 cm /Im Do Q";
+/// Two 1x1 images; `wide` places them like display equations.
+fn fixture(wide: bool) -> Vec<u8> {
+    let content: &[u8] = if wide {
+        b"q 40 0 0 10 10 70 cm /Im Do Q q 40 0 0 10 10 30 cm /Im Do Q"
+    } else {
+        b"q 10 0 0 10 0 0 cm /Im Do Q q 10 0 0 10 20 0 cm /Im Do Q"
+    };
     let objects=[b"<< /Type /Catalog /Pages 2 0 R >>".to_vec(),b"<< /Type /Pages /Kids [3 0 R] /Count 1 /MediaBox [0 0 100 100] >>".to_vec(),b"<< /Type /Page /Parent 2 0 R /Resources << /XObject << /Im 4 0 R >> >> /Contents 5 0 R >>".to_vec(),b"<< /Type /XObject /Subtype /Image /Width 1 /Height 1 /ColorSpace /DeviceRGB /BitsPerComponent 8 /Length 3 >>\nstream\nABC\nendstream".to_vec(),[format!("<< /Length {} >>\nstream\n",content.len()).into_bytes(),content.to_vec(),b"\nendstream".to_vec()].concat()];
     let mut bytes = b"%PDF-1.5\n".to_vec();
     let mut offsets = vec![0];
@@ -73,9 +78,15 @@ impl Runner for Fake {
     }
 }
 fn setup(mode: u8) -> (tempfile::TempDir, OmniAttach, ConversionRequest, Arc<Fake>) {
+    setup_with(mode, false)
+}
+fn setup_with(
+    mode: u8,
+    wide: bool,
+) -> (tempfile::TempDir, OmniAttach, ConversionRequest, Arc<Fake>) {
     let temp = tempfile::tempdir().unwrap();
     let pdf = temp.path().join("a.pdf");
-    let bytes = fixture();
+    let bytes = fixture(wide);
     fs::write(&pdf, &bytes).unwrap();
     let executable = temp.path().join("worker");
     fs::write(&executable, b"fake").unwrap();
@@ -178,4 +189,16 @@ fn empty_and_duplicate_selections_do_not_spawn() {
             .is_err()
     );
     assert_eq!(runner.calls.load(Ordering::SeqCst), 0);
+}
+#[test]
+fn omitted_selection_recognizes_detected_equation_images() {
+    for (wide, calls) in [(true, 1), (false, 0)] {
+        let (_temp, engine, mut request, runner) = setup_with(0, wide);
+        request.options = json!({});
+        let bundle = engine
+            .convert(&request, &FacadeContext::default().with_external(true))
+            .unwrap();
+        assert_eq!(runner.calls.load(Ordering::SeqCst), calls);
+        assert_eq!(bundle.plain_text().matches("x=1").count(), 2 * calls);
+    }
 }

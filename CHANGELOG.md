@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+### PDF equations: inline math, structures, multi-line and image equations
+
+- Native scan schema `omniattach/pdf-native-equations/0.2`: equations gain `display`, `context` (inline) and `image_sequence` (image equations). Inline math inside prose lines is extracted (math fonts, symbols, text-font scripts; a prose-font run only contributes the math before its first and after its last word); CLI `pdf-equations --inline`, displays only by default.
+- `\underbrace`/`\overbrace` from TeX's two-rule braces, `cases` blocks after a tall `{`, delimiters that hang below the axis, and radicands capped at the nearest rule. Unnumbered rows of a multi-line display join their numbered row as one `aligned` block; tight long proofs are split at aligned relations.
+- Image equations: standalone images shaped like display equations are reported as candidates with their `(n)` number. CLI `pdf-equations --recognize-images [--worker-config PATH]` runs the formula worker once on them (feature `equation-worker`); `custom:pdf-equations` recognizes the detected candidates when `block_ids` is omitted. The worker call (config, artifact hashes, request, result validation) moved to `omniattach_backends::formula_worker` and is shared by both; `EquationWorkerConfig` remains as an alias.
+- Scores against the arXiv sources: DDPM mean 0.936 → 0.956 (22 → 25 at ≥ 0.9), VAE 0.929 → 0.970 (20 → 22). The TexTeller worker was run locally on 20 real TeX equation images (`scripts/equations/image_equations.py`): all detected and numbered, mean 0.980. Tables are unchanged on the 618-page comparison corpus.
+
 ### PDF equations: native-text extraction
 
 - New `pdf_equations::{find_pdf_equations, find_pdf_equations_bytes}` and CLI `pdf-equations INPUT [--page N] [--output-format json|markdown]`: display equations typeset as text are found (prose vs. math lines, fraction bars, equation numbers) and rebuilt as LaTeX (fractions, roots, limits, accents, scripts, Greek, math alphabets). Schema `omniattach/pdf-native-equations/0.1`. Tested on arXiv papers against their LaTeX sources (Attention, DDPM, VAE; Adam, hep-th/9711200 by eye) and Wikipedia's browser-rendered Maxwell's equations through ignored, environment-driven tests.

@@ -41,6 +41,10 @@ extract successfully and still differ from the reference.
 - `native_vs_source.py PAPER.pdf SOURCE_DIR [--binary target/debug/omniattach] [-v]`
   scores `omniattach pdf-equations` against the paper's LaTeX source (an
   unpacked arXiv e-print) by equation number.
+- `image_equations.py build SAMPLES SOURCES OUT_DIR` crops numbered TeX
+  equations from DDPM/VAE into a document with equation images (plus an icon
+  and a figure as negatives); `image_equations.py score OUT_DIR RESULT.json`
+  scores `pdf-equations --recognize-images` output against the sources.
 
 ```sh
 python3 -m pip install -r scripts/equations/requirements.txt
