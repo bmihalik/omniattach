@@ -1,7 +1,8 @@
 // SPDX-FileCopyrightText: 2026 Bela Istvan MIHALIK
 // SPDX-License-Identifier: Apache-2.0
 
-//! Test that PDF bookmarks become headings.
+//! Test that PDF bookmarks (the document outline) become headings with their page
+//! numbers, placed before the page text.
 #![cfg(feature = "documents")]
 
 use omniattach::documents::*;

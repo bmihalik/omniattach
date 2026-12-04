@@ -1,18 +1,15 @@
 // SPDX-FileCopyrightText: 2026 Bela Istvan MIHALIK
 // SPDX-License-Identifier: Apache-2.0
 
-//! Every table of a page range, with tables continued over page breaks
-//! joined into one.
-//!
-//! Each page is discovered and every candidate converted, as with
-//! `pdf-tables` and `pdf-table`. The last table of a page and the first
-//! table of the next page are one table when they have the same rotation
-//! and columns (boundaries within [`PdfTableJoin::column_tolerance`] of the
-//! table width) and nothing lies between them but page furniture (running
-//! headers and footers, page numbers) and continuation markers
-//! (`(continued)`, `Table 3.1 Continued`). A header row repeated on the
-//! next page is dropped, and a row broken by the page break is merged back
-//! (see [`SplitRows`]). Chains run over any number of pages.
+//! Every table of a page range, with tables continued over page breaks joined into one.
+//! Each page is discovered and every candidate converted, as with `pdf-tables` and
+//! `pdf-table`. The last table of a page and the first table of the next page are one table
+//! when they have the same rotation and columns (boundaries within
+//! [`PdfTableJoin::column_tolerance`] of the table width) and only page furniture (running
+//! headers and footers, page numbers) and continuation markers (`(continued)`,
+//! `Table 3.1 Continued`) lie between them. A header row repeated on the next page is
+//! dropped, a row broken by the page break is merged back (see [`SplitRows`]), and chains
+//! run over any number of pages.
 use super::discovery::{PdfTableDetector, discover};
 use super::{
     PdfTableConversion, PdfTableGrid, convert_inspection, frame, invalid, limit, markdown,
@@ -100,6 +97,7 @@ impl super::PdfTableConversion {
 
 /// Undoes the Markdown and HTML escaping of a rendered cell, for comparing header rows.
 fn unrender(cell: &str) -> String {
+    /// The HTML entities the renderer writes, and their characters.
     const ENTITIES: [(&str, char); 11] = [
         ("&amp;", '&'),
         ("&lt;", '<'),

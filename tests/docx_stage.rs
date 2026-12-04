@@ -8,6 +8,7 @@
 use omniattach::documents::*;
 use std::io::{Cursor, Write};
 
+/// WordprocessingML namespace.
 const DOC_NS: &str = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
 
 /// A ZIP package with the given members.
@@ -190,6 +191,7 @@ fn docx_text_box_paragraphs_are_separate_blocks() {
     assert_eq!(doc.blocks[1].source.path.as_deref(), Some("textbox"));
 }
 
+/// OMML math namespace.
 const MATH_NS: &str = "http://schemas.openxmlformats.org/officeDocument/2006/math";
 
 /// Inline and display equations become LaTeX.

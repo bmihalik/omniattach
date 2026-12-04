@@ -13,15 +13,25 @@ use crate::documents::{
 use roxmltree::Node;
 use std::collections::BTreeMap;
 
+/// WordprocessingML namespace (DOCX).
 const W: &str = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
+/// DrawingML namespace (shapes, text bodies, tables).
 const A: &str = "http://schemas.openxmlformats.org/drawingml/2006/main";
+/// PresentationML namespace (PPTX).
 const P: &str = "http://schemas.openxmlformats.org/presentationml/2006/main";
+/// Office relationships namespace (`r:id` attributes).
 const R: &str = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
+/// Package relationships namespace (`.rels` parts).
 const REL: &str = "http://schemas.openxmlformats.org/package/2006/relationships";
+/// OpenDocument text namespace.
 const TEXT: &str = "urn:oasis:names:tc:opendocument:xmlns:text:1.0";
+/// OpenDocument drawing namespace.
 const DRAW: &str = "urn:oasis:names:tc:opendocument:xmlns:drawing:1.0";
+/// OpenDocument table namespace.
 const TABLE: &str = "urn:oasis:names:tc:opendocument:xmlns:table:1.0";
+/// XLink namespace (ODF object and image references).
 const XLINK: &str = "http://www.w3.org/1999/xlink";
+/// OpenDocument style namespace.
 const STYLE: &str = "urn:oasis:names:tc:opendocument:xmlns:style:1.0";
 
 /// Upper bound for one <text:s text:c="N"/> run, so a hostile count cannot blow up memory.
@@ -40,7 +50,9 @@ fn ancestor(node: Node<'_, '_>, uri: &str, name: &str) -> bool {
     node.ancestors().skip(1).any(|n| is(n, uri, name))
 }
 
+/// Markup compatibility namespace (`mc:AlternateContent`).
 const MC: &str = "http://schemas.openxmlformats.org/markup-compatibility/2006";
+/// The OMML math namespace.
 const MATH: &str = crate::documents::math::OMML;
 
 /// The text of a Word or DrawingML paragraph, math included as characters.
@@ -590,6 +602,7 @@ fn format_number(n: u32, fmt: &str) -> String {
             }
         }
         "lowerRoman" | "upperRoman" => {
+            /// Roman numeral values and symbols, largest first.
             const SYMBOLS: [(u32, &str); 13] = [
                 (1000, "m"),
                 (900, "cm"),
@@ -1205,7 +1218,9 @@ pub(crate) fn odf(doc: &mut Document, bytes: &[u8], slides: bool, options: &Opti
 /// Reads an EPUB: finds the package document, then reads each spine chapter in order as HTML,
 /// plus the images.
 pub(crate) fn epub(doc: &mut Document, bytes: &[u8], options: &Options) -> Result<()> {
+    /// EPUB container namespace (`META-INF/container.xml`).
     const CONTAINER: &str = "urn:oasis:names:tc:opendocument:xmlns:container";
+    /// EPUB package (OPF) namespace.
     const OPF: &str = "http://www.idpf.org/2007/opf";
     let mut pkg = Package::open(bytes, options)?;
     let container = pkg.text("META-INF/container.xml")?;

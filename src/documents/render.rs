@@ -1,7 +1,9 @@
 // SPDX-FileCopyrightText: 2026 Bela Istvan MIHALIK
 // SPDX-License-Identifier: Apache-2.0
 
-//! Rendering the document model as Markdown, plain text, JSON and CSV.
+//! Renders the document model as Markdown, plain text, JSON and CSV. Text is escaped for
+//! Markdown and HTML, math is kept as `$...$`/`$$...$$`, and image links are written only
+//! for safe asset paths.
 
 use crate::documents::{BlockKind, Document, Result, Table};
 
@@ -101,6 +103,7 @@ fn image_markdown(doc: &Document, id: &str, label: &str) -> String {
         return format!("Image unavailable: {alt}");
     }
 
+    /// Characters percent-encoded in image link targets.
     const URL: &percent_encoding::AsciiSet = &percent_encoding::CONTROLS
         .add(b' ')
         .add(b'"')

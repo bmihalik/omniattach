@@ -1,7 +1,10 @@
 // SPDX-FileCopyrightText: 2026 Bela Istvan MIHALIK
 // SPDX-License-Identifier: Apache-2.0
 
-//! Validate a referenced KF8 FDST table and select its primary flow, without copying.
+//! KF8 FDST table: validates a referenced flow table and selects the primary text flow of
+//! an AZW3 book without copying. The declared text length must equal the end of the last
+//! flow, as KindleGen and Calibre write it.
+
 use super::{invalid, u32_at};
 use crate::documents::{Error, Result};
 

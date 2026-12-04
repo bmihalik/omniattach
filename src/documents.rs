@@ -116,6 +116,7 @@ pub fn extract_as(name: &str, bytes: &[u8], format: Format, options: &Options) -
     if bytes.len() as u64 > options.limits.input_bytes {
         return Err(Error::Limit("input bytes".into()));
     }
+    // The empty document with the source identity; the reader for the format fills it.
     let mut doc = Document {
         schema_version: "omniattach-documents/0.1".into(),
         source: Source {
@@ -132,6 +133,7 @@ pub fn extract_as(name: &str, bytes: &[u8], format: Format, options: &Options) -
         diagnostics: Vec::new(),
         assets: Vec::new(),
     };
+    // Container formats have their own readers; the rest are decoded as text first.
     match format {
         Format::Mobi | Format::Azw3 => {
             ebook::extract(&mut doc, bytes, format, options)?;
@@ -212,6 +214,7 @@ pub fn extract_as(name: &str, bytes: &[u8], format: Format, options: &Options) -
             }
         }
     }
+    // Limits on the result, then the de-hyphenation pass over the whole document.
     if doc.blocks.len() > options.limits.blocks {
         return Err(Error::Limit("blocks".into()));
     }

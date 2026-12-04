@@ -1,7 +1,11 @@
 // SPDX-FileCopyrightText: 2026 Bela Istvan MIHALIK
 // SPDX-License-Identifier: Apache-2.0
 
-//! Targets the omniattach facade public API.
+//! The production CLI engine: builds an `OmniAttach` engine from the CLI configuration
+//! (documents, PDF images, external tools, whisper.cpp, formula worker) and runs plan and
+//! convert requests through it. Also maps library errors to CLI error codes and checks for
+//! LibreOffice before legacy Office requests.
+
 use crate::{CliError, Result, Runtime, args::ProgressMode, service::*};
 use omniattach::{Context, ConversionRequest, Format, NdjsonProgress, OmniAttach};
 use serde_json::{Value, json};
@@ -84,7 +88,7 @@ impl FacadeEngine {
         })
     }
 
-    /// Embed a real preconfigured engine, e.g. register the actual document extractor.
+    /// A CLI engine around an engine the caller built, for embedding the CLI with custom routes.
     pub fn from_engine(engine: OmniAttach) -> Self {
         Self {
             engine,

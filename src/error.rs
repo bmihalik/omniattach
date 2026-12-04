@@ -1,7 +1,9 @@
 // SPDX-FileCopyrightText: 2026 Bela Istvan MIHALIK
 // SPDX-License-Identifier: Apache-2.0
 
-//! The error type of the facade, with the stable error codes and exit codes the CLI reports.
+//! The error type of the whole crate, shared by the facade, the document parsers, the
+//! external tools and the model store. Each variant maps to a stable error code and exit
+//! code, which the CLI reports.
 
 use crate::{FallbackReport, Format, Goal};
 use std::path::PathBuf;

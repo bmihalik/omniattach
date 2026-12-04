@@ -1,7 +1,9 @@
 // SPDX-FileCopyrightText: 2026 Bela Istvan MIHALIK
 // SPDX-License-Identifier: Apache-2.0
 
-//! Strict, internal Predictor-15 eligibility and PNG row reconstruction.
+//! PNG predictors (Predictor 15) in Flate image streams: checks that the parameters are
+//! supported and undoes the PNG row filters for gray and RGB rows.
+
 use lopdf::{Object, Stream};
 
 /// Reads the PNG predictor parameters of a Flate stream: Some(true) when a supported predictor

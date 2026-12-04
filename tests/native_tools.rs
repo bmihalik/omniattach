@@ -1,7 +1,8 @@
 // SPDX-FileCopyrightText: 2026 Bela Istvan MIHALIK
 // SPDX-License-Identifier: Apache-2.0
 
-//! Opt-in real-tool smoke tests. No downloads or speech model needed.
+//! Opt-in smoke tests with real tools (ffmpeg, ffprobe, pdftotext, LibreOffice), ignored
+//! by default. They generate their inputs and need no downloads or speech model.
 #![cfg(all(unix, feature = "backends"))]
 
 use omniattach::backends::*;

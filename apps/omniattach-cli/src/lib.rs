@@ -1,11 +1,9 @@
 // SPDX-FileCopyrightText: 2026 Bela Istvan MIHALIK
 // SPDX-License-Identifier: Apache-2.0
 
-//! Machine-friendly command-line boundary for the omniattach workspace.
-//!
-//! Converts through the `omniattach` library. Without default features only the portable
-//! text/Markdown route and the inspection commands are available.
-//!
+//! The `omniattach` command line as a library: arguments, dispatch, the facade engine and the
+//! inspection commands. Without default features only the portable text/Markdown route and
+//! the inspection commands are available.
 //! ```
 //! use clap::Parser;
 //! use omniattach_cli::args::{Cli,Command};

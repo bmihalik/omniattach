@@ -93,7 +93,8 @@ impl Tool {
         spec
     }
 
-    /// Probe explicitly: tool availability is never checked by loading/registering a backend.
+    /// Runs the tool with `args` (for example `--version`) to check that it works. Creating or
+    /// registering a backend never does this.
     pub fn probe(&self, args: &[&str], context: &BackendContext<'_>) -> Result<ProcessOutput> {
         let temp = tempfile::tempdir()?;
         context.runner.run(

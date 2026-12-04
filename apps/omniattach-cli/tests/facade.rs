@@ -1,7 +1,10 @@
 // SPDX-FileCopyrightText: 2026 Bela Istvan MIHALIK
 // SPDX-License-Identifier: Apache-2.0
 
-//! CLI tests that convert through the `omniattach` facade.
+//! CLI tests that run the real binary and convert through the `omniattach` facade: exports,
+//! plans, deadlines, external permission, XML mappings, CSV tables and the build report of
+//! `capabilities`. Tests that need the parsers are gated on the `documents` feature.
+
 use serde_json::Value;
 use std::process::Command;
 

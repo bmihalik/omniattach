@@ -8,6 +8,7 @@ use crate::Result;
 use serde::{Deserialize, Serialize};
 use std::{fs::File, io::Read, path::Path};
 
+/// The signature of OLE compound files (legacy DOC, PPT and XLS).
 const OLE_CFBF_MAGIC: &[u8; 8] = b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1";
 
 /// CFBF stream names that identify the legacy Office family. Names are UTF-16LE in directory entries.
@@ -197,6 +198,7 @@ fn cfbf_stream_format(bytes: &[u8]) -> Option<Format> {
 pub fn detect_prefix(bytes: &[u8], extension: &str) -> Detection {
     let hint = Format::from_extension(extension);
     let ole = bytes.starts_with(OLE_CFBF_MAGIC);
+    // Signatures that identify a format by themselves. ZIP is only a container here.
     let signature = if bytes.starts_with(b"%PDF-") {
         Some(Format::Pdf)
     } else if bytes.starts_with(b"{\\rtf") {
@@ -219,7 +221,10 @@ pub fn detect_prefix(bytes: &[u8], extension: &str) -> Detection {
     } else {
         None
     };
+    // OLE files are told apart by a stream name in the prefix (WordDocument, ...).
     let legacy_stream = if ole { cfbf_stream_format(bytes) } else { None };
+    // ZIP-based families and OLE files without a stream marker trust a matching extension;
+    // otherwise the signature wins and the extension is only a hint.
     let (format, basis) = match signature {
         Some(Format::Zip)
             if matches!(
@@ -285,8 +290,10 @@ pub fn detect_prefix(bytes: &[u8], extension: &str) -> Detection {
 
 /// Parses a format name as written in JSON (`json_lines`); `-` may replace `_`.
 impl std::str::FromStr for Format {
+    /// An unknown name is a configuration error.
     type Err = crate::Error;
 
+    /// The format named `name`.
     fn from_str(name: &str) -> Result<Self> {
         serde_json::from_value(serde_json::Value::String(name.replace('-', "_")))
             .map_err(|_| crate::Error::Configuration(format!("unknown format {name}")))

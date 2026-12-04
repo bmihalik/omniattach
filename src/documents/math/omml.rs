@@ -1,10 +1,14 @@
 // SPDX-FileCopyrightText: 2026 Bela Istvan MIHALIK
 // SPDX-License-Identifier: Apache-2.0
 
-//! Office Math Markup (OMML, `m:oMath`) to LaTeX.
+//! Office Math Markup (OMML, `m:oMath`) to LaTeX: fractions, scripts, radicals, n-ary
+//! operators, delimiters, functions, limits, accents, bars, boxes, arrays and matrices.
+//! Used by the DOCX and PPTX readers.
+
 use super::{MAX_DEPTH, Out, accent, fence, group, token};
 use roxmltree::Node;
 
+/// The OMML namespace.
 pub(crate) const M: &str = "http://schemas.openxmlformats.org/officeDocument/2006/math";
 
 /// True when `n` is the OMML element `name`.

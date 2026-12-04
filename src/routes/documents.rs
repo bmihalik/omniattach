@@ -1,7 +1,11 @@
 // SPDX-FileCopyrightText: 2026 Bela Istvan MIHALIK
 // SPDX-License-Identifier: Apache-2.0
 
-//! Document routes backed by the `documents` module.
+//! The documents route: runs the in-process parsers for Office, ODF, ebooks, PDF, HTML,
+//! CSV, JSON and XML. It checks the route options (OCR, PDF tables, equations, inline
+//! math, table joining, XML mapping, limits), stores the document as a payload and writes
+//! Markdown, text, JSON or CSV artifacts.
+
 use crate::Limits;
 use crate::documents::{Options, PdfTableJoin};
 use crate::*;
@@ -339,6 +343,7 @@ impl DocumentConverter {
             .parent()
             .ok_or_else(|| Error::InvalidInput("missing job directory".into()))?
             .to_path_buf();
+        // The callback owns what it needs: the PDF parser calls it later, once per document.
         let runner = self.runner.clone();
         let job = context.clone();
         let staged = input.path.clone();
@@ -349,6 +354,8 @@ impl DocumentConverter {
                 job.check().map_err(|e| fail(e.to_string()))?;
                 let dir = work_dir.join("formula-images");
                 std::fs::create_dir_all(&dir).map_err(|e| fail(e.to_string()))?;
+                // Write the images to scratch files named by their position, run the worker once
+                // within the job's remaining time, and remove the files again.
                 let mut batch = Vec::new();
                 for (k, image) in images.iter().enumerate() {
                     let ext = if image.media_type == "image/jpeg" {
@@ -382,12 +389,14 @@ impl DocumentConverter {
                 let _ = std::fs::remove_dir_all(&dir);
                 let output = output.map_err(|e| fail(e.to_string()))?;
                 let mut check = || job.check().map_err(|_| crate::Error::Cancelled);
+                // The worker must not have touched the staged input.
                 if crate::backends::formula_worker::hash_file(&staged, &mut check)
                     .map_err(|e| fail(e.to_string()))?
                     != sha256
                 {
                     return Err(fail("worker changed the staged input".into()));
                 }
+                // One result per image, in input order.
                 Ok(batch
                     .iter()
                     .map(|b| {

@@ -1,7 +1,10 @@
 // SPDX-FileCopyrightText: 2026 Bela Istvan MIHALIK
 // SPDX-License-Identifier: Apache-2.0
 
-//! Conservative cell-local line clustering; scripts become plain inline text.
+//! Groups the text runs inside one table cell into lines. Sub- and superscripts join the
+//! line they belong to as plain inline text; ambiguous runs stay separate and no run is
+//! dropped.
+
 use super::convert::Run;
 use super::invalid;
 use crate::Result;

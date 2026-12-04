@@ -1,12 +1,14 @@
 // SPDX-FileCopyrightText: 2026 Bela Istvan MIHALIK
 // SPDX-License-Identifier: Apache-2.0
 
-//! Tests for the ODT, ODP and ODS readers: lists, spaces, formulas, notes, headers and parents.
+//! Tests for the ODT, ODP and ODS readers: nested lists, space runs, formula objects,
+//! footnotes, numbered lists and header rows.
 #![cfg(feature = "documents")]
 
 use omniattach::documents::*;
 use std::io::{Cursor, Write};
 
+/// An ODF `content.xml` skeleton; `BODY` is replaced by the test content.
 const ODF: &str = r#"<office:document-content xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" xmlns:draw="urn:oasis:names:tc:opendocument:xmlns:drawing:1.0" xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0"><office:body>BODY</office:body></office:document-content>"#;
 
 /// A ZIP package with the given members.

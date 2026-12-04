@@ -199,6 +199,8 @@ impl Backend for FfmpegFrames {
                 "positive bounded frame count and width required".into(),
             ));
         }
+        // The FFmpeg `select` expression: the first frame plus every scene change above the
+        // threshold, or one frame per interval.
         let select = match self.selection {
             FrameSelection::SceneCuts { threshold } => {
                 if !threshold.is_finite() || !(0.0..=1.0).contains(&threshold) {
@@ -221,6 +223,8 @@ impl Backend for FfmpegFrames {
         let ws = JobWorkspace::new(source, ctx.scratch_parent.as_deref(), &ctx.limits)?;
         std::fs::create_dir(ws.root().join("frames"))?;
         let mut manifest = BackendManifest::new(self.id(), ws.source.clone());
+        // Timestamps start at the first decoded frame, frames are scaled down to `width` at
+        // most, and `showinfo` prints each frame's time on stderr.
         let filter = format!(
             "setpts=PTS-STARTPTS,select={select},scale=w='min({},iw)':h=-2,showinfo",
             self.width
@@ -240,6 +244,7 @@ impl Backend for FfmpegFrames {
             "frames/frame-%06d.png",
         ]);
         let output = ctx.run(&command, &mut manifest)?;
+        // Pair the written PNG files with the times from stderr, in order.
         let times = parse_frame_times(output.stderr_text()?)?;
         let entries = std::fs::read_dir(ws.root().join("frames"))?.count();
         if entries == 0 {

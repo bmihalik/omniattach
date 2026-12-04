@@ -182,6 +182,7 @@ mod tests {
     use crate::backends::{CommandSpec, ProcessOutput, RunOptions, Runner};
     use std::{path::PathBuf, time::Duration};
 
+    /// A small Tesseract TSV answer with two words on one line.
     const SAMPLE_TSV: &str = "level\tpage_num\tblock_num\tpar_num\tline_num\tword_num\tleft\ttop\twidth\theight\tconf\ttext\n\
 5\t1\t1\t1\t1\t1\t10\t20\t30\t40\t95.5\tScanned\n\
 5\t1\t1\t1\t1\t2\t50\t20\t35\t40\t92.0\twords\n";

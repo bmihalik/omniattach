@@ -1,7 +1,11 @@
 // SPDX-FileCopyrightText: 2026 Bela Istvan MIHALIK
 // SPDX-License-Identifier: Apache-2.0
 
-//! Explicit fallback orchestration. Ordinary convert/plan selection is unchanged.
+//! Opt-in fallback: tries an ordered list of routes until one gives an acceptable result.
+//! The policy decides which errors allow the next route and what counts as acceptable,
+//! every attempt reads the same snapshot of the input, and a report records each
+//! attempt. Ordinary plan and convert stay single-route.
+
 use crate::*;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
@@ -404,6 +408,7 @@ impl OmniAttach {
             check(context, start)?;
             let route = request.route.as_deref().expect("preflight sets route");
             let mut child = context.clone();
+            // Each attempt gets the time left overall, capped by the per-attempt timeout.
             let overall = context
                 .policy
                 .timeout
@@ -414,6 +419,7 @@ impl OmniAttach {
                 (Some(a), None) => Some(a),
                 (None, b) => b,
             };
+            // Attempts report their progress, but only the whole chain reports Completed or Failed.
             let observer = context.progress.clone();
             child.progress = Arc::new(move |event: &ProgressEvent| {
                 if !matches!(&event.stage, Stage::Completed | Stage::Failed) {
@@ -434,6 +440,8 @@ impl OmniAttach {
                 ));
                 return Err(error);
             }
+            // Accept the first acceptable bundle; rejected bundles are deleted at once, and errors
+            // move on only when the retry policy allows it.
             match result {
                 Ok(mut bundle) => {
                     if !accepted(&bundle, &policy.acceptance) {

@@ -1,19 +1,17 @@
 // SPDX-FileCopyrightText: 2026 Bela Istvan MIHALIK
 // SPDX-License-Identifier: Apache-2.0
 
-//! Opt-in native-text table extraction, separate from ordinary extraction.
+//! Opt-in native-text table extraction, separate from ordinary extraction, in two
+//! model-free steps:
+//! 1. [`discovery`] finds candidate grids on one page: strict detectors for ruled grids
+//!    first, then a layout detector (rules plus text alignment, also for rotated tables).
+//!    [`ocr`] runs the layout detector on OCR words and raster rulings of scanned pages.
+//! 2. [`convert_inspection`] assigns inspected text runs to the grid cells and renders
+//!    Markdown.
 //!
-//! Two steps, both model-free:
-//! 1. [`discovery`] finds candidate grids on one page: strict detectors for
-//!    ruled grids first, then a layout detector (rules plus text alignment,
-//!    also for rotated tables). [`ocr`] runs the layout detector on OCR words
-//!    and raster rulings of scanned pages.
-//! 2. [`convert_inspection`] assigns inspected text runs to the grid cells and
-//!    renders Markdown.
-//!
-//! Coordinates are the inspection's unnormalized PDF user space (origin bottom
-//! left). Text bounds are estimates, so assignment is strict horizontally and
-//! has a small, bounded vertical tolerance.
+//! Coordinates are the inspection's unnormalized PDF user space (origin bottom left). Text
+//! bounds are estimates, so assignment is strict horizontally and has a small, bounded
+//! vertical tolerance.
 use crate::documents::{Error, Result};
 use serde::{Deserialize, Serialize};
 
@@ -61,8 +59,11 @@ pub const DISCOVERY_SCHEMA: &str = "omniattach/pdf-table-discovery/0.2";
 /// Hard engine caps, applied in addition to the configurable [`crate::Limits`].
 const MAX_BOUNDARIES: usize = 257;
 
+/// Most cells of one table.
 const MAX_CELLS: usize = 16_384;
+/// Most table candidates on one page.
 const MAX_CANDIDATES: usize = 128;
+/// Most text bytes assigned to the cells of one table.
 const MAX_TEXT_BYTES: u64 = 8 * 1024 * 1024;
 
 /// Adjacent grid boundaries must be further apart than this (PDF units).

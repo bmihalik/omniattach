@@ -111,6 +111,8 @@ pub trait Runner: Send + Sync {
 #[derive(Debug, Clone, Copy, Default)]
 pub struct ProcessRunner;
 
+/// The Unix process runner: process groups, concurrent pipe reading, timeouts and
+/// cancellation.
 #[cfg(unix)]
 mod unix {
     use super::*;
@@ -183,6 +185,8 @@ mod unix {
                 return Err(Error::Cancelled);
             }
             let start = Instant::now();
+            // No stdin, captured outputs, and a new process group so a timeout can kill every
+            // descendant. The environment is minimal unless the spec inherits it.
             let mut command = Command::new(&spec.program);
             command
                 .args(&spec.args)
@@ -214,6 +218,8 @@ mod unix {
             let (mut out, mut err) = (Vec::new(), Vec::new());
             let (mut out_eof, mut err_eof) = (false, false);
             let mut status = None;
+            // Poll both pipes and the exit status until the process has exited and both pipes are
+            // closed, checking cancellation and the timeout on every round.
             loop {
                 if options.cancellation.is_cancelled() {
                     return Err(Error::Cancelled);

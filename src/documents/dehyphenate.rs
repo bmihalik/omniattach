@@ -1,7 +1,11 @@
 // SPDX-FileCopyrightText: 2026 Bela Istvan MIHALIK
 // SPDX-License-Identifier: Apache-2.0
 
-//! Line-end de-hyphenation, adapted from the supplied Thinkerizer reference.
+//! Line-end de-hyphenation, adapted from the Thinkerizer reference: words split by a
+//! hyphen at a line end are joined when the fragments are short enough (a token budget).
+//! Works on plain text and Markdown (code fences and table rows are left alone) and on
+//! whole documents, keeping math spans and recording the joins in a diagnostic.
+
 use crate::documents::{BlockKind, Document};
 
 /// Counts from joining hyphenated words.

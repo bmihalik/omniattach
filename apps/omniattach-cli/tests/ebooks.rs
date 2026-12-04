@@ -1,7 +1,9 @@
 // SPDX-FileCopyrightText: 2026 Bela Istvan MIHALIK
 // SPDX-License-Identifier: Apache-2.0
 
-//! Command-line tests for MOBI ebooks: probe, plan, Markdown export and errors.
+//! Command-line tests for MOBI ebooks with generated fixtures: probe, plan and Markdown
+//! export without external permission, `--format` for renamed files, and errors for broken
+//! or DRM-protected books.
 #![cfg(feature = "documents")]
 use serde_json::Value;
 use std::process::{Command, Output};

@@ -1,7 +1,8 @@
 // SPDX-FileCopyrightText: 2026 Bela Istvan MIHALIK
 // SPDX-License-Identifier: Apache-2.0
 
-//! Tests for ebook format handling: extensions, features and malformed files.
+//! Tests for ebook format handling: case-insensitive extensions, malformed MOBI and EPUB
+//! files, and the input limit checked before parsing.
 
 #![cfg(feature = "documents")]
 

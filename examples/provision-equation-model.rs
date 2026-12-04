@@ -1,7 +1,11 @@
 // SPDX-FileCopyrightText: 2026 Bela Istvan MIHALIK
 // SPDX-License-Identifier: Apache-2.0
 
-//! Explicit Hub provisioning. Omit CACHE to use ModelStore::from_env().
+//! Example: inspects the Hugging Face cache for a model (by default the TexTeller 3 ONNX
+//! model) or downloads it with `--download --allow-network`, showing progress as a bar,
+//! text or NDJSON. `--repo`, `--revision` and `--file` choose another model; use
+//! `--default-cache` for `ModelStore::from_env()`. Needs the `models` feature.
+
 use omniattach::model_store::*;
 use std::{
     io::{self, IsTerminal, Write},

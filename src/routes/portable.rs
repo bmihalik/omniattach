@@ -1,7 +1,8 @@
 // SPDX-FileCopyrightText: 2026 Bela Istvan MIHALIK
 // SPDX-License-Identifier: Apache-2.0
 
-//! The portable text route: exact UTF-8/UTF-16 text and Markdown files, with no external tools.
+//! The portable text route: plain text, source code and Markdown files read exactly as
+//! UTF-8/UTF-16 text, with an optional Markdown artifact. No parsers or external tools.
 
 use crate::*;
 

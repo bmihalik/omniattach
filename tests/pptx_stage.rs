@@ -1,13 +1,16 @@
 // SPDX-FileCopyrightText: 2026 Bela Istvan MIHALIK
 // SPDX-License-Identifier: Apache-2.0
 
-//! Tests for the PPTX reader: shape order, groups and alternate content with math.
+//! Tests for the PPTX reader: shapes in slide order, grouped shapes in XML order, and
+//! alternate content read once, from its choice, with its math.
 #![cfg(feature = "documents")]
 
 use omniattach::documents::*;
 use std::io::{Cursor, Write};
 
+/// PresentationML namespace.
 const PRES_NS: &str = "http://schemas.openxmlformats.org/presentationml/2006/main";
+/// DrawingML namespace.
 const DRAW_NS: &str = "http://schemas.openxmlformats.org/drawingml/2006/main";
 
 /// A ZIP package with the given members.

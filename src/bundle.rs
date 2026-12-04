@@ -226,7 +226,8 @@ pub(crate) fn validate_artifacts(
     Ok(artifacts)
 }
 
-/// Owns scratch data; declared artifacts survive until drop or export.
+/// The result of a conversion: the manifest and the temporary directory holding the declared
+/// artifacts, which stay until the bundle is dropped or exported.
 #[derive(Debug)]
 pub struct Bundle {
     /// The description of the conversion.

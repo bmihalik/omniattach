@@ -144,8 +144,11 @@ mod binary {
     use serde_json::Value;
     use std::process::{Command, Output};
 
+    /// A stroked 2x2 grid of full-span rulings.
     const GRID: &str = "50 100 m 250 100 l 50 130 m 250 130 l 50 160 m 250 160 l 50 100 m 50 160 l 150 100 m 150 160 l 250 100 m 250 160 l S\n";
+    /// The cell text of the grid.
     const TEXT: &str = "BT /F1 10 Tf 1 0 0 1 60 140 Tm (Name) Tj 1 0 0 1 160 140 Tm (Value) Tj 1 0 0 1 60 110 Tm (Alpha) Tj 1 0 0 1 160 110 Tm (42) Tj ET\n";
+    /// The Markdown table expected from the grid.
     const EXPECTED: &str = "| Name | Value |\n| --- | --- |\n| Alpha | 42 |\n";
 
     /// A one-page PDF with `content` as its page stream.

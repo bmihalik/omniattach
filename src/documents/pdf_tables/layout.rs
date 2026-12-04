@@ -41,7 +41,9 @@ pub(super) struct Params {
     pub row_gap: f64,
 }
 
+/// Thresholds for native PDF text.
 pub(super) const NATIVE: Params = Params { row_gap: 0.7 };
+/// Thresholds for OCR words, whose boxes are less regular.
 pub(super) const OCR: Params = Params { row_gap: 1.2 };
 
 /// Rules of one table share their extent at least this much.
@@ -490,6 +492,7 @@ fn columns(
 
 /// Column boundaries from vertical whitespace shared by (almost) all lines.
 fn text_gaps(segment: &[Band], left: f64, right: f64, h: f64) -> Vec<f64> {
+    /// Width of the coverage bins, in PDF units.
     const BIN: f64 = 0.25;
     let lines: Vec<&Line> = segment.iter().flat_map(|b| &b.lines).collect();
     if lines.is_empty() || right - left > 100_000.0 {

@@ -9,6 +9,7 @@ use lopdf::{Document as Pdf, Object, ObjectId, Stream, dictionary};
 use omniattach::Error;
 use omniattach::documents::*;
 
+/// A stroked 2x2 grid of full-span rulings.
 const GRID: &str =
     "0 0 m 100 0 l 0 20 m 100 20 l 0 40 m 100 40 l 0 0 m 0 40 l 50 0 m 50 40 l 100 0 m 100 40 l";
 

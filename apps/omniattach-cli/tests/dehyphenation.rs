@@ -1,7 +1,9 @@
 // SPDX-FileCopyrightText: 2026 Bela Istvan MIHALIK
 // SPDX-License-Identifier: Apache-2.0
 
-//! Tests for the `--dehyphenate-max-tokens` flag.
+//! Tests for the `--dehyphenate-max-tokens` flag: it is optional, forwards zero and valid
+//! values as the `dehyphenate_max_tokens` route option, and rejects out-of-range values and
+//! conflicts with the options JSON.
 
 use clap::Parser;
 use omniattach_cli::{

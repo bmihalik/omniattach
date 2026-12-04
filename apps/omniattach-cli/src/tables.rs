@@ -285,6 +285,7 @@ fn recognize_images(
         FormulaImage, FormulaWorkerConfig, ProcessRunner, RunOptions, run_formula_worker,
     };
     use omniattach::documents::pdf_equations::image_equation_blocks;
+    // The worker configuration comes from the flag, else from the environment.
     let path = args
         .worker_config
         .clone()
@@ -306,6 +307,8 @@ fn recognize_images(
         .input
         .file_name()
         .map_or_else(|| "input.pdf".into(), |n| n.to_string_lossy().into_owned());
+    // The image projection exports the equation images; each one found is written to a
+    // scratch file the worker can read.
     let document = omniattach::documents::Pdf::new(&name, &bytes, options)
         .document_with_images()
         .map_err(map_error)?;
@@ -357,6 +360,7 @@ fn recognize_images(
     if images.is_empty() {
         return Ok(());
     }
+    // One worker run recognizes all images; Ctrl-C stops it.
     let mut check = || {
         if runtime.is_cancelled() {
             Err(omniattach::Error::Cancelled)
@@ -374,6 +378,7 @@ fn recognize_images(
     )
     .map_err(tool)?;
     runtime.check()?;
+    // Predictions are matched back to their equation by index.
     for (id, prediction) in output.predictions {
         let Some(equation) = id
             .parse::<usize>()

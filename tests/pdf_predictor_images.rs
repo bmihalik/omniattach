@@ -1,7 +1,8 @@
 // SPDX-FileCopyrightText: 2026 Bela Istvan MIHALIK
 // SPDX-License-Identifier: Apache-2.0
 
-//! Tests for exporting Flate images with PNG predictors.
+//! Tests for exporting Flate images with PNG predictors in the image projection: pixels
+//! round-trip, reused images are one asset, and rejected images leave no broken links.
 #![cfg(feature = "documents")]
 
 use lopdf::{Object, Stream, dictionary};

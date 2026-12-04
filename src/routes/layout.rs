@@ -1,7 +1,9 @@
 // SPDX-FileCopyrightText: 2026 Bela Istvan MIHALIK
 // SPDX-License-Identifier: Apache-2.0
 
-//! Opt-in layout backends whose relative Markdown asset paths must survive export.
+//! Layout routes for MinerU and Marker: runs the tool as an external backend and copies
+//! its Markdown package into the export so the relative image paths keep working.
+
 use crate::backends::{Backend, BackendContext, Runner, TextKind};
 use crate::*;
 use sha2::{Digest, Sha256};
@@ -66,6 +68,7 @@ impl<B: Backend + 'static> Converter for LayoutConverter<B> {
         if request.options != serde_json::json!({}) && request.options != serde_json::Value::Null {
             return Err(Error::Configuration("layout options belong in the configured MinerU/Marker backend; request options and document dehyphenation do not apply".into()));
         }
+        // The tool runs with the job's cancellation, remaining time and limits.
         let mut context = BackendContext::new(self.runner.as_ref());
         context.run_options.cancellation = job.cancellation().clone();
         if let Some(remaining) = job.remaining() {
@@ -87,6 +90,8 @@ impl<B: Backend + 'static> Converter for LayoutConverter<B> {
         if total > job.policy().limits.artifact_bytes {
             return Err(Error::Limit("layout artifact bytes".into()));
         }
+        // The backend describes its output as a layout package: the main Markdown file and a
+        // SHA-256 for every file. Check that the package is complete and consistent.
         let package = manifest
             .metadata
             .get("layout_package")
@@ -128,6 +133,8 @@ impl<B: Backend + 'static> Converter for LayoutConverter<B> {
                 "layout text and Markdown artifact disagree".into(),
             ));
         }
+        // Copy every file into the export under its relative path, checking size and hash
+        // again after the copy, so Markdown image links keep working.
         let mut data = ConversionData::default();
         let mut names = HashSet::new();
         let mut mapping = Vec::new();

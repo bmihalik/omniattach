@@ -1,7 +1,10 @@
 // SPDX-FileCopyrightText: 2026 Bela Istvan MIHALIK
 // SPDX-License-Identifier: Apache-2.0
 
-//! Unicode math characters and layout nodes to LaTeX.
+//! LaTeX output for the PDF equation reader: renders layout nodes (rows, scripts,
+//! fractions, radicals, delimiters, stacks) and Unicode math characters as LaTeX, with
+//! several top-level rows becoming an `aligned` block.
+
 use super::layout::Node;
 pub(super) use crate::documents::math::chars::*;
 

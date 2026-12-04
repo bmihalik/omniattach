@@ -1,7 +1,8 @@
 // SPDX-FileCopyrightText: 2026 Bela Istvan MIHALIK
 // SPDX-License-Identifier: Apache-2.0
 
-//! Tests for exporting raw and Flate PDF images as PNG.
+//! Tests for exporting raw and Flate PDF images as PNG: gray and RGB pixels round-trip,
+//! broken or unsupported images are diagnosed, and sizes are bounded.
 #![cfg(feature = "documents")]
 
 use lopdf::{Object, Stream, dictionary};

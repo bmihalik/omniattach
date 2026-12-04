@@ -75,7 +75,9 @@ fn pdf(pages_content: &[String]) -> Vec<u8> {
     bytes
 }
 
+/// Column boundaries of the two-column test tables.
 const XS: [f64; 3] = [50.0, 200.0, 350.0];
+/// Header row of the two-column test tables.
 const HEADER: &[&str] = &["Name", "Value"];
 
 /// All tables of the generated pages with the given join settings.
@@ -215,6 +217,7 @@ fn chains_over_three_pages_and_honours_page_range() {
     );
 }
 
+/// Column boundaries of the three-column test tables.
 const XS3: [f64; 4] = [50.0, 150.0, 300.0, 450.0];
 
 /// Three-column table over two pages: four full rows, then the last row
@@ -381,6 +384,7 @@ fn join_settings_serialize_and_validate() {
     }
 }
 
+/// Real sample PDFs with continued tables (ignored unless samples are given).
 mod samples {
     use super::*;
 
@@ -447,6 +451,7 @@ mod samples {
     }
 }
 
+/// Joined tables in the ordinary PDF conversion.
 mod conversion {
     use super::*;
     use omniattach::Format;

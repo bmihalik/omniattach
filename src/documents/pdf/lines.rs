@@ -1,7 +1,11 @@
 // SPDX-FileCopyrightText: 2026 Bela Istvan MIHALIK
 // SPDX-License-Identifier: Apache-2.0
 
-//! Shared line-aware PDF interpreter with optional LFE candidate collection.
+//! The PDF content-stream interpreter shared by text extraction and element inspection.
+//! It tracks the graphics and text state, decodes text runs with their fonts and
+//! positions, follows Form XObjects within limits, and groups runs into lines. With an
+//! element collector it also records LFE candidates (images, paths, text boxes).
+
 use crate::documents::{Error, Options, Result};
 use lopdf::{Dictionary, Document, Encoding, Object, ObjectId, content::Content};
 use std::{collections::BTreeMap, ops::Range, rc::Rc};
@@ -18,6 +22,7 @@ pub use candidates::{PdfBounds, PdfElement, PdfElementAnchor, PdfElementKind};
 struct Matrix([f64; 6]);
 
 impl Matrix {
+    /// The identity matrix.
     const ID: Self = Self([1., 0., 0., 1., 0., 0.]);
 
     /// A translation matrix.
@@ -151,6 +156,7 @@ impl<'a> Font<'a> {
             .ok()
             .map(|o| resolve(pdf, o))
             .and_then(|o| o.as_name().ok())
+            // Subset fonts are named `ABCDEF+Name`; the six-letter tag is dropped.
             .map(|n| {
                 let n = String::from_utf8_lossy(n);
                 match n.split_once('+') {
@@ -158,6 +164,7 @@ impl<'a> Font<'a> {
                     _ => n.into_owned(),
                 }
             });
+        // Computer Modern fonts without a ToUnicode map use the built-in TeX encodings.
         let table = (!cid)
             .then(|| name.as_deref().and_then(tex_encoding::table))
             .flatten();
@@ -170,6 +177,8 @@ impl<'a> Font<'a> {
             cid,
             widths: BTreeMap::new(),
             ranges: BTreeMap::new(),
+            // Composite (Type0) fonts take their widths from the descendant CID font: `DW` is the
+            // default and `W` lists either `start [w1 w2 ...]` or `start end w` entries.
             default_width: if cid { 1000. } else { 500. },
         };
         if cid {
@@ -230,6 +239,7 @@ impl<'a> Font<'a> {
                     }
                 }
             }
+        // Simple fonts list one width per code from `FirstChar`.
         } else {
             let first = d
                 .get(b"FirstChar")
@@ -549,6 +559,8 @@ impl Reader {
             .ok_or_else(|| Error::Limit("PDF page and Form content bytes".into()))?;
         let content =
             Content::decode(bytes).map_err(|e| Error::Parse(format!("PDF content: {e}")))?;
+        // Graphics states saved by `q`, the text and line matrices, and the current path (only
+        // traced when elements are collected).
         let mut stack = Vec::new();
         let (mut tm, mut tlm) = (Matrix::ID, Matrix::ID);
         let mut path = self
@@ -556,6 +568,7 @@ impl Reader {
             .as_ref()
             .map(|_| PathTrace::new(self.max_segments));
         for op in content.operations {
+            // Every operator counts against the content operation budget.
             self.ops_left = self
                 .ops_left
                 .checked_sub(1)
@@ -566,6 +579,7 @@ impl Reader {
             let a = &op.operands;
             let first = a.first().and_then(number);
             match op.operator.as_str() {
+                // Graphics state: save, restore and transform the coordinate system.
                 "q" => {
                     if stack.len() >= 128 {
                         return Err(Error::Limit("PDF graphics stack".into()));
@@ -582,6 +596,7 @@ impl Reader {
                         state.ctm = m.then(state.ctm);
                     }
                 }
+                // Text objects and the text state (font, spacing, scale, leading, rise).
                 "BT" => {
                     tm = Matrix::ID;
                     tlm = Matrix::ID;
@@ -600,6 +615,7 @@ impl Reader {
                 "Tz" => state.scale = first.unwrap_or(100.) / 100.,
                 "TL" => state.leading = first.unwrap_or(0.),
                 "Ts" => state.rise = first.unwrap_or(0.),
+                // Text positioning: move to the next line or set the text matrix.
                 "Td" | "TD" => {
                     if let (Some(x), Some(y)) = (first, a.get(1).and_then(number)) {
                         if op.operator == "TD" {
@@ -619,6 +635,7 @@ impl Reader {
                     tlm = Matrix::translate(0., -state.leading).then(tlm);
                     tm = tlm;
                 }
+                // Text showing. `'` and `"` first move to the next line (`"` also sets the spacing).
                 "Tj" | "TJ" | "'" | "\"" => {
                     if op.operator == "'" || op.operator == "\"" {
                         if op.operator == "\"" {
@@ -643,6 +660,8 @@ impl Reader {
                             .checked_sub(1)
                             .ok_or_else(|| Error::Limit("PDF text operations".into()))?;
                         match item {
+                            // Strings are shown; a number in a TJ array shifts the next glyphs by thousandths of the
+                            // font size (negative values move right). A gap wider than 0.18 em is a word space.
                             Object::String(b, _) => self.show(b, &state, &mut tm, active)?,
                             _ => {
                                 if let Some(n) = number(item) {
@@ -662,6 +681,7 @@ impl Reader {
                         }
                     }
                 }
+                // Marked content and inline images are only of interest to the element collector.
                 "BMC" | "BDC" => {
                     if let Some(c) = &mut self.collector
                         && let Some(tag) = a.first().and_then(|o| o.as_name().ok())
@@ -674,6 +694,7 @@ impl Reader {
                         self.unsupported_inline_images += 1;
                     }
                 }
+                // Path construction, traced for table rulings and other drawn elements.
                 "m" | "l" => {
                     if let Some(path) = &mut path {
                         if let Some([x, y]) = xy(a, 0) {
@@ -716,6 +737,7 @@ impl Reader {
                         }
                     }
                 }
+                // Path painting ends the path: stroked and filled paths become candidates.
                 "S" | "s" | "B" | "B*" | "b" | "b*" | "f" | "F" | "f*" | "n" => {
                     if let Some(path) = &mut path {
                         if matches!(op.operator.as_str(), "s" | "b" | "b*") {
@@ -730,6 +752,8 @@ impl Reader {
                         path.clear();
                     }
                 }
+                // XObjects: images are recorded as candidates; forms are read recursively with their
+                // own matrix and resources, within the depth and invocation limits and without cycles.
                 "Do" => {
                     let Some(name) = a.first().and_then(|o| o.as_name().ok()) else {
                         continue;
@@ -816,6 +840,7 @@ impl Reader {
                         Ok(o) => dict(pdf, o),
                         Err(_) => r,
                     };
+                    // A pending word space belongs to the text around the form, not inside it.
                     let pending = self.pending_space;
                     self.pending_space = false;
                     if let Some(id) = id {
@@ -1060,6 +1085,8 @@ fn furniture_key(line: &str) -> String {
 /// pages); returns how many lines were removed.
 pub(super) fn remove_furniture(pages: &mut [Page]) -> usize {
     let mut removed = 0;
+    // Page numbers at the top or bottom edge of a page. Two rounds, so a number under a
+    // removed line is found too.
     for _ in 0..2 {
         for page in pages.iter_mut() {
             let mut drop = Vec::new();
@@ -1089,6 +1116,8 @@ pub(super) fn remove_furniture(pages: &mut [Page]) -> usize {
             }
         }
     }
+    // Running headers and footers: edge lines that repeat (digits ignored) on at least a
+    // quarter of the pages, and at least three.
     let threshold = (pages.len() / 4).max(3);
     for _ in 0..2 {
         let mut counts: [BTreeMap<String, usize>; 2] = Default::default();
@@ -1114,6 +1143,7 @@ pub(super) fn remove_furniture(pages: &mut [Page]) -> usize {
                     drop.push(i);
                 }
             }
+            // Never empty a page that has real text.
             let nonempty = page.lines.iter().filter(|l| !l.trim().is_empty()).count();
             if nonempty > 1 && drop.len() >= nonempty {
                 continue;

@@ -1,7 +1,9 @@
 // SPDX-FileCopyrightText: 2026 Bela Istvan MIHALIK
 // SPDX-License-Identifier: Apache-2.0
 
-//! [`Pdf`]: one entry point for everything the parsers can read from a PDF file.
+//! [`Pdf`]: one entry point for everything the parsers can read from a PDF file:
+//! the document, element inspection, table candidates and tables (joined over pages),
+//! native and image equations, and the image projection.
 
 use crate::Format;
 use crate::documents::pdf_equations::{

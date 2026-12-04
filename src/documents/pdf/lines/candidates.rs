@@ -1,7 +1,10 @@
 // SPDX-FileCopyrightText: 2026 Bela Istvan MIHALIK
 // SPDX-License-Identifier: Apache-2.0
 
-//! Lightweight inspection candidates, not recognized semantic content.
+//! Inspection candidates found while a PDF page is read: text boxes, images, paths and
+//! math-like text, with their bounds and their place in the PDF structure. They are
+//! lightweight hints for the table and equation detectors, not recognized content.
+
 use crate::documents::{Error, Result};
 use serde::{Deserialize, Serialize};
 

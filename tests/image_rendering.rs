@@ -1,7 +1,8 @@
 // SPDX-FileCopyrightText: 2026 Bela Istvan MIHALIK
 // SPDX-License-Identifier: Apache-2.0
 
-//! Tests for how image blocks render in Markdown.
+//! Tests for how image blocks render in Markdown: image links for safe assets, escaping
+//! of paths and alt text, and no broken links for missing or unsafe files.
 
 #![cfg(feature = "documents")]
 

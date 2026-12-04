@@ -1,7 +1,11 @@
 // SPDX-FileCopyrightText: 2026 Bela Istvan MIHALIK
 // SPDX-License-Identifier: Apache-2.0
 
-//! Explicit MinerU/Marker command contracts and relocatable output packages.
+//! MinerU and Marker: PDF-to-Markdown layout converters run as external tools. Each run
+//! uses an explicit command contract, then scans the tool's output directory and keeps a
+//! relocatable package: one Markdown file plus the images and JSON it references, with
+//! unsafe paths, remote embeds and symlinks rejected.
+
 use crate::backends::{
     ArtifactBundle, AssetKind, Backend, BackendContext, BackendManifest, Error, Location, Result,
     TextKind, TextUnit, Tool, workspace::JobWorkspace,
@@ -65,6 +69,8 @@ impl Default for MinerU {
     }
 }
 
+/// Python launcher for [`MinerUProfile::SdkSave`]: runs MinerU's parser and writes its output
+/// into the given directory.
 const MINERU_SAVE: &str = "import sys\nfrom mineru.parser import parse\nfrom mineru.parser.writer import FileBasedDataWriter\nparse(sys.argv[1]).save(FileBasedDataWriter(sys.argv[2]))\n";
 
 impl Backend for MinerU {
@@ -450,6 +456,7 @@ fn package(
     profile: &str,
     ctx: &BackendContext<'_>,
 ) -> Result<ArtifactBundle> {
+    // List the tool's output files (bounded, no symlinks), then pick the main Markdown file.
     let mut scanned = Scan::default();
     scan(&ws, "out", 0, &mut scanned, ctx)?;
     let markdown = if let Some(path) = &config.markdown_path {
@@ -476,6 +483,8 @@ fn package(
         }
         candidates[0].clone()
     };
+    // Copy each file into `result/`: Markdown must be UTF-8 with only local, existing image
+    // references, JSON must parse, and every file is hashed for the layout package.
     fs::create_dir(ws.root().join("result"))?;
     let mut text = String::new();
     let mut hashes = BTreeMap::new();
@@ -527,6 +536,7 @@ fn package(
         location: Location::default(),
         confidence: None,
     });
+    // The layout package metadata the facade route checks before export.
     manifest.metadata = serde_json::json!({"layout_package": {"contract": "omniattach-layout-package/1", "profile": profile, "markdown_asset": format!("result/{markdown}"), "sha256": hashes, "json_sidecars": "opaque producer schemas"}});
     manifest.warn("LAYOUT_MODEL_OUTPUT", "Generated Markdown and producer JSON are retained without invented authoritative page/region provenance; image MIME types follow extensions, not image decoding. Relative references use markdown_asset as their base.");
     if scanned.ignored > 0 {

@@ -1,7 +1,9 @@
 // SPDX-FileCopyrightText: 2026 Bela Istvan MIHALIK
 // SPDX-License-Identifier: Apache-2.0
 
-//! `pdf-equations`: argument parsing and the real binary on a generated PDF.
+//! Tests for the `pdf-equations` command: argument parsing (optional page, output format,
+//! worker configuration) and the real binary on a generated PDF with a display equation.
+
 use clap::Parser;
 use omniattach_cli::args::{Cli, Command, TableOutputFormat};
 
@@ -50,10 +52,12 @@ fn parses_optional_page_and_format() {
     );
 }
 
+/// Runs the real `omniattach` binary on a generated PDF.
 #[cfg(feature = "documents")]
 mod binary {
     use std::process::Command;
 
+    /// Page content: the display equation `x = y + 1` with the number `(7)` to its right.
     const CONTENT: &str = "BT /F1 10 Tf 1 0 0 1 200 300 Tm (x = y + 1) Tj ET\nBT /F1 10 Tf 1 0 0 1 450 300 Tm ((7)) Tj ET\n";
 
     /// A one-page PDF with a typeset equation.

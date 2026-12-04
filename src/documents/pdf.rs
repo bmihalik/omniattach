@@ -15,7 +15,9 @@ mod elements;
 pub(crate) mod lines;
 
 pub use lines::{PdfBounds, PdfElement, PdfElementAnchor, PdfElementKind};
+/// Most bookmark entries read from the outline.
 const MAX_OUTLINE_ITEMS: usize = 10_000;
+/// Deepest bookmark nesting followed.
 const MAX_OUTLINE_DEPTH: u32 = 32;
 
 /// Raw content-order inventory, separate from canonical text/Markdown extraction.
@@ -139,6 +141,8 @@ pub(crate) fn extract(doc: &mut Document, bytes: &[u8], options: &Options) -> Re
         return Err(Error::Limit("PDF pages".into()));
     }
     outline_headings(doc, &pdf, &pages);
+    // First pass: read the text lines of every page, using OCR for pages without text when a
+    // callback is set, and bound the total text.
     let mut extracted = Vec::new();
     let mut ocr_pages = Vec::new();
     let mut missing_pages = Vec::new();
@@ -235,15 +239,21 @@ pub(crate) fn extract(doc: &mut Document, bytes: &[u8], options: &Options) -> Re
     if real_gaps > 0 {
         doc.warn("PDF_TJ_SPACING_NORMALIZED",format!("Interpreted {real_gaps} real-valued TJ word-gap adjustments directly; no PDF streams or source bytes were rewritten"));
     }
+    // Page numbers and running headers and footers are found across pages, so they are
+    // removed after all pages are read.
     let removed = lines::remove_furniture(&mut extracted);
     if removed > 0 {
         doc.warn("PDF_PAGE_FURNITURE_REMOVED",format!("Removed {removed} page-number or repeated running-header/footer lines using page-edge heuristics"));
     }
+    // Second pass: tables and display equations (when enabled) own some lines; those lines
+    // are replaced by the element, emitted once where it starts. The other lines form
+    // paragraphs that may continue over page breaks.
     let elements = elements::Elements::find(doc, bytes, &pdf, options);
     let mut emitted = vec![false; elements.as_ref().map_or(0, |e| e.items.len())];
     let mut paragraph = Paragraph::default();
     let mut source = SourceSpan::default();
     for (index, ((page, _), text)) in pages.iter().zip(&extracted).enumerate() {
+        // Per line: the element that owns it, its inline math and the images placed after it.
         let owners = match &elements {
             Some(found) if !ocr_pages[index] && text.line_runs.len() == text.lines.len() => {
                 found.line_owners(*page, text.run_count, &text.line_runs)
@@ -274,6 +284,7 @@ pub(crate) fn extract(doc: &mut Document, bytes: &[u8], options: &Options) -> Re
         }
         let start = text.lines.iter().position(|l| !l.trim().is_empty());
         let end = text.lines.iter().rposition(|l| !l.trim().is_empty());
+        // A page without text still emits its OCR tables and images.
         let (Some(start), Some(end)) = (start, end) else {
             for (_, table) in &text.ocr_tables {
                 flush_paragraph(doc, &mut paragraph, &source, options)?;
@@ -331,6 +342,8 @@ pub(crate) fn extract(doc: &mut Document, bytes: &[u8], options: &Options) -> Re
             {
                 continue;
             }
+            // A blank line ends the paragraph; text lines join it with their inline math ranges
+            // shifted to the paragraph text.
             if line.trim().is_empty() {
                 flush_paragraph(doc, &mut paragraph, &source, options)?;
             } else {
@@ -376,6 +389,7 @@ pub(crate) fn extract(doc: &mut Document, bytes: &[u8], options: &Options) -> Re
         }
     }
     flush_paragraph(doc, &mut paragraph, &source, options)?;
+    // Embedded images, each once, except those a recognized equation replaced.
     let mut seen = BTreeSet::new();
     for (page, page_id) in &pages {
         let images = match pdf.get_page_images(*page_id) {

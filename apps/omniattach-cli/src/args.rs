@@ -1,7 +1,9 @@
 // SPDX-FileCopyrightText: 2026 Bela Istvan MIHALIK
 // SPDX-License-Identifier: Apache-2.0
 
-//! Command-line arguments of `omniattach`: global flags, subcommands and their options.
+//! Command-line arguments of `omniattach`: global flags, subcommands and their options,
+//! parsed with clap. The `///` text on each field is also its `--help` text, so plain
+//! `//` comments describe the types themselves. Limit flags map to `omniattach::Limits`.
 
 use clap::{Args, Parser, Subcommand, ValueEnum};
 use std::path::PathBuf;

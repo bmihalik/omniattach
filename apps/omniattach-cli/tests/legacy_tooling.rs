@@ -1,7 +1,8 @@
 // SPDX-FileCopyrightText: 2026 Bela Istvan MIHALIK
 // SPDX-License-Identifier: Apache-2.0
 
-//! Tests that legacy Office requests check for LibreOffice up front.
+//! Tests that legacy Office requests (DOC, RTF, PPT) check for LibreOffice before staging,
+//! and fail with TOOL_UNAVAILABLE when it is missing, while other formats never look for it.
 #![cfg(all(feature = "backends", feature = "documents"))]
 use std::process::Command;
 

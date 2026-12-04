@@ -1,12 +1,14 @@
 // SPDX-FileCopyrightText: 2026 Bela Istvan MIHALIK
 // SPDX-License-Identifier: Apache-2.0
 
-//! Test that DOCX tracked changes read as accepted.
+//! Test that DOCX tracked changes (insertions, deletions and moves) read as if the
+//! changes were accepted.
 #![cfg(feature = "documents")]
 
 use omniattach::documents::*;
 use std::io::{Cursor, Write};
 
+/// WordprocessingML namespace.
 const DOC_NS: &str = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
 
 /// A DOCX whose body is `body`.

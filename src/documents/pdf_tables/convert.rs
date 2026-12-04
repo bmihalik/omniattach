@@ -282,6 +282,8 @@ pub(super) fn convert_runs(
     let cells = Partition::new(&grid.cell_spans, columns, rows)?;
     let (xs, ys) = (&grid.x_boundaries, &grid.y_boundaries);
     let byte_limit = options.limits.archive_bytes.min(MAX_TEXT_BYTES);
+    // Layout-inferred grids place each run by its centre; ruled grids require the run to fit
+    // its cell (with a small vertical tolerance).
     let lenient = grid.text_assignment == PdfTextAssignment::Centre;
 
     let mut runs: Vec<Vec<Run>> = vec![Vec::new(); cells.spans.len()];
@@ -299,6 +301,7 @@ pub(super) fn convert_runs(
         {
             return Err(invalid("invalid text geometry"));
         }
+        // Rotated tables are read in their own upright frame.
         let [left, bottom, right, top] = frame::to_frame(
             [page.left, page.bottom, page.right, page.top],
             grid.rotation,
@@ -310,6 +313,7 @@ pub(super) fn convert_runs(
             top,
             estimated: page.estimated,
         };
+        // Runs entirely outside the grid belong to the page, not the table.
         if b.right <= xs[0] || b.left >= xs[columns] || b.top <= ys[0] || b.bottom >= ys[rows] {
             continue;
         }
@@ -356,6 +360,7 @@ pub(super) fn convert_runs(
         return Err(invalid("selected grid has no decoded text"));
     }
 
+    // Each cell's runs become its text lines; merged cells fill their top-left slot.
     let mut rendered = vec![vec![String::new(); columns]; rows];
     for (span, cell) in cells.spans.iter().zip(&runs) {
         rendered[span.row][span.column] = render_cell(cell)?;

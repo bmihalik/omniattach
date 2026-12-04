@@ -77,6 +77,7 @@ fn pptx_uses_relationship_order_not_filename_order() {
     assert_eq!(doc.blocks[1].text, "Second");
 }
 
+/// An ODF `content.xml` skeleton; `BODY` is replaced by the test content.
 const ODF: &str = r#"<office:document-content xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" xmlns:draw="urn:oasis:names:tc:opendocument:xmlns:drawing:1.0" xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0"><office:body>BODY</office:body></office:document-content>"#;
 
 /// ODT headings and space runs are read.

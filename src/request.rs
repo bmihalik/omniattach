@@ -39,8 +39,10 @@ pub enum Goal {
 /// Parses a goal name as written in JSON (`pdf_layout`); `-` may replace `_`, and
 /// `custom:NAME` is a custom goal.
 impl std::str::FromStr for Goal {
+    /// An unknown name is a configuration error.
     type Err = crate::Error;
 
+    /// The goal named `name`.
     fn from_str(name: &str) -> crate::Result<Self> {
         if let Some(custom) = name.strip_prefix("custom:") {
             if custom.trim().is_empty() {

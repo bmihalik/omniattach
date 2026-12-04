@@ -1,7 +1,11 @@
 // SPDX-FileCopyrightText: 2026 Bela Istvan MIHALIK
 // SPDX-License-Identifier: Apache-2.0
 
-//! Bounded best-effort projection of DRM-free MOBI text through the HTML reader.
+//! MOBI and AZW3 (KF8) ebooks: reads the Palm database records, decompresses the text
+//! (uncompressed, PalmDOC or HUFF/CDIC), removes record trailers, selects the primary KF8
+//! flow and passes the HTML to the HTML reader. Best effort and bounded by the limits;
+//! DRM-protected books are rejected.
+
 use crate::Format;
 use crate::documents::{Document, Error, Options, Result};
 

@@ -12,7 +12,9 @@ use super::{
 };
 use crate::documents::{Options, Result};
 
+/// Most groups of parallel rules considered on one page.
 const MAX_GROUPS: usize = 128;
+/// Bound on the rule coverage checks of one page, so dense pages stay fast.
 const MAX_WORK: usize = 4_000_000;
 
 /// Interval coverage of `lo..hi` by rulings on one axis line: `Some(true)`

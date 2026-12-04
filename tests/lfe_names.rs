@@ -1,7 +1,8 @@
 // SPDX-FileCopyrightText: 2026 Bela Istvan MIHALIK
 // SPDX-License-Identifier: Apache-2.0
 
-//! Tests for stable PDF element file names.
+//! Tests for the stable PDF element file names: transliteration, sanitizing, the shared
+//! element counter, malformed input and hash-prefix collisions.
 #![cfg(feature = "documents")]
 
 use omniattach::documents::*;

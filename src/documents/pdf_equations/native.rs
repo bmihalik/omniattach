@@ -96,6 +96,7 @@ pub(crate) fn equations_from_report(
             "page not found; pages are one-based".into(),
         ));
     }
+    // Group the inspected text runs and images by page.
     let mut pages: BTreeMap<u32, Vec<Run>> = BTreeMap::new();
     let mut images: BTreeMap<u32, Vec<(usize, PdfBounds)>> = BTreeMap::new();
     for e in &report.elements {
@@ -130,6 +131,7 @@ pub(crate) fn equations_from_report(
         ));
     }
     let wanted: Vec<u32> = pages.keys().copied().collect();
+    // Drawn rules (fraction bars, radical tops) of the same pages.
     let mut rules = if wanted.is_empty() {
         BTreeMap::new()
     } else {
@@ -157,6 +159,7 @@ pub(crate) fn equations_from_report(
         let images = images.remove(&number).unwrap_or_default();
         scans.push(page_equations(number, runs, &rules, &images));
     }
+    // A display equation split by a page break is joined before the equations are listed.
     join_page_breaks(&mut scans);
     for page in scans {
         for Found { equation, .. } in page.found {
@@ -389,6 +392,7 @@ impl Run {
 
 /// True for the font names of TeX, Word and other math fonts.
 fn math_font(upper: &str) -> bool {
+    /// Name parts of common math fonts (TeX, Word, STIX, Latin Modern, ...).
     const MARKERS: &[&str] = &[
         "CMMI", "CMSY", "CMEX", "CMBSY", "MSAM", "MSBM", "EUFM", "EUFB", "EUSM", "EUEX", "RSFS",
         "MATH", "SYMBOL", "MTEXTRA", "MT-EXTRA", "ESINT", "TXSY", "TXEX", "TXMI", "PXSY", "PXEX",

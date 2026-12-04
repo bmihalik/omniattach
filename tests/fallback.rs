@@ -427,6 +427,7 @@ fn attempt_timeout_requires_explicit_retry_and_progress_has_one_final_event() {
     );
 }
 
+/// Fallback chains that include external routes, with a recording runner.
 #[cfg(feature = "backends")]
 mod external {
     use super::*;

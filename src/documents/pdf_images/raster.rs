@@ -1,7 +1,10 @@
 // SPDX-FileCopyrightText: 2026 Bela Istvan MIHALIK
 // SPDX-License-Identifier: Apache-2.0
 
-//! Narrow native raster conversion; never guesses filters, bit depth or color space.
+//! Exports PDF image streams as files: JPEG and JPEG 2000 are copied, raw and Flate
+//! images are converted to PNG. Only clearly supported filters, bit depths and color
+//! spaces are accepted; everything else is skipped with a reason.
+
 use crate::documents::{Error, Result};
 use lopdf::{Object, Stream};
 use std::io::{self, Write};
@@ -39,6 +42,7 @@ pub(crate) fn extract(
     decoded_left: &mut u64,
     output_limit: u64,
 ) -> Result<ImageData> {
+    // Masks and Decode arrays change how pixels look; such images are skipped, not guessed.
     if [
         b"Mask".as_slice(),
         b"SMask".as_slice(),
@@ -53,6 +57,7 @@ pub(crate) fn extract(
     {
         return Ok(skip("image masks or custom Decode are unsupported"));
     }
+    // One filter at most. DCT (JPEG) and JPX (JPEG 2000) streams are already image files.
     let filter = match stream.dict.get(b"Filter") {
         Err(_) => None,
         Ok(Object::Name(n)) => Some(n.as_slice()),
@@ -85,6 +90,7 @@ pub(crate) fn extract(
             media_type,
         }));
     }
+    // Everything else must be raw or Flate pixels: 8 bits per component, gray or RGB.
     if filter.is_some_and(|f| f != b"FlateDecode") {
         return Ok(skip(
             "unsupported image filter; expected DCTDecode, JPXDecode, FlateDecode or no filter",
@@ -135,6 +141,8 @@ pub(crate) fn extract(
             ));
         }
     };
+    // The decoded size is known in advance and charged against the budget of the whole
+    // document before anything is inflated.
     let expected = u64::from(width)
         .checked_mul(u64::from(height))
         .and_then(|n| n.checked_mul(channels))
@@ -197,6 +205,7 @@ pub(crate) fn extract(
             }
         }
     };
+    // Encode the pixels as PNG, stopping at the output limit.
     let mut output = CappedOutput {
         bytes: Vec::new(),
         limit: output_limit.min(usize::MAX as u64) as usize,

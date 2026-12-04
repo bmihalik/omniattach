@@ -1,7 +1,9 @@
 // SPDX-FileCopyrightText: 2026 Bela Istvan MIHALIK
 // SPDX-License-Identifier: Apache-2.0
 
-//! Unicode math characters to LaTeX (shared by PDF and Office math).
+//! Unicode math characters to LaTeX, shared by the PDF and Office math readers: math
+//! alphanumeric variants (bold, script, ...), Greek letters, operators, relations,
+//! accents and the function names typeset upright.
 
 /// Font-level style of a glyph.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -43,7 +45,9 @@ pub(crate) enum Variant {
     Mono,
 }
 
+/// Upper-case Greek letters in the order of the math alphanumeric blocks.
 const GREEK_UPPER: &str = "ΑΒΓΔΕΖΗΘΙΚΛΜΝΞΟΠΡϴΣΤΥΦΧΨΩ";
+/// Lower-case Greek letters in the order of the math alphanumeric blocks.
 const GREEK_LOWER: &str = "αβγδεζηθικλμνξοπρςστυφχψω";
 
 /// Decode U+1D400..U+1D7FF and the letterlike exceptions to a base
@@ -380,6 +384,7 @@ pub(crate) fn limit_word(text: &str) -> bool {
     )
 }
 
+/// Function names typeset upright with their own LaTeX command (`\sin`, `\log`, ...).
 pub(crate) const FUNCTIONS: &[&str] = &[
     "sin", "cos", "tan", "cot", "sec", "csc", "arcsin", "arccos", "arctan", "sinh", "cosh", "tanh",
     "coth", "exp", "log", "ln", "lg", "lim", "liminf", "limsup", "max", "min", "sup", "inf", "det",

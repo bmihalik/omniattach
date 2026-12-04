@@ -1,7 +1,8 @@
 // SPDX-FileCopyrightText: 2026 Bela Istvan MIHALIK
 // SPDX-License-Identifier: Apache-2.0
 
-//! Configurable PDF limits: a page that calls a Form XObject three times.
+//! Tests for configurable PDF limits with a page that calls a Form XObject several times,
+//! and for reading a partial `limits` JSON object.
 #![cfg(feature = "documents")]
 
 use lopdf::{Object, Stream, dictionary};

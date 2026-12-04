@@ -1,7 +1,9 @@
 // SPDX-FileCopyrightText: 2026 Bela Istvan MIHALIK
 // SPDX-License-Identifier: Apache-2.0
 
-//! Two converters in a row: the first one's selected artifact becomes the input of the second.
+//! [`ArtifactPipeline`]: two converters in a row. The first one's selected artifact
+//! becomes the input of the second, and the result records both stages and the
+//! intermediate file's hash.
 
 use crate::*;
 
@@ -49,6 +51,7 @@ impl<A: Converter, B: Converter> Converter for ArtifactPipeline<A, B> {
         use sha2::{Digest, Sha256};
         use std::io::Read;
         context.check()?;
+        // Stage 1 writes into `stage-1/`; its selected artifact is the input of stage 2.
         let first_dir = input.output_dir.join("stage-1");
         std::fs::create_dir(&first_dir)?;
         let first_input = StagedInput {
@@ -70,6 +73,7 @@ impl<A: Converter, B: Converter> Converter for ArtifactPipeline<A, B> {
         if artifact.bytes > context.policy().limits.input_bytes {
             return Err(Error::Limit("intermediate input bytes".into()));
         }
+        // Hash the intermediate file, so the result records exactly what stage 2 read.
         let mut reader = std::fs::File::open(&path)?;
         let mut hash = Sha256::new();
         let mut bytes = 0u64;

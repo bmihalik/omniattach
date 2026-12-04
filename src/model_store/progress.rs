@@ -1,7 +1,9 @@
 // SPDX-FileCopyrightText: 2026 Bela Istvan MIHALIK
 // SPDX-License-Identifier: Apache-2.0
 
-//! Hub-native progress. Totals describe the current file, never a safety limit.
+//! Progress events while a model is downloaded and checked: stages, the current file and
+//! its byte counts. Totals describe the current file only, never a safety limit.
+
 use hf_hub::api::tokio::Progress;
 use serde::Serialize;
 use std::sync::{Arc, Mutex};

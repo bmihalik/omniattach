@@ -32,6 +32,7 @@ pub(super) fn decode(table: &[&str; 128], bytes: &[u8]) -> String {
         .collect()
 }
 
+/// The OT1 encoding of the Computer Modern text fonts (CMR, CMBX, ...).
 #[rustfmt::skip]
 static OT1: [&str; 128] = [
     "Γ", "Δ", "Θ", "Λ", "Ξ", "Π", "Σ", "Υ", "Φ", "Ψ", "Ω", "ff", "fi", "fl", "ffi", "ffl",
@@ -44,6 +45,7 @@ static OT1: [&str; 128] = [
     "p", "q", "r", "s", "t", "u", "v", "w", "x", "y", "z", "–", "—", "˝", "˜", "¨",
 ];
 
+/// The OML encoding of the Computer Modern math italic fonts (CMMI).
 #[rustfmt::skip]
 static OML: [&str; 128] = [
     "Γ", "Δ", "Θ", "Λ", "Ξ", "Π", "Σ", "Υ", "Φ", "Ψ", "Ω", "α", "β", "γ", "δ", "ϵ",
@@ -56,6 +58,7 @@ static OML: [&str; 128] = [
     "p", "q", "r", "s", "t", "u", "v", "w", "x", "y", "z", "ı", "ȷ", "℘", "⃗", "⁀",
 ];
 
+/// The OMS encoding of the Computer Modern math symbol fonts (CMSY).
 #[rustfmt::skip]
 static OMS: [&str; 128] = [
     "−", "⋅", "×", "∗", "÷", "⋄", "±", "∓", "⊕", "⊖", "⊗", "⊘", "⊙", "◯", "∘", "∙",

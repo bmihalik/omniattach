@@ -1,7 +1,8 @@
 // SPDX-FileCopyrightText: 2026 Bela Istvan MIHALIK
 // SPDX-License-Identifier: Apache-2.0
 
-//! Cancellation state of a CLI run, set by Ctrl-C and checked by long operations.
+//! Cancellation state of a CLI run. Ctrl-C sets it, long operations check it, and an
+//! optional callback forwards the cancellation to the engine's own token.
 
 use crate::{CliError, Result};
 use std::sync::{

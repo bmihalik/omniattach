@@ -14,7 +14,9 @@ use std::{
     sync::Arc,
 };
 
-/// Input paths are job-local. original_name is metadata, not a path to use for reading.
+/// The input as a converter sees it: a private copy of the file in the job folder, the folder
+/// for its output files, the original file's identity and the detected format. Converters
+/// read only `path`; `source.name` is metadata, not a path to open.
 #[derive(Debug, Clone)]
 pub struct StagedInput {
     /// Path of the staged input copy.
@@ -74,7 +76,8 @@ pub struct Plan {
     pub warnings: Vec<String>,
 }
 
-/// Immutable registry after build. Concurrent calls share converters, not job workspaces.
+/// The conversion engine: the routes are fixed when it is built. Concurrent calls share the
+/// converters but each conversion gets its own job folder.
 pub struct OmniAttach {
     /// Registered routes, by id.
     entries: BTreeMap<String, Entry>,
@@ -215,7 +218,8 @@ impl OmniAttach {
         OmniAttachBuilder::new()
     }
 
-    /// These are registered route contracts, not tool/model health checks.
+    /// The registered routes. They describe what is registered, not whether the tools or
+    /// models behind them work.
     pub fn capabilities(&self) -> Vec<Route> {
         self.entries.values().map(|e| e.route.clone()).collect()
     }
@@ -270,7 +274,8 @@ impl OmniAttach {
         }
     }
 
-    /// Advisory plan from current file prefix. Conversion redetects the staged bytes.
+    /// The route that would run for a request, from the file's current first bytes. Nothing is
+    /// converted; [`Self::convert`] detects the format again on the staged copy.
     pub fn plan(&self, request: &ConversionRequest, context: &Context) -> Result<Plan> {
         if context.cancellation.is_cancelled() {
             return Err(Error::Cancelled);
@@ -329,6 +334,7 @@ impl OmniAttach {
         if metadata.len() > context.policy.limits.input_bytes {
             return Err(Error::Limit("input bytes".into()));
         }
+        // A private job folder; it becomes the bundle on success and is deleted on failure.
         let directory = if let Some(parent) = &context.policy.scratch_parent {
             tempfile::Builder::new()
                 .prefix("omniattach-facade-")
@@ -338,6 +344,7 @@ impl OmniAttach {
                 .prefix("omniattach-facade-")
                 .tempdir()?
         };
+        // The staged copy keeps a safe extension only, so tools that look at it still work.
         let extension = request
             .path
             .extension()
@@ -352,6 +359,7 @@ impl OmniAttach {
         let result: Result<Manifest> = (|| {
             let source = stage(&request.path, &input_path, &initial)?;
             initial.check()?;
+            // Detect again on the staged bytes: the file may have changed since `plan`.
             let detection = detect(&input_path)?;
             let plan = self.make_plan(request, context, detection)?;
             let format = request.format.unwrap_or(plan.detection.format);
@@ -368,6 +376,7 @@ impl OmniAttach {
             job.report(Stage::Converting, None);
             let mut data = entry.converter.convert(&input, request, &job)?;
             job.check()?;
+            // The converter's declared files must exist inside the output folder and fit the limits.
             let artifacts = crate::bundle::validate_artifacts(&output_dir, &data.artifacts, &job)?;
             for warning in plan.warnings {
                 data.warn("DETECTION", warning);

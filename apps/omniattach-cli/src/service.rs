@@ -102,6 +102,7 @@ impl EngineConfig {
 
 /// The route options from `--options-json` or `--options-file` (at most 1 MiB, a JSON object).
 fn options(args: &RequestArgs) -> Result<Value> {
+    /// Largest accepted options JSON (1 MiB).
     const LIMIT: u64 = 1048576;
     let raw = if let Some(path) = &args.options_file {
         if !std::fs::metadata(path)?.is_file() {
@@ -135,6 +136,8 @@ fn options(args: &RequestArgs) -> Result<Value> {
 fn pdf_element_options(args: &RequestArgs, options: &mut serde_json::Value) -> Result<()> {
     use crate::args::{JoinBetweenArg, SplitRowsArg};
     let j = &args.join;
+    // The table join settings: the `--join-config` file (or an empty object), then each
+    // `--join-*` flag on top.
     let mut join = match &j.join_config {
         Some(path) => {
             let text = std::fs::read_to_string(path)
@@ -181,6 +184,7 @@ fn pdf_element_options(args: &RequestArgs, options: &mut serde_json::Value) -> R
         };
         set(&mut join, "split_rows", json!(name));
     }
+    // The route options these flags set.
     let mut entries: Vec<(&str, serde_json::Value)> = Vec::new();
     if args.no_pdf_tables {
         entries.push(("pdf_tables", json!(false)));
@@ -210,6 +214,7 @@ fn pdf_element_options(args: &RequestArgs, options: &mut serde_json::Value) -> R
     if entries.is_empty() {
         return Ok(());
     }
+    // A flag and the same key in the options JSON conflict instead of one silently winning.
     let map = options
         .as_object_mut()
         .ok_or_else(|| CliError::usage("options JSON must be an object"))?;
@@ -398,7 +403,7 @@ pub fn dispatch(
 pub struct InspectionOnlyEngine;
 
 impl Engine for InspectionOnlyEngine {
-    /// No routes.
+    /// Fails: inspection commands have no routes.
     fn capabilities(&self) -> Result<Value> {
         Err(CliError::unsupported(
             "inspection commands have no conversion routes",

@@ -1,7 +1,8 @@
 // SPDX-FileCopyrightText: 2026 Bela Istvan MIHALIK
 // SPDX-License-Identifier: Apache-2.0
 
-//! Tests for word spacing in PDF text: TJ gaps, kerning and explicit spaces.
+//! Tests for word spacing in PDF text: TJ gaps become spaces, kerning does not split
+//! words, and explicit spaces are kept. One opt-in test reads a real regression PDF.
 #![cfg(feature = "documents")]
 
 use lopdf::{

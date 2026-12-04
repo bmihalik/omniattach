@@ -1,17 +1,16 @@
 // SPDX-FileCopyrightText: 2026 Bela Istvan MIHALIK
 // SPDX-License-Identifier: Apache-2.0
 
-//! Page-local table discovery and candidate conversion.
-//!
-//! Strict detectors, selected by the page's painting style, run first:
+//! Page-local table discovery and candidate conversion. Strict detectors, selected by the
+//! page's painting style, run first:
 //! - [`PdfTableDetector::StrokedGrid`]: one stroked path of full-span rulings.
 //! - [`PdfTableDetector::FilledGrid`]: thin filled rectangles forming closed bands.
 //! - [`PdfTableDetector::OpenRows`]: filled rules without outer borders, with row spans.
 //!
-//! They reject XObjects (`Do`), clips they cannot prove harmless, mixed
-//! painting and non-default page Rotate/UserUnit. When they decline or find
-//! nothing, [`PdfTableDetector::Layout`] infers tables from any visible rules
-//! plus text alignment, in upright and rotated reading frames.
+//! They reject XObjects (`Do`), clips they cannot prove harmless, mixed painting and
+//! non-default page Rotate/UserUnit. When they decline or find nothing,
+//! [`PdfTableDetector::Layout`] infers tables from any visible rules plus text alignment,
+//! in upright and rotated reading frames.
 use super::paths::number;
 use super::{
     DISCOVERY_SCHEMA, MAX_CANDIDATES, PdfTableConversion, PdfTableGrid, PdfTableSpan,

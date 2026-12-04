@@ -1,7 +1,9 @@
 // SPDX-FileCopyrightText: 2026 Bela Istvan MIHALIK
 // SPDX-License-Identifier: Apache-2.0
 
-//! Example: reads the bundled measurements XML with a column mapping and prints it as CSV.
+//! Example: reads the bundled measurements XML with an explicit column mapping
+//! (`xml-mapping.json`) and prints the records as CSV, with `\N` for missing values.
+//! Needs the `documents` feature.
 
 use omniattach::documents::{
     CsvOptions, Options, Repeated, XmlColumn, XmlTableSpec, extract_bytes,

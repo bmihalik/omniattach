@@ -1,10 +1,14 @@
 // SPDX-FileCopyrightText: 2026 Bela Istvan MIHALIK
 // SPDX-License-Identifier: Apache-2.0
 
-//! Pure naming plans; no filesystem access, text rewriting or model inference.
+//! Stable file names for the non-text elements of a PDF (images, tables, equations):
+//! a sanitized document stem, a short source-hash prefix and one counter per document.
+//! Pure planning: no filesystem access, text rewriting or model inference.
+
 use crate::documents::{Error, PdfElementKind, PdfInspection, Result, Source};
 use serde::Serialize;
 use std::path::Path;
+/// Longest sanitized document stem, in bytes.
 const MAX_SLUG: usize = 64;
 
 /// Transliterate a cross-platform basename, remove its final extension and sanitize to ASCII.

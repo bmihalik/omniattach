@@ -1,7 +1,11 @@
 // SPDX-FileCopyrightText: 2026 Bela Istvan MIHALIK
 // SPDX-License-Identifier: Apache-2.0
 
-//! Hugging Face Hub is the only provisioning source. Inference paths stay local.
+//! Model downloads from the Hugging Face Hub (feature `models`). A model is a repository,
+//! a revision and an explicit file list; files are stored in the standard Hub cache,
+//! pinned by SHA-256 and can be verified offline. Inference stays local; the TexTeller 3
+//! preset produces a formula worker configuration.
+
 mod progress;
 
 use crate::backends::{FormulaWorkerArtifact, FormulaWorkerConfig};

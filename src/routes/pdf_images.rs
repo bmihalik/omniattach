@@ -1,7 +1,10 @@
 // SPDX-FileCopyrightText: 2026 Bela Istvan MIHALIK
 // SPDX-License-Identifier: Apache-2.0
 
-//! Explicit in-process PDF image projection; never competes with ordinary Markdown.
+//! The `pdf-images` route: the in-process PDF image projection, which writes Markdown
+//! with the embedded images as files. It is never chosen automatically; requests name it
+//! explicitly.
+
 use crate::*;
 use sha2::{Digest, Sha256};
 use std::{
@@ -37,6 +40,7 @@ impl Converter for PdfImageConverter {
     ) -> Result<ConversionData> {
         job.check()?;
         let policy = &job.policy().limits;
+        // The only option is `limits`; it may tighten the policy limits.
         let limits = match &request.options {
             serde_json::Value::Null => policy.clone(),
             serde_json::Value::Object(map) if map.keys().all(|k| k == "limits") => match map.get("limits") {
@@ -50,6 +54,8 @@ impl Converter for PdfImageConverter {
                 "pdf-images requires two document artifacts plus image artifacts".into(),
             ));
         }
+        // The parser may not unpack more than the export may hold; two artifacts are reserved
+        // for document.json and document.md.
         let options = documents::Options {
             limits: crate::Limits {
                 archive_bytes: limits.archive_bytes.min(job.policy().limits.artifact_bytes),
@@ -73,6 +79,8 @@ impl Converter for PdfImageConverter {
         job.check()?;
         let markdown = document.to_markdown();
         let json = document.to_json()?;
+        // Check every image before writing anything: a safe unique name under `images/`, a
+        // supported type, matching size and hash, and the count and byte limits in total.
         let mut total = (markdown.len() as u64)
             .checked_add(json.len() as u64)
             .ok_or_else(|| Error::Limit("PDF image artifact byte overflow".into()))?;
@@ -122,6 +130,7 @@ impl Converter for PdfImageConverter {
                 "PDF image artifact bytes including JSON and Markdown".into(),
             ));
         }
+        // Every image block must point to an exported asset, so no Markdown link breaks.
         for block in &document.blocks {
             if let documents::BlockKind::Image { asset_id } = &block.kind
                 && !ids.contains(asset_id.as_str())
@@ -131,6 +140,8 @@ impl Converter for PdfImageConverter {
                 ));
             }
         }
+        // Write the images, then the JSON and Markdown documents; existing files are never
+        // overwritten.
         let mut data = ConversionData::default().payload(&document.schema_version, &document)?;
         data.text.push(TextFragment {
             text: document.to_text(),

@@ -150,6 +150,7 @@ pub fn run_formula_worker(
     check: &mut dyn FnMut() -> Result<()>,
 ) -> Result<FormulaWorkerOutput> {
     config.validate()?;
+    // The worker program, runtime and model files must still have their pinned hashes.
     for artifact in &config.artifacts {
         if hash_file(Path::new(&artifact.path), check)? != artifact.sha256.to_ascii_lowercase() {
             return Err(Error::Configuration(format!(
@@ -162,6 +163,7 @@ pub fn run_formula_worker(
     if ids.len() != images.len() {
         return Err(Error::InvalidInput("duplicate formula image IDs".into()));
     }
+    // The request lists every image; the worker answers with one result per id on stdout.
     let request_path = work_dir.join("equation-request.json");
     let rows: Vec<Value> = images
         .iter()
@@ -197,6 +199,7 @@ pub fn run_formula_worker(
     let results = response["results"]
         .as_array()
         .ok_or_else(|| Error::InvalidOutput("missing equation results".into()))?;
+    // Every requested id must get exactly one result: LaTeX or an error message.
     let mut predictions = BTreeMap::new();
     for result in results {
         let id = result["id"]

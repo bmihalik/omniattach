@@ -1,19 +1,15 @@
 // SPDX-FileCopyrightText: 2026 Bela Istvan MIHALIK
 // SPDX-License-Identifier: Apache-2.0
 
-//! Native-text display equations rebuilt as LaTeX.
-//!
-//! Real papers are `#[ignore]`d and read from a directory, so the PDFs never
-//! enter the repository:
-//!
+//! Native-text display equations rebuilt as LaTeX, on generated PDFs. Real papers are
+//! `#[ignore]`d and read from a directory, so the PDFs never enter the repository:
 //! ```sh
 //! OMNIATTACH_EQUATION_SAMPLES=/path/to/papers \
 //!   cargo test -p omniattach --features documents --test pdf_native_equations -- --ignored
 //! ```
-//!
-//! The directory holds the arXiv PDFs under the names used below
-//! (`arxiv-1706.03762.pdf` from <https://arxiv.org/pdf/1706.03762>, ...) and
-//! `wiki-maxwell.pdf` (Wikipedia's PDF rendering of "Maxwell's equations").
+//! The directory holds the arXiv PDFs under the names used below (`arxiv-1706.03762.pdf`
+//! from <https://arxiv.org/pdf/1706.03762>, ...) and `wiki-maxwell.pdf` (Wikipedia's PDF
+//! rendering of "Maxwell's equations").
 #![cfg(feature = "documents")]
 
 use lopdf::{Object, Stream, dictionary};
@@ -244,6 +240,7 @@ fn displays(pages: &[String]) -> Vec<omniattach::documents::pdf_equations::PdfEq
         .collect()
 }
 
+/// A prose line (font, x, y, text) placed above an equation.
 const PROSE: (&str, f64, f64, &str) = (
     "F1",
     72.0,

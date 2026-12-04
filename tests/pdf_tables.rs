@@ -1,20 +1,16 @@
 // SPDX-FileCopyrightText: 2026 Bela Istvan MIHALIK
 // SPDX-License-Identifier: Apache-2.0
 
-//! End-to-end table discovery and conversion on generated PDFs.
-//!
-//! Real-document regressions are `#[ignore]`d and read their PDF from an
-//! environment variable, so private samples never enter the repository:
-//!
+//! End-to-end table discovery and conversion on generated PDFs. Real-document regressions
+//! are `#[ignore]`d and read their PDFs from environment variables, so private samples
+//! never enter the repository (`OMNIATTACH_TABLE_SAMPLES` is a directory holding the
+//! layout samples `03-ecgacqu.pdf` ... `12-tarot.pdf` under their original names):
 //! ```sh
 //! OMNIATTACH_FILLED_TABLE_SAMPLE=/path/01-evibaseprac.pdf \
 //! OMNIATTACH_OPEN_ROWS_SAMPLE=/path/02-healthbig.pdf \
 //! OMNIATTACH_TABLE_SAMPLES=/path/to/sample-dir \
 //!   cargo test -p omniattach --features documents --test pdf_tables -- --ignored
 //! ```
-//!
-//! `OMNIATTACH_TABLE_SAMPLES` is a directory holding the layout samples
-//! (`03-ecgacqu.pdf` ... `12-tarot.pdf`) under their original names.
 #![cfg(feature = "documents")]
 
 use lopdf::{Object, Stream, dictionary};
@@ -24,12 +20,15 @@ use omniattach::documents::pdf_tables::{
     PdfTableDetector, PdfTableGrid, PdfTableSpan, convert_inspection,
 };
 
+/// A stroked 2x2 grid of full-span rulings.
 const GRID: &str = "50 100 m 250 100 l 50 130 m 250 130 l 50 160 m 250 160 l \
                     50 100 m 50 160 l 150 100 m 150 160 l 250 100 m 250 160 l S\n";
 
+/// The cell text of the grid.
 const TEXT: &str = "BT /F1 10 Tf 1 0 0 1 60 140 Tm (Name) Tj 1 0 0 1 160 140 Tm (Value) Tj \
                     1 0 0 1 60 110 Tm (Alpha) Tj 1 0 0 1 160 110 Tm (42) Tj ET\n";
 
+/// The Markdown table expected from the grid.
 const EXPECTED: &str = "| Name | Value |\n| --- | --- |\n| Alpha | 42 |\n";
 
 /// One-page PDF with Helvetica as /F1, a 1x1 image as /Im1 and optional
@@ -158,6 +157,7 @@ fn rows(markdown: &str) -> Vec<Vec<String>> {
         .collect()
 }
 
+/// Grids drawn as one stroked path.
 mod stroked {
     use super::*;
 
@@ -290,6 +290,7 @@ mod stroked {
     }
 }
 
+/// Grids drawn as thin filled rectangles.
 mod filled {
     use super::*;
 
@@ -338,6 +339,7 @@ mod filled {
     }
 }
 
+/// Tables of filled rules without outer borders.
 mod open_rows {
     use super::*;
 
@@ -432,6 +434,7 @@ mod open_rows {
     }
 }
 
+/// Tables inferred from rules and text alignment, including real samples.
 mod layout {
     use super::*;
 
@@ -443,6 +446,7 @@ mod layout {
         1 0 0 1 55 250 Tm (P237) Tj 1 0 0 1 150 250 Tm (100) Tj 1 0 0 1 250 250 Tm (85.71) Tj \
         1 0 0 1 55 235 Tm (P238) Tj 1 0 0 1 150 235 Tm (98.5) Tj 1 0 0 1 250 235 Tm (99) Tj ET\n";
 
+    /// The Markdown expected from the booktabs-style table.
     const BOOKTABS_MD: &str = "| Lead | Se | P+ |\n| --- | --- | --- |\n| P236 | 96.29 | 100 |\n\
         | P237 | 100 | 85.71 |\n| P238 | 98.5 | 99 |\n";
 
@@ -551,9 +555,11 @@ mod samples {
             .collect()
     }
 
+    /// The procedure codes of the open-rows sample, in table order.
     const CODES: &str =
         "96150 96151 96152 96153 96154 96155 90901 90911 90875 90876 94010 94400 96002 95957 90806";
 
+    /// The expected description of each procedure code in the open-rows sample.
     const DESCRIPTIONS: [(&str, &str); 15] = [
         (
             "96150",
@@ -713,6 +719,7 @@ mod samples {
         rotation: u16,
     }
 
+    /// The expected tables of the layout samples.
     const LAYOUT: [Expected; 7] = [
         Expected {
             file: "03-ecgacqu.pdf",

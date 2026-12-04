@@ -1,7 +1,9 @@
 // SPDX-FileCopyrightText: 2026 Bela Istvan MIHALIK
 // SPDX-License-Identifier: Apache-2.0
 
-//! Checked HUFF/CDIC decoding. No dictionary expansion cache or unbounded recursion.
+//! HUFF/CDIC decompression of MOBI text records. Checked decoding with explicit bounds:
+//! no dictionary expansion cache and no unbounded recursion.
+
 use super::{append, invalid, u16_at, u32_at};
 use crate::documents::{Error, Result};
 
@@ -51,6 +53,8 @@ impl<'a> Decoder<'a> {
             maximum: [0; 33],
             phrases: Vec::new(),
         };
+        // The fast table: indexed by the top 8 bits of a code, each entry gives the code
+        // length, whether that length is final, and the upper bound of its code range.
         for (index, entry) in decoder.fast.iter_mut().enumerate() {
             let value = u32_at(huff, fast_offset + index * 4)? as u64;
             let length = (value & 31) as usize;
@@ -64,6 +68,7 @@ impl<'a> Decoder<'a> {
             }
             *entry = (length, terminal, maximum);
         }
+        // For longer codes: the lowest and highest code of every length, left-aligned to 32 bits.
         for length in 1..=32 {
             let offset = range_offset + (length - 1) * 8;
             decoder.minimum[length] = (u32_at(huff, offset)? as u64) << (32 - length);
@@ -75,6 +80,9 @@ impl<'a> Decoder<'a> {
                 return Err(invalid("HUFF range overflow"));
             }
         }
+        // Each CDIC record holds the next `2^bits` phrases; all records must agree on the
+        // total. The high bit of a phrase size marks literal bytes, otherwise the phrase is
+        // itself HUFF-compressed.
         let mut expected = None;
         for cdic in records.iter().skip(1) {
             if cdic.get(..4) != Some(b"CDIC") || u32_at(cdic, 4)? != 16 {
@@ -151,6 +159,7 @@ impl<'a> Decoder<'a> {
             *work = work
                 .checked_sub(1)
                 .ok_or_else(|| Error::Limit("HUFF decoding work".into()))?;
+            // Peek the next 32 bits (padded with zeros at the end).
             let mut code = 0u64;
             for shift in 0..32 {
                 let p = position + shift;
@@ -161,6 +170,7 @@ impl<'a> Decoder<'a> {
                 };
                 code = (code << 1) | u64::from(bit);
             }
+            // The fast table gives the length for short codes; longer ones are found by range.
             let (mut length, terminal, mut maximum) = self.fast[(code >> 24) as usize];
             if !terminal {
                 while length <= 32 && code < self.minimum[length] {
@@ -177,6 +187,7 @@ impl<'a> Decoder<'a> {
                 }
                 return Err(invalid("truncated HUFF code"));
             }
+            // The distance from the top of the range selects the phrase.
             let delta = maximum
                 .checked_sub(code)
                 .ok_or_else(|| invalid("invalid HUFF code range"))?;
@@ -186,6 +197,7 @@ impl<'a> Decoder<'a> {
                 .get(index)
                 .ok_or_else(|| invalid("HUFF dictionary index outside table"))?;
             position += length;
+            // Literal phrases are copied; compressed ones are expanded recursively.
             if phrase.literal {
                 *work = work
                     .checked_sub(phrase.bytes.len())

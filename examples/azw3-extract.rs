@@ -1,7 +1,10 @@
 // SPDX-FileCopyrightText: 2026 Bela Istvan MIHALIK
 // SPDX-License-Identifier: Apache-2.0
 
-//! Experimental AZW3 projection using the shared library extraction path.
+//! Example: extracts an experimental AZW3 (KF8) ebook with the document parsers and prints
+//! it as JSON, Markdown or text. Usage: `azw3-extract INPUT [json|markdown|text]`.
+//! Needs the `documents` feature.
+
 use omniattach::Format;
 use omniattach::documents::{Options, extract_as};
 use std::{fs::File, io::Read};

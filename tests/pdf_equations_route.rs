@@ -1,7 +1,8 @@
 // SPDX-FileCopyrightText: 2026 Bela Istvan MIHALIK
 // SPDX-License-Identifier: Apache-2.0
 
-//! Tests for the `pdf-equations` route with a fake formula worker.
+//! Tests for the `pdf-equations` route with a fake formula worker: permission, batch
+//! recognition, durable exports, malformed replies, timeouts and block selection.
 #![cfg(all(feature = "documents", feature = "backends"))]
 
 use omniattach::{

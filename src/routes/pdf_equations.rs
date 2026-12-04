@@ -71,6 +71,7 @@ impl Converter for EquationConverter {
         let selection: Selection = serde_json::from_value(request.options.clone())
             .map_err(|e| Error::Configuration(e.to_string()))?;
         let limits = EquationLimits::default();
+        // First run the PDF image projection to get the document with its image blocks.
         let mut base_request = request.clone();
         base_request.options = match &selection.limits {
             Some(limits) => json!({ "limits": limits }),
@@ -90,6 +91,7 @@ impl Converter for EquationConverter {
             .pop()
             .ok_or_else(|| Error::InvalidOutput("missing image projection payload".into()))?;
         let doc: documents::Document = serde_json::from_value(payload.value)?;
+        // Without an explicit selection, recognize the images detected as display equations.
         let detected = selection.block_ids.is_none();
         let block_ids = match selection.block_ids {
             Some(ids) => ids,
@@ -124,6 +126,7 @@ impl Converter for EquationConverter {
         if data.artifacts.len().saturating_add(1) > job.policy().limits.artifact_count {
             return Err(Error::Limit("equation artifact count".into()));
         }
+        // Write the selected images to scratch files for one batch worker run.
         let mut images = Vec::new();
         for block in &doc.blocks {
             if !selected.contains(&block.id) {
@@ -189,6 +192,8 @@ impl Converter for EquationConverter {
                 }
             }
         }
+        // Put the predictions into the document: each selected image block becomes an equation
+        // block, or keeps its image with a diagnostic when recognition failed.
         let diagnostic_count = doc.diagnostics.len();
         let mut recognize = |block: &Block, _: &ExtractedAsset| -> Result<String> {
             let pred = predictions

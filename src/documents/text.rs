@@ -205,6 +205,8 @@ pub(crate) fn markdown(doc: &mut Document, text: &str, options: &Options) -> Res
     let flags = pulldown_cmark::Options::ENABLE_TABLES
         | pulldown_cmark::Options::ENABLE_STRIKETHROUGH
         | pulldown_cmark::Options::ENABLE_TASKLISTS;
+    // The block being collected, the open lists (ordered or not), the quote depth and the
+    // table being built, row by row and cell by cell.
     let mut pending: Option<Pending> = None;
     let mut lists = Vec::new();
     let mut quotes = 0usize;
@@ -218,10 +220,12 @@ pub(crate) fn markdown(doc: &mut Document, text: &str, options: &Options) -> Res
         if doc.blocks.len() >= options.limits.blocks {
             return Err(Error::Limit("Markdown blocks".into()));
         }
+        // The open block's source span grows with every event inside it.
         if let Some(p) = &mut pending {
             p.end = range.end;
         }
         match event {
+            // Tables: the head row gives the column names, body rows become table rows.
             Event::Start(Tag::Table(_)) => {
                 flush(doc, text, &mut pending);
                 table = Some(Table {
@@ -262,6 +266,7 @@ pub(crate) fn markdown(doc: &mut Document, text: &str, options: &Options) -> Res
                     doc.add_table(t);
                 }
             }
+            // Lists and quotes only change the kind of the blocks inside them.
             Event::Start(Tag::List(start)) => {
                 flush(doc, text, &mut pending);
                 lists.push(start.is_some());
@@ -278,6 +283,7 @@ pub(crate) fn markdown(doc: &mut Document, text: &str, options: &Options) -> Res
                 flush(doc, text, &mut pending);
                 quotes -= 1;
             }
+            // Headings, code blocks, list items and paragraphs start a new block.
             Event::Start(Tag::Heading { level: l, .. }) => {
                 flush(doc, text, &mut pending);
                 pending = Some(Pending {
@@ -329,6 +335,7 @@ pub(crate) fn markdown(doc: &mut Document, text: &str, options: &Options) -> Res
                 flush(doc, text, &mut pending)
             }
             Event::End(TagEnd::Paragraph) if lists.is_empty() => flush(doc, text, &mut pending),
+            // Text goes into the open table cell or block; inline formatting is dropped.
             Event::Text(s) | Event::Code(s) => {
                 if let Some(c) = &mut cell {
                     c.push_str(&s);
@@ -356,6 +363,7 @@ pub(crate) fn markdown(doc: &mut Document, text: &str, options: &Options) -> Res
                     p.text.push_str(if checked { "[x] " } else { "[ ] " });
                 }
             }
+            // Raw HTML is never copied into the text (it could be executable); a warning says so.
             Event::Html(_) | Event::InlineHtml(_) => stripped_html = true,
             _ => {}
         }

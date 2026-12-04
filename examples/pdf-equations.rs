@@ -1,7 +1,9 @@
 // SPDX-FileCopyrightText: 2026 Bela Istvan MIHALIK
 // SPDX-License-Identifier: Apache-2.0
 
-//! Print native display equations: `pdf-equations FILE.pdf [PAGE]`.
+//! Example: prints the native display equations of a PDF (all pages or one) as JSON with
+//! their LaTeX. Usage: `pdf-equations FILE.pdf [PAGE]`. Needs the `documents` feature.
+
 /// Prints the equations found in a PDF (all pages or one) as JSON.
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut args = std::env::args().skip(1);

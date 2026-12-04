@@ -1,7 +1,10 @@
 // SPDX-FileCopyrightText: 2026 Bela Istvan MIHALIK
 // SPDX-License-Identifier: Apache-2.0
 
-//! Requires --features backends.
+//! Example: runs one built-in external tool route (poppler, ffmpeg-frames, ffprobe or
+//! office-to-docx) through the facade and exports the result into a new directory.
+//! Usage: `external ROUTE INPUT NEW_EXPORT_DIR`. Needs the `backends` feature.
+
 use omniattach::*;
 
 /// Runs one external route (poppler, ffmpeg-frames, ffprobe or office-to-docx) on the input and

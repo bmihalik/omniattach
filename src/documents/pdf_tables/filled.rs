@@ -18,7 +18,9 @@ pub(super) const JOIN: f64 = 0.8;
 /// A ruling is at most this thick and at least `MIN_ASPECT` times longer.
 const MAX_THICKNESS: f64 = 2.0;
 
+/// A ruling is at least this many times longer than it is thick.
 const MIN_ASPECT: f64 = 3.0;
+/// Most rulings collected on one page.
 const MAX_RULINGS: usize = 4096;
 
 /// A horizontal or vertical ruling: `axis` is its centre line, `lo..hi` its extent.
@@ -204,6 +206,8 @@ fn closed_bands(lines: &[Line], page: u32, options: &Options) -> Result<Vec<PdfT
         }
         Ok(())
     };
+    // Horizontal rulings with the same extent form a candidate table; consecutive pairs
+    // must be joined by vertical rulings to close a band of cells.
     for mut hs in horizontal_groups(lines) {
         if hs.len() < 2 {
             continue;

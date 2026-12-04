@@ -1,7 +1,10 @@
 // SPDX-FileCopyrightText: 2026 Bela Istvan MIHALIK
 // SPDX-License-Identifier: Apache-2.0
 
-//! Explicit image-bearing projection; independent of canonical PDF extraction.
+//! The image projection of a PDF: an opt-in extraction that keeps embedded images as
+//! assets between the page text. It uses the `omniattach-documents/0.2` schema and is
+//! independent of the ordinary PDF extraction.
+
 use crate::documents::{
     BlockKind, Diagnostic, Document, Error, ExtractedAsset, Options, PdfElementKind, Result,
     SourceSpan,

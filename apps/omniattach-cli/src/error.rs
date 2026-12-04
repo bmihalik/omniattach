@@ -101,6 +101,7 @@ impl Default for BuildSupport {
 
 /// Append the CLI flag for a limit named in `message`.
 pub fn limit_hint(message: String) -> String {
+    /// Limit names in parser messages and the CLI flags that raise them.
     const FLAGS: [(&str, &str); 2] = [
         ("(pdf_form_invocations)", "--max-pdf-forms"),
         ("(pdf_path_segments)", "--max-pdf-path-segments"),

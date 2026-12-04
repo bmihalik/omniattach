@@ -1,7 +1,9 @@
 // SPDX-FileCopyrightText: 2026 Bela Istvan MIHALIK
 // SPDX-License-Identifier: Apache-2.0
 
-//! Explicit image projection API plus a new-directory example writer.
+//! Example: converts a PDF with the image projection, which keeps embedded images as files,
+//! and writes the Markdown and images into a new directory.
+//! Usage: `pdf-images INPUT.pdf NEW_EXPORT_DIRECTORY`. Needs the `documents` feature.
 
 /// Converts a PDF with the image projection and writes Markdown and images into a new folder.
 fn main() -> Result<(), Box<dyn std::error::Error>> {
@@ -28,6 +30,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     Ok(())
 }
 
+/// Writes the projected document and its image assets into a new directory.
 mod export {
     use omniattach::documents::Document;
     use omniattach::{Error, Result};

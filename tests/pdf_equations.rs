@@ -1,7 +1,8 @@
 // SPDX-FileCopyrightText: 2026 Bela Istvan MIHALIK
 // SPDX-License-Identifier: Apache-2.0
 
-//! Tests for recognizing PDF equation images through a callback.
+//! Tests for recognizing PDF equation images through a callback: LaTeX for selected
+//! images, shared assets, errors and empty results falling back to the image, and limits.
 #![cfg(feature = "documents")]
 
 use lopdf::{Object, Stream, dictionary};

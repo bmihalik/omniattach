@@ -1,7 +1,8 @@
 // SPDX-FileCopyrightText: 2026 Bela Istvan MIHALIK
 // SPDX-License-Identifier: Apache-2.0
 
-//! Tests for model download progress events.
+//! Tests for model download progress events: an offline miss ends with one structured
+//! failure event, and a cancelled download never reports completion.
 #![cfg(feature = "models")]
 
 use omniattach::model_store::*;

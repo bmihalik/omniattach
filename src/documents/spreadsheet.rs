@@ -11,6 +11,7 @@ use std::io::Cursor;
 /// Reads every sheet of a workbook as a table of typed cell values with cached formula results;
 /// ODS packages go to `ods`.
 pub(crate) fn extract(doc: &mut Document, bytes: &[u8], options: &Options) -> Result<()> {
+    // An ODS has `content.xml` and no `xl/workbook.xml`; calamine reads XLSX, XLSB and XLS.
     if bytes.starts_with(b"PK") {
         let pkg = crate::documents::package::Package::open(bytes, options)?;
         if pkg.contains("content.xml") && !pkg.contains("xl/workbook.xml") {
@@ -31,6 +32,8 @@ pub(crate) fn extract(doc: &mut Document, bytes: &[u8], options: &Options) -> Re
                 None
             }
         };
+        // The used area covers both the values and the formulas (a formula cell may have no
+        // cached value).
         let bounds = match (
             range.start(),
             range.end(),
@@ -82,6 +85,7 @@ pub(crate) fn extract(doc: &mut Document, bytes: &[u8], options: &Options) -> Re
                     if !matches!(value, Data::Empty) {
                         cell.raw = Some(value.to_string());
                     }
+                    // Typed values; dates keep the spreadsheet serial and, for date-times, an ISO form.
                     cell.value = match value {
                         Data::Int(v) => Some(CellValue::Integer(*v)),
                         Data::Float(v) => Some(CellValue::Number(*v)),
@@ -113,6 +117,7 @@ pub(crate) fn extract(doc: &mut Document, bytes: &[u8], options: &Options) -> Re
                 table.rows.push(cells);
             }
         }
+        // A first row of distinct text cells becomes the header.
         promote_header(&mut table);
         doc.add_table(table);
     }
@@ -161,8 +166,11 @@ fn column_name(mut col: u32) -> String {
 
 /// Native ODS route bounds repeated ranges before allocating cells.
 pub(crate) fn ods(doc: &mut Document, bytes: &[u8], options: &Options) -> Result<()> {
+    /// OpenDocument table namespace.
     const TABLE: &str = "urn:oasis:names:tc:opendocument:xmlns:table:1.0";
+    /// OpenDocument office namespace.
     const OFFICE: &str = "urn:oasis:names:tc:opendocument:xmlns:office:1.0";
+    /// OpenDocument text namespace.
     const TEXT: &str = "urn:oasis:names:tc:opendocument:xmlns:text:1.0";
     let mut pkg = crate::documents::package::Package::open(bytes, options)?;
     let input = pkg.text("content.xml")?;

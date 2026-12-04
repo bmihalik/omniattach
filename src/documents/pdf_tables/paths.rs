@@ -22,7 +22,9 @@ pub(super) type Rect = [f64; 4];
 /// A PDF transformation matrix `[a b c d e f]`.
 type Matrix = [f64; 6];
 
+/// The identity matrix.
 const IDENTITY: Matrix = [1., 0., 0., 1., 0., 0.];
+/// Deepest `q`/`Q` graphics state nesting followed.
 const MAX_STACK: usize = 128;
 
 /// One painted path, in page user space.

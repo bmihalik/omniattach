@@ -1,7 +1,9 @@
 // SPDX-FileCopyrightText: 2026 Bela Istvan MIHALIK
 // SPDX-License-Identifier: Apache-2.0
 
-//! Needs the `backends` feature; uses injected runners, not real tools.
+//! Tests for running external tools through the facade with injected runners instead of
+//! real tools: pdftotext output mapping, registration without side effects, lazy model
+//! use and the legacy Office routes. Needs the `backends` feature.
 #![cfg(feature = "backends")]
 
 use omniattach::*;
@@ -80,6 +82,8 @@ fn model_configuration_does_not_load_model_until_conversion() {
     assert_eq!(engine.capabilities()[0].id, "whisper-cpp");
 }
 
+/// Legacy Office routes: LibreOffice (faked) converts, then the document parsers read the
+/// result.
 #[cfg(feature = "documents")]
 mod legacy_office {
     use super::*;
