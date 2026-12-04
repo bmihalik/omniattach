@@ -29,7 +29,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 }
 
 mod export {
-    use omniattach::documents::{Document, Error, Result};
+    use omniattach::documents::Document;
+    use omniattach::{Error, Result};
     use std::{collections::BTreeSet, fs, io::Write, path::Path};
 
     /// Writes the Markdown and every image asset into a new folder; refuses unsafe names and

@@ -7,6 +7,7 @@
 #![cfg(feature = "backends")]
 
 use omniattach::backends::*;
+use omniattach::{Error, Result};
 use std::{fs, sync::Mutex, time::Duration};
 
 /// A runner that writes the given files instead of running a layout tool.

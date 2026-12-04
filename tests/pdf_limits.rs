@@ -5,7 +5,8 @@
 #![cfg(feature = "documents")]
 
 use lopdf::{Object, Stream, dictionary};
-use omniattach::documents::{Error, Limits, Options};
+use omniattach::documents::Options;
+use omniattach::{Error, Limits};
 
 /// A PDF that uses forms many times.
 fn forms_pdf() -> Vec<u8> {

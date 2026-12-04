@@ -49,7 +49,7 @@ impl omniattach::backends::Runner for FakeOcrRunner {
         &self,
         spec: &omniattach::backends::CommandSpec,
         _: &omniattach::backends::RunOptions,
-    ) -> omniattach::backends::Result<omniattach::backends::ProcessOutput> {
+    ) -> omniattach::Result<omniattach::backends::ProcessOutput> {
         let program = spec
             .program
             .file_name()

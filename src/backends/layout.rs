@@ -3,8 +3,8 @@
 
 //! Explicit MinerU/Marker command contracts and relocatable output packages.
 use crate::backends::{
-    ArtifactBundle, AssetKind, Backend, BackendContext, Capability, Error, Location, Manifest,
-    Result, TextKind, TextUnit, Tool, workspace::JobWorkspace,
+    ArtifactBundle, AssetKind, Backend, BackendContext, BackendManifest, Error, Location, Result,
+    TextKind, TextUnit, Tool, workspace::JobWorkspace,
 };
 use pulldown_cmark::{Event, Parser, Tag};
 use scraper::{Html, Selector};
@@ -73,16 +73,11 @@ impl Backend for MinerU {
         "mineru"
     }
 
-    /// MinerU converts documents to Markdown.
-    fn capability(&self) -> Capability {
-        Capability::MarkdownConversion
-    }
-
     /// Runs MinerU on the source PDF in a private workspace and packages its Markdown and
     /// images.
     fn convert(&self, source: &Path, ctx: &BackendContext<'_>) -> Result<ArtifactBundle> {
         let ws = prepare(source, ctx)?;
-        let mut manifest = Manifest::new(self.id(), ws.source.clone());
+        let mut manifest = BackendManifest::new(self.id(), ws.source.clone());
         let out = ws.root().join("out");
         let (command, profile) = match self.profile {
             MinerUProfile::SdkSave => (
@@ -149,16 +144,11 @@ impl Backend for Marker {
         "marker"
     }
 
-    /// Marker converts documents to Markdown.
-    fn capability(&self) -> Capability {
-        Capability::MarkdownConversion
-    }
-
     /// Runs marker_single on the source PDF in a private workspace and packages its Markdown
     /// and images.
     fn convert(&self, source: &Path, ctx: &BackendContext<'_>) -> Result<ArtifactBundle> {
         let ws = prepare(source, ctx)?;
-        let mut manifest = Manifest::new(self.id(), ws.source.clone());
+        let mut manifest = BackendManifest::new(self.id(), ws.source.clone());
         let mut command = self
             .tool
             .command(ws.root())
@@ -455,7 +445,7 @@ fn validate_markdown(
 /// its referenced images into the result bundle.
 fn package(
     ws: JobWorkspace,
-    mut manifest: Manifest,
+    mut manifest: BackendManifest,
     config: &LayoutOutputConfig,
     profile: &str,
     ctx: &BackendContext<'_>,

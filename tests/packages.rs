@@ -6,6 +6,7 @@
 #![cfg(feature = "documents")]
 
 use omniattach::documents::*;
+use omniattach::{Error, Format};
 use std::io::{Cursor, Write};
 
 /// A ZIP package with the given members.
@@ -216,7 +217,7 @@ fn explicit_workbook_format_handles_extensionless_ods() {
     let doc = extract_as(
         "extensionless",
         &package(&[("content.xml", &input)]),
-        Format::Workbook,
+        Format::Ods,
         &Options::default(),
     )
     .unwrap();

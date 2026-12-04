@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Bela Istvan MIHALIK
 // SPDX-License-Identifier: Apache-2.0
 
-//! Keeps the module boundaries that separate crates used to enforce: the document parsers never
+//! Keeps the documents module self-contained: the document parsers never
 //! start processes, use the network or depend on the external tool adapters.
 
 use std::path::Path;

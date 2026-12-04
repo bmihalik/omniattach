@@ -5,6 +5,7 @@
 //! commands that need no engine.
 
 use crate::{CliError, Result, Runtime, args::*};
+use omniattach::{Format, Goal};
 use serde_json::{Value, json};
 use std::{
     io::{Read, Write},
@@ -14,7 +15,8 @@ use std::{
 #[path = "tables.rs"]
 mod tables;
 
-/// Transport boundary; the production engine delegates to the facade.
+/// What the CLI needs from a conversion engine: [`crate::facade::FacadeEngine`] in the
+/// program, test doubles in the tests.
 pub trait Engine {
     /// The routes and build facts.
     fn capabilities(&self) -> Result<Value>;
@@ -36,22 +38,22 @@ pub trait Engine {
 pub struct EngineRequest {
     /// The input file.
     pub input: PathBuf,
-    /// Goal name.
-    pub goal: String,
-    /// Input format name, if given.
-    pub format: Option<String>,
+    /// What to produce.
+    pub goal: Goal,
+    /// Input format, if given (otherwise detected).
+    pub format: Option<Format>,
     /// Route id, if given.
     pub route: Option<String>,
     /// Route options.
     pub options: Value,
     /// Allow external programs.
     pub allow_external: bool,
-    /// Largest accepted input file.
-    pub max_input_bytes: u64,
-    /// Largest total size of output files.
-    pub max_export_bytes: u64,
-    /// Most output files.
-    pub max_export_files: usize,
+    /// Largest accepted input file (`Limits::input_bytes`).
+    pub input_bytes: u64,
+    /// Largest total size of output files (`Limits::artifact_bytes`).
+    pub artifact_bytes: u64,
+    /// Most output files (`Limits::artifact_count`).
+    pub artifact_count: usize,
     /// Time limit in milliseconds, if any.
     pub timeout_ms: Option<u64>,
     /// Directory for temporary files, if given.
@@ -224,10 +226,8 @@ fn pdf_element_options(args: &RequestArgs, options: &mut serde_json::Value) -> R
 /// An engine request from the request arguments: options, flags turned into options, limits and
 /// policy values.
 pub fn make_request(args: &RequestArgs) -> Result<EngineRequest> {
-    validate_goal(&args.goal)?;
-    if let Some(format) = &args.format {
-        validate_format(format)?;
-    }
+    let goal = parse_goal(&args.goal)?;
+    let format = args.format.as_deref().map(parse_format).transpose()?;
     if args.route.as_ref().is_some_and(|s| s.trim().is_empty()) {
         return Err(CliError::usage("route must not be empty"));
     }
@@ -266,81 +266,33 @@ pub fn make_request(args: &RequestArgs) -> Result<EngineRequest> {
     }
     Ok(EngineRequest {
         input: args.input.clone(),
-        goal: args.goal.clone(),
-        format: args.format.clone(),
+        goal,
+        format,
         route: args.route.clone(),
         options: request_options,
         allow_external: args.allow_external,
-        max_input_bytes: args.max_input_bytes,
-        max_export_bytes: args.max_export_bytes,
-        max_export_files: args.max_export_files,
+        input_bytes: args.max_input_bytes,
+        artifact_bytes: args.max_export_bytes,
+        artifact_count: args.max_export_files,
         timeout_ms: args.timeout_ms,
         scratch_parent: args.scratch_parent.clone(),
     })
 }
 
-/// Accepts the known goals and `custom:` goals.
-pub fn validate_goal(goal: &str) -> Result<()> {
-    if matches!(
-        goal,
-        "extract"
-            | "markdown"
-            | "tables"
-            | "pdf-layout"
-            | "pdf-scientific"
-            | "ocr"
-            | "transcribe"
-            | "video-frames"
-            | "media-probe"
-            | "normalize"
-    ) || goal
-        .strip_prefix("custom:")
-        .is_some_and(|s| !s.trim().is_empty())
-    {
-        Ok(())
-    } else {
-        Err(CliError::usage(format!(
+/// A goal name (`extract`, `pdf-layout`, `custom:NAME`, ...).
+pub fn parse_goal(goal: &str) -> Result<Goal> {
+    goal.parse().map_err(|_| {
+        CliError::usage(format!(
             "unknown goal {goal:?}; use extract, markdown, tables, pdf-layout, pdf-scientific, ocr, transcribe, video-frames, media-probe, normalize, custom:NAME"
-        )))
-    }
+        ))
+    })
 }
 
-/// Accepts the known format names.
-pub fn validate_format(format: &str) -> Result<()> {
-    if matches!(
-        format,
-        "text"
-            | "markdown"
-            | "html"
-            | "xml"
-            | "csv"
-            | "tsv"
-            | "json"
-            | "json-lines"
-            | "json_lines"
-            | "pdf"
-            | "docx"
-            | "pptx"
-            | "xlsx"
-            | "odt"
-            | "odp"
-            | "ods"
-            | "epub"
-            | "mobi"
-            | "azw3"
-            | "doc"
-            | "ppt"
-            | "xls"
-            | "rtf"
-            | "audio"
-            | "video"
-            | "image"
-            | "zip"
-    ) {
-        Ok(())
-    } else {
-        Err(CliError::usage(format!("unknown format {format:?}")))
-    }
+/// A format name (`pdf`, `json-lines`, ...).
+pub fn parse_format(format: &str) -> Result<Format> {
+    format
+        .parse()
+        .map_err(|_| CliError::usage(format!("unknown format {format:?}")))
 }
 
 /// Checks that the output directory is new, its parent exists and it would not replace the
@@ -441,26 +393,25 @@ pub fn dispatch(
     }
 }
 
-/// An engine without conversion routes, used when the facade is not built in.
+/// The engine of the inspection commands (`probe`, `xml-probe`, `pdf-*`), which convert
+/// nothing; building it registers no routes and probes no tools.
 pub struct InspectionOnlyEngine;
 
 impl Engine for InspectionOnlyEngine {
-    /// No routes: conversion support was not built.
+    /// No routes.
     fn capabilities(&self) -> Result<Value> {
-        Ok(json!({"routes":[],"conversion_enabled":false,"reason":"built without facade feature"}))
+        Err(CliError::unsupported(
+            "inspection commands have no conversion routes",
+        ))
     }
 
-    /// Planning needs the facade feature.
+    /// Inspection commands do not plan.
     fn plan(&self, _: &EngineRequest) -> Result<Value> {
-        Err(CliError::unsupported(
-            "plan requires the facade Cargo feature",
-        ))
+        Err(CliError::unsupported("inspection commands do not plan"))
     }
 
-    /// Conversion needs the facade feature.
+    /// Inspection commands do not convert.
     fn convert(&self, _: &EngineRequest, _: &Path, _: ProgressMode) -> Result<ConversionOutcome> {
-        Err(CliError::unsupported(
-            "convert requires the facade Cargo feature",
-        ))
+        Err(CliError::unsupported("inspection commands do not convert"))
     }
 }

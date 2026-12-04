@@ -5,6 +5,7 @@
 //! building, export safety and cancellation.
 
 use clap::Parser;
+use omniattach::{Format, Goal};
 use omniattach_cli::{Result, Runtime, args::*, dispatch, service::*};
 use serde_json::{Value, json};
 use std::{
@@ -454,13 +455,13 @@ fn request_options_and_policy_are_forwarded_unchanged() {
     dispatch(&c, &engine, &Runtime::default(), &mut out).unwrap();
     let v = engine.requests.lock().unwrap();
     let r = &v[0];
-    assert_eq!(r.goal, "tables");
-    assert_eq!(r.format.as_deref(), Some("xml"));
+    assert_eq!(r.goal, Goal::Tables);
+    assert_eq!(r.format, Some(Format::Xml));
     assert_eq!(r.options, json!({"rows":"item"}));
     assert!(r.allow_external);
-    assert_eq!(r.max_input_bytes, 123);
-    assert_eq!(r.max_export_bytes, 456);
-    assert_eq!(r.max_export_files, 7);
+    assert_eq!(r.input_bytes, 123);
+    assert_eq!(r.artifact_bytes, 456);
+    assert_eq!(r.artifact_count, 7);
     assert_eq!(r.timeout_ms, Some(900));
     assert_eq!(r.scratch_parent, Some(PathBuf::from("/tmp")));
 }
@@ -510,14 +511,14 @@ fn custom_goal_names_are_preserved() {
     dispatch(&c, &engine, &Runtime::default(), &mut Vec::new()).unwrap();
     assert_eq!(
         engine.requests.lock().unwrap()[0].goal,
-        "custom:my-analysis"
+        Goal::Custom("my-analysis".into())
     );
 }
 
 /// `custom:` without a name is rejected.
 #[test]
 fn empty_custom_goal_is_rejected() {
-    assert!(validate_goal("custom:").is_err());
+    assert!(parse_goal("custom:").is_err());
 }
 
 /// The result names the real export path and includes the manifest.
@@ -668,19 +669,6 @@ fn broken_output_writer_is_reported_not_panicked() {
     );
 }
 
-/// A build without the facade says conversion is unavailable.
-#[cfg(not(feature = "facade"))]
-#[test]
-fn no_facade_build_reports_conversion_unavailable_honestly() {
-    let o = run(&["plan", "some.txt"]);
-    assert_eq!(o.status.code(), Some(4));
-    let e: Value = serde_json::from_slice(&o.stderr).unwrap();
-    assert_eq!(e["error"]["code"], "UNSUPPORTED");
-    let v = parsed(&run(&["capabilities"]));
-    assert_eq!(v["registered"]["conversion_enabled"], false);
-    assert_eq!(v["build"]["facade"], false);
-}
-
 /// Control characters and illegal character references fail.
 #[test]
 fn xml_control_characters_and_illegal_character_references_fail() {
@@ -820,13 +808,10 @@ fn cancellation_before_xml_probe_returns_130() {
 /// Extension case and the JSON Lines aliases give the same format.
 #[test]
 fn extension_case_and_json_lines_aliases_are_consistent() {
-    assert_eq!(omniattach_cli::probe::extension_format(".PDF"), "pdf");
-    assert_eq!(
-        omniattach_cli::probe::extension_format("ndjson"),
-        "json_lines"
-    );
-    assert!(validate_format("json-lines").is_ok());
-    assert!(validate_format("json_lines").is_ok());
+    assert_eq!(Format::from_extension(".PDF"), Format::Pdf);
+    assert_eq!(Format::from_extension("ndjson"), Format::JsonLines);
+    assert_eq!(parse_format("json-lines").unwrap(), Format::JsonLines);
+    assert_eq!(parse_format("json_lines").unwrap(), Format::JsonLines);
 }
 
 /// Zero XML limits are usage errors.

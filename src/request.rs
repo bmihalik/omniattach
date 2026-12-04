@@ -36,6 +36,27 @@ pub enum Goal {
     Custom(String),
 }
 
+/// Parses a goal name as written in JSON (`pdf_layout`); `-` may replace `_`, and
+/// `custom:NAME` is a custom goal.
+impl std::str::FromStr for Goal {
+    type Err = crate::Error;
+
+    fn from_str(name: &str) -> crate::Result<Self> {
+        if let Some(custom) = name.strip_prefix("custom:") {
+            if custom.trim().is_empty() {
+                return Err(crate::Error::Configuration(
+                    "custom goal needs a name".into(),
+                ));
+            }
+            return Ok(Self::Custom(custom.into()));
+        }
+        serde_json::from_value(serde_json::Value::String(name.replace('-', "_")))
+            .ok()
+            .filter(|goal| !matches!(goal, Self::Custom(_)))
+            .ok_or_else(|| crate::Error::Configuration(format!("unknown goal {name}")))
+    }
+}
+
 /// Where a route runs.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]

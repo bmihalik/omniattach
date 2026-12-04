@@ -12,20 +12,12 @@
 #[cfg(feature = "backends")]
 pub mod backends;
 
-#[cfg(feature = "backends")]
-mod backend_adapter;
-
 mod bundle;
 
 mod context;
 
 #[cfg(feature = "documents")]
 pub mod documents;
-
-mod documents_adapter;
-
-#[cfg(feature = "documents")]
-mod documents_defaults;
 
 mod engine;
 
@@ -37,32 +29,17 @@ mod format;
 
 mod limits;
 
-#[cfg(feature = "backends")]
-mod layout_adapter;
-
-#[cfg(feature = "models")]
-mod model_progress;
-
 #[cfg(feature = "models")]
 pub mod model_store;
 
-#[cfg(all(feature = "documents", feature = "backends"))]
-mod pdf_equations_adapter;
-
-#[cfg(feature = "documents")]
-mod pdf_images_adapter;
-
 mod pipeline;
-
-mod portable;
 
 mod request;
 
-#[cfg(feature = "backends")]
-pub use backend_adapter::*;
+mod routes;
+
 pub use bundle::*;
 pub use context::*;
-pub use documents_adapter::*;
 pub use engine::*;
 pub use error::*;
 pub use fallback::*;
@@ -70,3 +47,5 @@ pub use format::*;
 pub use limits::Limits;
 pub use pipeline::*;
 pub use request::*;
+#[cfg(feature = "backends")]
+pub use routes::ExternalAdapter;

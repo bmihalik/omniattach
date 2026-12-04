@@ -2,7 +2,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! Document routes backed by the `documents` module.
-use crate::documents::{Format as DocFormat, Limits, Options, PdfTableJoin};
+use crate::Limits;
+use crate::documents::{Options, PdfTableJoin};
 use crate::*;
 
 /// The built-in document converter for all document routes.
@@ -26,28 +27,6 @@ impl DocumentConverter {
             formula: setup.formula_worker.clone(),
         }
     }
-}
-
-/// The documents module format for a facade format, if it has one.
-fn document_format(format: Format) -> Option<DocFormat> {
-    Some(match format {
-        Format::Docx => DocFormat::Docx,
-        Format::Pptx => DocFormat::Pptx,
-        Format::Odt => DocFormat::Odt,
-        Format::Odp => DocFormat::Odp,
-        Format::Xlsx | Format::Xls | Format::Ods => DocFormat::Workbook,
-        Format::Xml => DocFormat::Xml,
-        Format::Epub => DocFormat::Epub,
-        Format::Mobi => DocFormat::Mobi,
-        Format::Azw3 => DocFormat::Azw3,
-        Format::Pdf => DocFormat::Pdf,
-        Format::Html => DocFormat::Html,
-        Format::Csv => DocFormat::Csv,
-        Format::Tsv => DocFormat::Tsv,
-        Format::Json => DocFormat::Json,
-        Format::JsonLines => DocFormat::JsonLines,
-        _ => return None,
-    })
 }
 
 /// The document options of one request, after checking.
@@ -174,15 +153,18 @@ impl Converter for DocumentConverter {
                 "xml_table option applies only to XML documents".into(),
             ));
         }
-        let format = document_format(input.format).ok_or_else(|| {
-            Error::Configuration(format!("no document adapter for {:?}", input.format))
-        })?;
-        if ocr.enabled && format != DocFormat::Pdf {
+        let format = input.format;
+        if !crate::documents::supports(format) {
+            return Err(Error::Configuration(format!(
+                "no document parser for {format:?}"
+            )));
+        }
+        if ocr.enabled && format != Format::Pdf {
             return Err(Error::Configuration(
                 "ocr option applies only to PDF documents".into(),
             ));
         }
-        if ocr.pdf_set && format != DocFormat::Pdf {
+        if ocr.pdf_set && format != Format::Pdf {
             return Err(Error::Configuration(
                 "pdf_tables, pdf_equations, pdf_inline_math, pdf_image_equations and pdf_table_join apply only to PDF documents".into(),
             ));
@@ -443,7 +425,7 @@ impl OmniAttachBuilder {
     pub fn documents(self) -> Self {
         self.add(|setup| {
             Ok(vec![(
-                Route::new("documents",vec![Format::Docx,Format::Pptx,Format::Odt,Format::Odp,Format::Xlsx,Format::Xls,Format::Ods,Format::Epub,Format::Mobi,Format::Azw3,Format::Pdf,Format::Html,Format::Csv,Format::Tsv,Format::Json,Format::JsonLines,Format::Xml],vec![Goal::Extract,Goal::Markdown,Goal::Tables],ExecutionKind::InProcess).with_description("omniattach-documents: Office (DOCX, PPTX, XLSX, XLS), ODF, EPUB, MOBI, experimental AZW3, PDF, HTML, CSV, JSON; XML with the xml_table mapping option"),
+                Route::new("documents",vec![Format::Docx,Format::Pptx,Format::Odt,Format::Odp,Format::Xlsx,Format::Xls,Format::Ods,Format::Epub,Format::Mobi,Format::Azw3,Format::Pdf,Format::Html,Format::Csv,Format::Tsv,Format::Json,Format::JsonLines,Format::Xml],vec![Goal::Extract,Goal::Markdown,Goal::Tables],ExecutionKind::InProcess).with_description("Document parsers: Office (DOCX, PPTX, XLSX, XLS), ODF, EPUB, MOBI, experimental AZW3, PDF, HTML, CSV, JSON; XML with the xml_table mapping option"),
                 std::sync::Arc::new(DocumentConverter::new(setup)),
             )])
         })

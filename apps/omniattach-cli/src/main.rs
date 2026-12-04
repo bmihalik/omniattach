@@ -29,21 +29,9 @@ fn run(cli: &Cli) -> omniattach_cli::Result<()> {
         // These commands do not construct a conversion engine or probe tools/models.
         (Box::new(InspectionOnlyEngine), Runtime::default())
     } else {
-        #[cfg(feature = "facade")]
-        {
-            let engine = omniattach_cli::facade::FacadeEngine::new(&config)?;
-            let runtime = engine.runtime();
-            (Box::new(engine), runtime)
-        }
-        #[cfg(not(feature = "facade"))]
-        {
-            if config.external_backends {
-                return Err(CliError::unsupported(
-                    "external routes require the facade/backends Cargo features",
-                ));
-            }
-            (Box::new(InspectionOnlyEngine), Runtime::default())
-        }
+        let engine = omniattach_cli::facade::FacadeEngine::new(&config)?;
+        let runtime = engine.runtime();
+        (Box::new(engine), runtime)
     };
     let cancellation = runtime.clone();
     ctrlc::set_handler(move || cancellation.cancel())

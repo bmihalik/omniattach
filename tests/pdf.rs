@@ -6,6 +6,7 @@
 #![cfg(feature = "documents")]
 
 use lopdf::{Document as Pdf, Object, Stream, dictionary};
+use omniattach::Error;
 use omniattach::documents::*;
 use std::sync::Arc;
 

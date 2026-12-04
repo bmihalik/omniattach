@@ -6,6 +6,7 @@
 #![cfg(all(unix, feature = "backends"))]
 
 use omniattach::backends::*;
+use omniattach::{Error, Result};
 use std::time::{Duration, Instant};
 
 /// Runs a `/bin/sh -c` script with the given options.

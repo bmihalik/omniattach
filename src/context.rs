@@ -10,17 +10,12 @@ use std::{
     time::{Duration, Instant},
 };
 
-#[cfg(feature = "backends")]
-pub use crate::backends::CancellationToken;
-
-/// A shared flag that asks a conversion to stop.
-#[cfg(not(feature = "backends"))]
+/// A shared flag that asks a conversion, and the processes it runs, to stop.
 #[derive(Debug, Clone, Default)]
 pub struct CancellationToken(Arc<std::sync::atomic::AtomicBool>);
 
-#[cfg(not(feature = "backends"))]
 impl CancellationToken {
-    /// Requests cancellation.
+    /// Requests cancellation; running and future steps stop.
     pub fn cancel(&self) {
         self.0.store(true, std::sync::atomic::Ordering::SeqCst);
     }

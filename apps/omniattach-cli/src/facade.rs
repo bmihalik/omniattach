@@ -3,7 +3,7 @@
 
 //! Targets the omniattach facade public API.
 use crate::{CliError, Result, Runtime, args::ProgressMode, service::*};
-use omniattach::{Context, ConversionRequest, Format, Goal, NdjsonProgress, OmniAttach};
+use omniattach::{Context, ConversionRequest, Format, NdjsonProgress, OmniAttach};
 use serde_json::{Value, json};
 use std::{path::Path, time::Duration};
 
@@ -104,9 +104,9 @@ impl FacadeEngine {
     fn context(&self, request: &EngineRequest, progress: ProgressMode) -> Context {
         let mut context = self.base_context.clone();
         context.policy.allow_external = request.allow_external;
-        context.policy.limits.input_bytes = request.max_input_bytes;
-        context.policy.limits.artifact_bytes = request.max_export_bytes;
-        context.policy.limits.artifact_count = request.max_export_files;
+        context.policy.limits.input_bytes = request.input_bytes;
+        context.policy.limits.artifact_bytes = request.artifact_bytes;
+        context.policy.limits.artifact_count = request.artifact_count;
         context.policy.timeout = request.timeout_ms.map(Duration::from_millis);
         context.policy.scratch_parent = request.scratch_parent.clone();
         if progress == ProgressMode::Ndjson {
@@ -129,9 +129,8 @@ fn legacy_selected(input: &EngineRequest) -> Result<bool> {
     if let Some(route) = &input.route {
         return Ok(LEGACY_ROUTES.contains(&route.as_str()));
     }
-    let format = match input.format.as_deref() {
-        Some("doc" | "rtf" | "ppt") => return Ok(true),
-        Some(_) => return Ok(false),
+    let format = match input.format {
+        Some(format) => format,
         None => omniattach::detect(&input.input).map_err(map_error)?.format,
     };
     Ok(matches!(format, Format::Doc | Format::Rtf | Format::Ppt))
@@ -154,60 +153,17 @@ fn probe_libreoffice() -> Result<()> {
     Ok(())
 }
 
-/// Turns CLI request arguments into a facade conversion request (goal, format, route, options).
-fn request(input: &EngineRequest) -> Result<ConversionRequest> {
-    let goal = match input.goal.as_str() {
-        "extract" => Goal::Extract,
-        "markdown" => Goal::Markdown,
-        "tables" => Goal::Tables,
-        "pdf-layout" => Goal::PdfLayout,
-        "pdf-scientific" => Goal::PdfScientific,
-        "ocr" => Goal::Ocr,
-        "transcribe" => Goal::Transcribe,
-        "video-frames" => Goal::VideoFrames,
-        "media-probe" => Goal::MediaProbe,
-        "normalize" => Goal::Normalize,
-        custom if custom.starts_with("custom:") => Goal::Custom(custom[7..].into()),
-        other => return Err(CliError::usage(format!("unknown goal {other}"))),
-    };
-    let mut converted =
-        ConversionRequest::new(&input.input, goal).with_options(input.options.clone());
-    if let Some(format) = &input.format {
-        let format = match format.as_str() {
-            "text" => Format::Text,
-            "markdown" => Format::Markdown,
-            "html" => Format::Html,
-            "xml" => Format::Xml,
-            "csv" => Format::Csv,
-            "tsv" => Format::Tsv,
-            "json" => Format::Json,
-            "json-lines" | "json_lines" => Format::JsonLines,
-            "pdf" => Format::Pdf,
-            "docx" => Format::Docx,
-            "pptx" => Format::Pptx,
-            "xlsx" => Format::Xlsx,
-            "odt" => Format::Odt,
-            "odp" => Format::Odp,
-            "ods" => Format::Ods,
-            "epub" => Format::Epub,
-            "mobi" => Format::Mobi,
-            "azw3" => Format::Azw3,
-            "doc" => Format::Doc,
-            "ppt" => Format::Ppt,
-            "xls" => Format::Xls,
-            "rtf" => Format::Rtf,
-            "audio" => Format::Audio,
-            "video" => Format::Video,
-            "image" => Format::Image,
-            "zip" => Format::Zip,
-            other => return Err(CliError::usage(format!("unknown format {other}"))),
-        };
+/// The facade conversion request of a CLI request.
+fn request(input: &EngineRequest) -> ConversionRequest {
+    let mut converted = ConversionRequest::new(&input.input, input.goal.clone())
+        .with_options(input.options.clone());
+    if let Some(format) = input.format {
         converted = converted.with_format(format);
     }
     if let Some(route) = &input.route {
         converted = converted.with_route(route);
     }
-    Ok(converted)
+    converted
 }
 
 impl Engine for FacadeEngine {
@@ -223,7 +179,7 @@ impl Engine for FacadeEngine {
         self.ensure_legacy_tooling(input)?;
         let plan = self
             .engine
-            .plan(&request(input)?, &self.context(input, ProgressMode::None))
+            .plan(&request(input), &self.context(input, ProgressMode::None))
             .map_err(map_error)?;
         Ok(serde_json::to_value(plan)?)
     }
@@ -240,7 +196,7 @@ impl Engine for FacadeEngine {
         let context = self.context(input, progress);
         let bundle = self
             .engine
-            .convert(&request(input)?, &context)
+            .convert(&request(input), &context)
             .map_err(map_error)?;
         bundle.export(output).map_err(map_error)?;
         let manifest = serde_json::to_value(bundle.manifest())?;

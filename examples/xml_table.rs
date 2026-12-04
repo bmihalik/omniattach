@@ -8,7 +8,7 @@ use omniattach::documents::{
 };
 
 /// Maps the sample records to a table and prints it as CSV, with `\N` for missing values.
-fn main() -> omniattach::documents::Result<()> {
+fn main() -> omniattach::Result<()> {
     let spec = XmlTableSpec::new(
         "/m:measurements/m:sample",
         vec![

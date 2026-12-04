@@ -6,6 +6,7 @@
 
 use lopdf::{Object, Stream, dictionary};
 use omniattach::documents::{pdf_equations::*, *};
+use omniattach::{Error, Format, Result};
 
 /// A one-page PDF using one image twice.
 fn pdf() -> Vec<u8> {

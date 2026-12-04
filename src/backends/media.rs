@@ -5,8 +5,8 @@
 //! video frame sampling.
 
 use crate::backends::{
-    ArtifactBundle, AssetKind, Backend, BackendContext, Capability, Error, Location, Manifest,
-    Result, Tool, parse_frame_times, workspace::JobWorkspace,
+    ArtifactBundle, AssetKind, Backend, BackendContext, BackendManifest, Error, Location, Result,
+    Tool, parse_frame_times, workspace::JobWorkspace,
 };
 use std::path::Path;
 
@@ -49,7 +49,7 @@ impl FfmpegAudio {
         &self,
         ws: &JobWorkspace,
         ctx: &BackendContext<'_>,
-        manifest: &mut Manifest,
+        manifest: &mut BackendManifest,
     ) -> Result<()> {
         let command = input(&self.tool, ws, false).args([
             "-map",
@@ -82,15 +82,10 @@ impl Backend for FfmpegAudio {
         "ffmpeg-audio"
     }
 
-    /// ffmpeg extracts audio.
-    fn capability(&self) -> Capability {
-        Capability::Audio
-    }
-
     /// Extracts the audio track and returns it as a WAV asset.
     fn convert(&self, source: &Path, ctx: &BackendContext<'_>) -> Result<ArtifactBundle> {
         let ws = JobWorkspace::new(source, ctx.scratch_parent.as_deref(), &ctx.limits)?;
-        let mut manifest = Manifest::new(self.id(), ws.source.clone());
+        let mut manifest = BackendManifest::new(self.id(), ws.source.clone());
         self.prepare(&ws, ctx, &mut manifest)?;
         manifest.assets.push(ws.asset(
             "audio.wav",
@@ -126,15 +121,10 @@ impl Backend for Ffprobe {
         "ffprobe"
     }
 
-    /// ffprobe describes media files.
-    fn capability(&self) -> Capability {
-        Capability::MediaProbe
-    }
-
     /// Runs ffprobe and returns its JSON description of formats and streams.
     fn convert(&self, source: &Path, ctx: &BackendContext<'_>) -> Result<ArtifactBundle> {
         let ws = JobWorkspace::new(source, ctx.scratch_parent.as_deref(), &ctx.limits)?;
-        let mut manifest = Manifest::new(self.id(), ws.source.clone());
+        let mut manifest = BackendManifest::new(self.id(), ws.source.clone());
         let command = self
             .tool
             .command(ws.root())
@@ -201,11 +191,6 @@ impl Backend for FfmpegFrames {
         "ffmpeg-frames"
     }
 
-    /// ffmpeg samples video frames.
-    fn capability(&self) -> Capability {
-        Capability::VideoFrames
-    }
-
     /// Samples video frames (scene cuts or a fixed interval), scaled to the configured width,
     /// and returns them as image assets with their timestamps.
     fn convert(&self, source: &Path, ctx: &BackendContext<'_>) -> Result<ArtifactBundle> {
@@ -235,7 +220,7 @@ impl Backend for FfmpegFrames {
         };
         let ws = JobWorkspace::new(source, ctx.scratch_parent.as_deref(), &ctx.limits)?;
         std::fs::create_dir(ws.root().join("frames"))?;
-        let mut manifest = Manifest::new(self.id(), ws.source.clone());
+        let mut manifest = BackendManifest::new(self.id(), ws.source.clone());
         let filter = format!(
             "setpts=PTS-STARTPTS,select={select},scale=w='min({},iw)':h=-2,showinfo",
             self.width

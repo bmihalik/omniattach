@@ -5,8 +5,8 @@
 //! its Markdown or transcript output appears.
 
 use crate::backends::{
-    ArtifactBundle, AssetKind, Backend, BackendContext, Capability, Error, Location, Manifest,
-    Result, TextKind, TextUnit, Tool, TranscriptFormat, parse_transcript, workspace::JobWorkspace,
+    ArtifactBundle, AssetKind, Backend, BackendContext, BackendManifest, Error, Location, Result,
+    TextKind, TextUnit, Tool, TranscriptFormat, parse_transcript, workspace::JobWorkspace,
 };
 use std::{ffi::OsString, path::Path};
 
@@ -60,23 +60,12 @@ impl Backend for CustomBackend {
         &self.name
     }
 
-    /// Transcription for transcript outputs, Markdown conversion otherwise.
-    fn capability(&self) -> Capability {
-        match self.output {
-            CustomOutput::TranscriptStdout { .. } | CustomOutput::TranscriptFile { .. } => {
-                Capability::Transcription
-            }
-            CustomOutput::File { .. } => Capability::FileConversion,
-            _ => Capability::MarkdownConversion,
-        }
-    }
-
     /// Runs the configured command in a workspace and reads its output (stdout or a file) as
     /// Markdown or a transcript.
     fn convert(&self, source: &Path, ctx: &BackendContext<'_>) -> Result<ArtifactBundle> {
         let ws = JobWorkspace::new(source, ctx.scratch_parent.as_deref(), &ctx.limits)?;
         std::fs::create_dir(ws.root().join("out"))?;
-        let mut manifest = Manifest::new(self.id(), ws.source.clone());
+        let mut manifest = BackendManifest::new(self.id(), ws.source.clone());
         let mut command = self.tool.command(ws.root());
         for arg in &self.args {
             let value = match arg.as_str() {
@@ -131,7 +120,7 @@ impl Backend for CustomBackend {
 }
 
 /// Adds non-empty Markdown output as the document's text unit.
-fn add_markdown(manifest: &mut Manifest, text: &str) -> Result<()> {
+fn add_markdown(manifest: &mut BackendManifest, text: &str) -> Result<()> {
     if text.trim().is_empty() {
         return Err(Error::InvalidOutput("empty Markdown output".into()));
     }

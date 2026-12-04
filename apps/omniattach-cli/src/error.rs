@@ -74,8 +74,6 @@ impl From<serde_json::Error> for CliError {
 /// Which optional features this binary was built with.
 #[derive(Debug, Serialize)]
 pub struct BuildSupport {
-    /// The conversion facade.
-    pub facade: bool,
     /// In-process document routes (Office, ODF, ebooks, PDF, HTML, XML).
     pub documents: bool,
     /// `pdf-tables --ocr` (pdftoppm and tesseract from PATH).
@@ -92,7 +90,6 @@ impl Default for BuildSupport {
     /// The features this binary was built with.
     fn default() -> Self {
         Self {
-            facade: cfg!(feature = "facade"),
             documents: cfg!(feature = "documents"),
             table_ocr: cfg!(feature = "table-ocr"),
             equation_worker: cfg!(feature = "equation-worker"),

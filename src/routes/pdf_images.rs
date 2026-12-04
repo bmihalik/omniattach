@@ -51,7 +51,7 @@ impl Converter for PdfImageConverter {
             ));
         }
         let options = documents::Options {
-            limits: documents::Limits {
+            limits: crate::Limits {
                 archive_bytes: limits.archive_bytes.min(job.policy().limits.artifact_bytes),
                 archive_entries: limits
                     .archive_entries

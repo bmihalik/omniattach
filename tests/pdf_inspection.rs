@@ -6,6 +6,7 @@
 #![cfg(feature = "documents")]
 
 use lopdf::{Document as Pdf, Object, ObjectId, Stream, dictionary};
+use omniattach::Error;
 use omniattach::documents::*;
 
 const GRID: &str =

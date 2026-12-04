@@ -7,7 +7,6 @@
 use omniattach::*;
 use serde_json::json;
 use std::{
-    path::Path,
     sync::{
         Arc, Mutex,
         atomic::{AtomicUsize, Ordering},
@@ -394,15 +393,15 @@ fn signature_detection_overrides_misleading_extension() {
     assert!(!d.warnings.is_empty());
 }
 
-/// The document adapter stores the result as is under its schema.
+/// A closure converter's payload is kept as is under its schema, without field guessing.
 #[test]
-fn document_adapter_keeps_payload_schema_without_field_guessing() {
+fn closure_payload_keeps_its_schema_without_field_guessing() {
     let (_d, p) = input("a.txt", b"Hi");
-    let adapter = DocumentAdapter::new("my-doc/1", |_: &Path, opts: &serde_json::Value| {
-        Ok::<_, String>(json!({"unknown_document_field":opts}))
-    });
+    let converter = |_: &StagedInput, r: &ConversionRequest, _: &JobContext| {
+        ConversionData::default().payload("my-doc/1", json!({"unknown_document_field": r.options}))
+    };
     let e = OmniAttach::builder()
-        .register(route("docs"), adapter)
+        .register(route("docs"), converter)
         .build()
         .unwrap();
     let b = e
@@ -416,26 +415,6 @@ fn document_adapter_keeps_payload_schema_without_field_guessing() {
         true
     );
     assert!(b.manifest().text.is_empty());
-}
-
-/// Extractor errors are reported.
-#[test]
-fn document_extractor_errors_are_not_swallowed() {
-    let (_d, p) = input("a.txt", b"Hi");
-    let adapter = DocumentAdapter::new("doc", |_: &Path, _: &serde_json::Value| {
-        Err::<serde_json::Value, _>("failed")
-    });
-    let e = OmniAttach::builder()
-        .register(route("docs"), adapter)
-        .build()
-        .unwrap();
-    assert!(matches!(
-        e.convert(
-            &ConversionRequest::new(p, Goal::Extract),
-            &Context::default()
-        ),
-        Err(Error::Converter { .. })
-    ));
 }
 
 /// Converters read a staged copy, and files next to the input are not copied.

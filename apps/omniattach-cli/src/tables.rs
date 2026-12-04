@@ -26,7 +26,7 @@ fn options(args: &PdfTablesArgs) -> Result<omniattach::documents::Options> {
 /// Set the `--max-*` flags on library limits.
 #[cfg(feature = "documents")]
 pub(crate) fn apply_limits(
-    limits: &mut omniattach::documents::Limits,
+    limits: &mut omniattach::Limits,
     flags: &crate::args::LimitArgs,
 ) -> Result<()> {
     let mut value = serde_json::to_value(&*limits)?;

@@ -3,7 +3,7 @@
 
 //! Test that the equation worker route is registered from the environment without running the
 //! worker.
-#![cfg(all(feature = "facade", feature = "documents", feature = "backends"))]
+#![cfg(all(feature = "documents", feature = "backends"))]
 /// With a worker configuration, `capabilities` lists the route without starting the worker.
 #[test]
 fn configured_cli_capabilities_register_without_executing_worker() {

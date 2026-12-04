@@ -10,7 +10,7 @@
 //! Every declared artifact (executable, model files) is hash-checked
 //! before the call. `tools/lfe-formula-bobine` implements the protocol.
 use crate::backends::{CommandSpec, Error, Result, RunOptions, Runner};
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use std::collections::{BTreeMap, BTreeSet};
@@ -23,7 +23,7 @@ use std::time::Duration;
 pub const FORMULA_WORKER_SCHEMA: &str = "omniattach/formula-worker/0.1";
 
 /// How to start a formula worker, read from a JSON file.
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct FormulaWorkerConfig {
     /// Absolute executable followed by its fixed arguments.
@@ -39,10 +39,10 @@ pub struct FormulaWorkerConfig {
 }
 
 /// A file the worker depends on and its expected SHA-256.
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct FormulaWorkerArtifact {
-    /// Path of the file, relative to the worker's directory.
+    /// Absolute path of the file.
     pub path: String,
     /// Expected SHA-256 hash of the file.
     pub sha256: String,

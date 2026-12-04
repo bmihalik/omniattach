@@ -449,7 +449,8 @@ mod samples {
 
 mod conversion {
     use super::*;
-    use omniattach::documents::{BlockKind, Document, Format, extract_as};
+    use omniattach::Format;
+    use omniattach::documents::{BlockKind, Document, extract_as};
 
     /// Converts the generated pages as a document.
     fn convert(pages: &[String], options: &Options) -> Document {

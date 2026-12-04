@@ -2,7 +2,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! Bounded best-effort projection of DRM-free MOBI text through the HTML reader.
-use crate::documents::{Document, Error, Format, Options, Result};
+use crate::Format;
+use crate::documents::{Document, Error, Options, Result};
 
 mod flows;
 

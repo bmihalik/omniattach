@@ -8,7 +8,7 @@ No tools or models are downloaded, no process starts during registration, and no
 
 ## Adapters
 
-| Adapter | Rust type / registry ID | Output | Qualification |
+| Adapter | Rust type / backend id | Output | Qualification |
 |---|---|---|---|
 | Poppler | `Poppler` / `poppler` | Page-located plain text | `pdftotext`, no OCR or Markdown structure inference |
 | Tesseract | `Tesseract` / `tesseract` | Words, pixel boxes, native confidence | Image input, TSV contract; language data must be installed |
@@ -40,7 +40,7 @@ External converters are runtime prerequisites, not Rust build prerequisites. The
 use omniattach::backends::*;
 use std::path::Path;
 
-fn main() -> Result<()> {
+fn main() -> omniattach::Result<()> {
     let runner = ProcessRunner;
     let context = BackendContext::new(&runner);
     let bundle = Poppler::default().convert(Path::new("paper.pdf"), &context)?;
@@ -49,23 +49,26 @@ fn main() -> Result<()> {
 }
 ```
 
-For explicit registry dispatch:
+To route requests to tools, register them on the facade: `OmniAttach::builder().external_tools()` adds the built-in tools, and `register(route, ExternalAdapter::new(backend, runner))` adds any other `Backend`:
 
 ```rust,no_run
-use omniattach::backends::*;
+use omniattach::backends::{FfmpegFrames, ProcessRunner};
+use omniattach::*;
+use std::sync::Arc;
 
 fn main() -> Result<()> {
-    let mut registry = Registry::new();
-    registry.register(Poppler::default())?;
-    registry.register(FfmpegFrames::default())?;
-    let context = BackendContext::new(&ProcessRunner);
-    let bundle = registry.convert("ffmpeg-frames", "video.mp4", &context)?;
+    let route = Route::new("frames", vec![Format::Video], vec![Goal::VideoFrames], ExecutionKind::External);
+    let engine = OmniAttach::builder()
+        .register(route, ExternalAdapter::new(FfmpegFrames::default(), Arc::new(ProcessRunner)))
+        .build()?;
+    let context = Context::default().with_external(true);
+    let bundle = engine.convert(&ConversionRequest::new("video.mp4", Goal::VideoFrames), &context)?;
     bundle.export("new-export-directory")?;
     Ok(())
 }
 ```
 
-`Registry::capabilities()` describes **registered contracts**, not installed tool health. `Tool::probe(args, context)` is an explicit bounded process call. A successful version probe does not establish that codecs, language packs, Office document filters, models or GPU support are usable. Configure absolute executable paths in deployed services; relative executable paths are resolved relative to the job directory, so use a PATH name or an absolute path.
+`OmniAttach::capabilities()` describes **registered routes**, not installed tool health. `Tool::probe(args, context)` is an explicit bounded process call. A successful version probe does not establish that codecs, language packs, Office document filters, models or GPU support are usable. Configure absolute executable paths in deployed services; relative executable paths are resolved relative to the job directory, so use a PATH name or an absolute path.
 
 ### Artifact ownership
 
@@ -81,7 +84,7 @@ All built-ins stage and hash the actual copied input before launching tools. Ren
 use omniattach::backends::*;
 use std::path::Path;
 
-fn main() -> Result<()> {
+fn main() -> omniattach::Result<()> {
     let runner = ProcessRunner;
     let context = BackendContext::new(&runner);
     let frames = FfmpegFrames {
@@ -112,7 +115,7 @@ Audio is normalized from the first audio stream. Speech milliseconds refer to no
 use omniattach::backends::*;
 use std::path::Path;
 
-fn main() -> Result<()> {
+fn main() -> omniattach::Result<()> {
     let backend = CustomBackend {
         name: "my-pdf-markdown".into(),
         tool: Tool::new("/opt/bin/pdf-to-markdown-wrapper"),
@@ -157,7 +160,7 @@ Pass a LibreOffice output to the document parser while the bundle lives:
 use omniattach::backends::*;
 use std::path::Path;
 
-fn main() -> Result<()> {
+fn main() -> omniattach::Result<()> {
     let context = BackendContext::new(&ProcessRunner);
     let converted = LibreOffice::new(OfficeFormat::Docx)
         .convert(Path::new("legacy.doc"), &context)?;
@@ -291,7 +294,7 @@ A branch or tag resolves once to a commit before files are fetched, so revisions
 never mixed; `InstalledModel` exposes the resolved revision and local paths. Select all
 needed shards and external tensor files explicitly. Download support does not imply
 inference support for every Hub architecture; `texteller3_onnx_spec()` and
-`InstalledModel::equation_worker_config_json` cover the TexTeller 3 ONNX worker.
+`InstalledModel::formula_worker_config` (a `FormulaWorkerConfig`, serializable to the worker config JSON) cover the TexTeller 3 ONNX worker.
 
 Storage is the standard Hub layout (`models--OWNER--NAME/{refs,blobs,snapshots}`).
 `ModelStore::from_env` uses `HF_HUB_CACHE`, else the default Hub cache. Offline

@@ -443,7 +443,7 @@ mod external {
             &self,
             s: &backends::CommandSpec,
             _: &backends::RunOptions,
-        ) -> backends::Result<backends::ProcessOutput> {
+        ) -> omniattach::Result<backends::ProcessOutput> {
             self.calls
                 .lock()
                 .unwrap()

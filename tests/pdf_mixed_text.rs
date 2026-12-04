@@ -6,6 +6,7 @@
 #![cfg(feature = "documents")]
 
 use lopdf::{Object, Stream, dictionary};
+use omniattach::Format;
 use omniattach::documents::*;
 
 /// A one-page PDF with `content` and an image that is supported or not.

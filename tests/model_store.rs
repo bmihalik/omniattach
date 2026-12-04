@@ -167,3 +167,52 @@ fn preset_is_a_hub_request_not_a_url_source() {
     assert_eq!(s.revision.len(), 40);
     assert_eq!(s.files.len(), 3);
 }
+
+/// An installed TexTeller model gives a valid worker configuration with every file pinned.
+#[test]
+fn installed_model_gives_a_pinned_formula_worker_config() {
+    let tmp = tempfile::tempdir().unwrap();
+    let names = [
+        "encoder_model.onnx",
+        "decoder_model_merged.onnx",
+        "tokenizer.json",
+    ];
+    let s = HubModelSpec {
+        repo_id: "test/texteller".into(),
+        revision: "main".into(),
+        files: names
+            .iter()
+            .map(|n| HubFile {
+                path: (*n).into(),
+                sha256: Some(format!("{:x}", Sha256::digest(n.as_bytes()))),
+            })
+            .collect(),
+    };
+    let repo = Repo::with_revision(s.repo_id.clone(), RepoType::Model, s.revision.clone());
+    let snapshot = tmp
+        .path()
+        .join(repo.folder_name())
+        .join("snapshots")
+        .join("b".repeat(40));
+    fs::create_dir_all(&snapshot).unwrap();
+    for n in names {
+        fs::write(snapshot.join(n), n).unwrap();
+    }
+    Cache::new(tmp.path().into())
+        .repo(repo)
+        .create_ref(&"b".repeat(40))
+        .unwrap();
+    let model = ModelStore::new(tmp.path())
+        .unwrap()
+        .verify(&s, &ProvisionOptions::default())
+        .unwrap();
+    let (worker, runtime) = (tmp.path().join("worker"), tmp.path().join("libort.so"));
+    fs::write(&worker, b"worker").unwrap();
+    fs::write(&runtime, b"runtime").unwrap();
+    let config = model.formula_worker_config(&worker, &runtime, 64).unwrap();
+    assert_eq!(config.argv.len(), 5);
+    assert_eq!(config.argv[4], "64");
+    assert_eq!(config.artifacts.len(), 5);
+    assert!(config.env.contains_key("ORT_DYLIB_PATH"));
+    assert!(model.formula_worker_config(&worker, &runtime, 0).is_err());
+}

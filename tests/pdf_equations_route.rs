@@ -58,12 +58,12 @@ struct Fake {
 impl Runner for Fake {
     /// Checks the worker call and answers with LaTeX, a malformed reply or a timeout, depending
     /// on the mode.
-    fn run(&self, spec: &CommandSpec, options: &RunOptions) -> backends::Result<ProcessOutput> {
+    fn run(&self, spec: &CommandSpec, options: &RunOptions) -> omniattach::Result<ProcessOutput> {
         self.calls.fetch_add(1, Ordering::SeqCst);
         assert_eq!(options.max_stdout_bytes, 8 * 1024 * 1024);
         assert!(!spec.inherit_env);
         if self.mode == 2 {
-            return Err(backends::Error::Timeout(1));
+            return Err(omniattach::Error::Timeout(1));
         }
         let path = PathBuf::from(spec.args.last().unwrap());
         assert_eq!(spec.args[spec.args.len() - 2], "--request-file");

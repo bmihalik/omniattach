@@ -33,7 +33,7 @@ fn main() -> std::result::Result<(), Box<dyn std::error::Error>> {
     let options = Options::default();
     let mut bytes = Vec::new();
     File::open(input)?
-        .take(options.limits.input_bytes.saturating_add(1) as u64)
+        .take(options.limits.input_bytes.saturating_add(1))
         .read_to_end(&mut bytes)?;
     let doc = omniattach::documents::Pdf::new(input, &bytes, &options).document_with_images()?;
     if list {
@@ -90,7 +90,7 @@ fn main() -> std::result::Result<(), Box<dyn std::error::Error>> {
     let mut recognize = |_: &Block, asset: &ExtractedAsset| {
         model
             .recognize(&output.join(&asset.filename))
-            .map_err(|e| Error::Parse(e.to_string()))
+            .map_err(|e| omniattach::Error::Parse(e.to_string()))
     };
     let result = recognize_image_equations(doc, &selected, &mut recognize, &limits)?;
     write_new(&output.join("document.md"), result.to_markdown().as_bytes())?;

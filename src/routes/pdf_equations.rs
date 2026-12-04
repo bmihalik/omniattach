@@ -84,7 +84,7 @@ impl Converter for EquationConverter {
             ..Default::default()
         };
         let mut data =
-            crate::pdf_images_adapter::PdfImageConverter.convert(input, &base_request, job)?;
+            crate::routes::pdf_images::PdfImageConverter.convert(input, &base_request, job)?;
         let payload = data
             .payloads
             .pop()
@@ -190,7 +190,7 @@ impl Converter for EquationConverter {
             }
         }
         let diagnostic_count = doc.diagnostics.len();
-        let mut recognize = |block: &Block, _: &ExtractedAsset| -> documents::Result<String> {
+        let mut recognize = |block: &Block, _: &ExtractedAsset| -> Result<String> {
             let pred = predictions
                 .get(&block.id)
                 .ok_or_else(|| Error::Parse("worker result unavailable".into()))?;

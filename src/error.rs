@@ -88,9 +88,6 @@ pub enum Error {
     /// An external process ended with an error; its exit code and standard error.
     #[error("process failed ({code:?}): {stderr}")]
     ProcessFailed { code: Option<i32>, stderr: String },
-    /// No backend has this name.
-    #[error("backend not registered: {0}")]
-    UnknownBackend(String),
     /// The operation is not supported on this platform or build.
     #[error("unsupported: {0}")]
     Unsupported(String),

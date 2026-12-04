@@ -5,6 +5,7 @@
 //! [EXPORT_DIR]`, with BACKEND one of poppler, ocr, office-pdf, audio, frames or probe.
 
 use omniattach::backends::*;
+use omniattach::{Error, Result};
 
 /// Runs the chosen backend and prints its manifest, optionally exporting the bundle.
 fn main() -> Result<()> {
@@ -12,23 +13,17 @@ fn main() -> Result<()> {
     if args.len() < 2 {
         return Err(Error::Configuration("usage: convert BACKEND INPUT [EXPORT_DIR]; BACKEND=poppler|ocr|office-pdf|audio|frames|probe".into()));
     }
-    let mut registry = Registry::new();
-    registry.register(Poppler::default())?;
-    registry.register(Tesseract::default())?;
-    registry.register(LibreOffice::new(OfficeFormat::Pdf))?;
-    registry.register(FfmpegAudio::default())?;
-    registry.register(FfmpegFrames::default())?;
-    registry.register(Ffprobe::default())?;
-    let id = match args[0].as_str() {
-        "ocr" => "tesseract",
-        "office-pdf" => "libreoffice",
-        "audio" => "ffmpeg-audio",
-        "frames" => "ffmpeg-frames",
-        "probe" => "ffprobe",
-        other => other,
+    let backend: Box<dyn Backend> = match args[0].as_str() {
+        "poppler" => Box::new(Poppler::default()),
+        "ocr" => Box::new(Tesseract::default()),
+        "office-pdf" => Box::new(LibreOffice::new(OfficeFormat::Pdf)),
+        "audio" => Box::new(FfmpegAudio::default()),
+        "frames" => Box::new(FfmpegFrames::default()),
+        "probe" => Box::new(Ffprobe::default()),
+        other => return Err(Error::Configuration(format!("unknown backend {other}"))),
     };
     let ctx = BackendContext::new(&ProcessRunner);
-    let result = registry.convert(id, &args[1], &ctx)?;
+    let result = backend.convert(std::path::Path::new(&args[1]), &ctx)?;
     if let Some(export) = args.get(2) {
         result.export(export)?;
     }

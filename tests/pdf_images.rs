@@ -11,6 +11,7 @@ use lopdf::{
     dictionary,
 };
 use omniattach::documents::*;
+use omniattach::{Error, Format};
 use sha2::{Digest, Sha256};
 
 /// The bytes of the small test JPEG.

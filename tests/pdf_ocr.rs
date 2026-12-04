@@ -5,6 +5,7 @@
 #![cfg(feature = "documents")]
 
 use omniattach::documents::*;
+use omniattach::{Error, Format, Result};
 use std::sync::Arc;
 
 /// A one-page PDF with a bookmark outline and no text.

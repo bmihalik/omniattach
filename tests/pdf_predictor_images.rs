@@ -5,6 +5,7 @@
 #![cfg(feature = "documents")]
 
 use lopdf::{Object, Stream, dictionary};
+use omniattach::Format;
 use omniattach::documents::*;
 use std::io::Cursor;
 

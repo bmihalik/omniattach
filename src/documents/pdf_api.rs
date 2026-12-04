@@ -3,13 +3,14 @@
 
 //! [`Pdf`]: one entry point for everything the parsers can read from a PDF file.
 
+use crate::Format;
 use crate::documents::pdf_equations::{
     EquationDocument, EquationLimits, EquationRecognizer, PdfEquationScan,
 };
 use crate::documents::pdf_tables::{
     PdfTableConversion, PdfTableDiscovery, PdfTableJoin, PdfTableSet, ocr::PdfTableOcrPage,
 };
-use crate::documents::{Document, Format, Options, PdfInspection, Result};
+use crate::documents::{Document, Options, PdfInspection, Result};
 
 /// A PDF file in memory with the options used to read it.
 ///
@@ -23,7 +24,7 @@ use crate::documents::{Document, Format, Options, PdfInspection, Result};
 /// let pdf = Pdf::new("paper.pdf", &bytes, &options);
 /// let tables = pdf.tables(None, &Default::default())?;
 /// let equations = pdf.equations(Some(1))?;
-/// # Ok::<(), omniattach::documents::Error>(())
+/// # Ok::<(), omniattach::Error>(())
 /// ```
 #[derive(Clone, Copy)]
 pub struct Pdf<'a> {

@@ -361,7 +361,8 @@ q 300 0 0 200 100 300 cm /Im Do Q
 /// where the image was drawn; an image drawn elsewhere too stays an asset.
 #[test]
 fn conversion_recognizes_image_equations() {
-    use omniattach::documents::{BlockKind, Format, PdfFormula, extract_as};
+    use omniattach::Format;
+    use omniattach::documents::{BlockKind, PdfFormula, extract_as};
     use std::sync::{Arc, Mutex};
     let content = "\
 BT /F1 10 Tf 1 0 0 1 72 700 Tm (This paragraph explains the following equation in plain words.) Tj ET
@@ -579,7 +580,8 @@ fn browser_mathml_rendering() {
 /// math is `$...$` in Markdown and plain text elsewhere.
 #[test]
 fn conversion_writes_display_equations_as_latex() {
-    use omniattach::documents::{BlockKind, Format, extract_as};
+    use omniattach::Format;
+    use omniattach::documents::{BlockKind, extract_as};
     let doc = extract_as("math.pdf", &pdf(DISPLAY), Format::Pdf, &Options::default()).unwrap();
     let markdown = doc.to_markdown();
     assert!(
@@ -638,7 +640,8 @@ fn conversion_writes_display_equations_as_latex() {
 /// it the LaTeX is written as is. De-hyphenation keeps the span on its text.
 #[test]
 fn inline_math_markdown_escapes_the_prose_around_it() {
-    use omniattach::documents::{Format, extract_as};
+    use omniattach::Format;
+    use omniattach::documents::extract_as;
     let content = "\
 BT /F1 10 Tf 1 0 0 1 72 500 Tm (It costs $5 per item_a; let ) Tj ET
 BT /F2 10 Tf 1 0 0 1 199 500 Tm (x) Tj ET

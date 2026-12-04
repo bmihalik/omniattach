@@ -18,13 +18,13 @@ flowchart TD
     Request[ConversionRequest: file + goal + options] --> Stage[Private staged source + SHA-256]
     Stage --> Detect[Conservative prefix/extension detection]
     Detect --> Plan[Explicit format/goal route resolution]
-    Registry[Immutable registered contracts] --> Plan
+    Routes[Immutable registered routes] --> Plan
     Policy[External permission + byte budgets + cancellation] --> Plan
     Plan --> Decision{Exactly one permitted route?}
     Decision -->|No| Error[Typed error; no fallback]
     Decision -->|Yes| Converter[Converter trait]
     Converter --> Text[Portable text]
-    Converter --> Docs[DocumentAdapter: documents module]
+    Converter --> Docs[Documents route: documents module]
     Converter --> External[Optional ExternalAdapter: backends module]
     Converter --> Pipeline[ArtifactPipeline: explicit intermediate]
     Docs --> Payload[Namespaced original schema payload]
@@ -41,18 +41,18 @@ flowchart TD
 sequenceDiagram
     participant Caller
     participant Facade
-    participant Registry
+    participant Routes
     participant Converter
     participant Scratch
     Caller->>Facade: convert(request, context)
     Facade->>Scratch: stage source and hash copied bytes
-    Facade->>Registry: format + goal + explicit optional route
+    Facade->>Routes: format + goal + explicit optional route
     alt Zero or ambiguous eligible routes
-        Registry-->>Facade: typed selection error
+        Routes-->>Facade: typed selection error
         Facade->>Scratch: drop temporary workspace
         Facade-->>Caller: error, no fallback
     else Unique allowed route
-        Registry-->>Facade: configured converter
+        Routes-->>Facade: configured converter
         Facade->>Converter: staged input + options + job context
         Converter-->>Facade: original payloads + text + declared artifacts
         Facade->>Scratch: validate output paths/count/bytes
@@ -82,6 +82,8 @@ flowchart LR
 The facade envelope version is `omniattach/facade/0.1`. It holds source identity, route/goal/format, elapsed time, warnings, text fragments, payloads and owned artifact descriptors. Payloads keep their producer's own schema (for example the canonical document, `omniattach/pdf-equations/0.1` or `omniattach/pipeline/0.1`); the facade does not translate them.
 
 `omniattach::documents` and `omniattach::backends` are modules behind the `documents` and `backends` features. The facade owns the route, policy and progress contracts; `omniattach::model_store` holds model provisioning and its progress types.
+
+Shared types have one path, at the crate root: `Error`/`Result`, `Limits`, `Format` (with `from_name`, `from_extension`, `detect` and `FromStr`), `Goal` (`FromStr`) and `CancellationToken`. The modules do not re-export them. A converter is any `Converter` implementation, closures included; an external tool is a `backends::Backend` registered through `ExternalAdapter`. The built-in routes live in `src/routes/` (portable text, documents, PDF images and equations, external tools, layout converters) and are added with builder methods.
 
 A converter is configured once and must be Send + Sync. The facade engine is immutable after build, so multiple caller-controlled threads can share an engine. Every conversion has its own temporary directory. Concurrency scheduling, model loading, GPU access, backpressure, retry and task persistence remain caller/backend responsibilities.
 
@@ -126,8 +128,7 @@ The API: FallbackPolicy, FallbackCandidate, FallbackAcceptance, FallbackRetry, F
 
 ```mermaid
 flowchart LR
-    Caller[Caller / orchestrator] --> Registry[Explicit backend registry]
-    Registry --> Backend[Configured Backend]
+    Caller[Caller or facade ExternalAdapter route] --> Backend[Configured Backend]
     Backend --> Stage[JobWorkspace: private source copy + hash]
     Stage --> Spec[Tool / literal CommandSpec]
     Spec --> Runner[Injectable Runner]
@@ -136,7 +137,7 @@ flowchart LR
     Process --> Files[Scratch artifacts]
     Pipes --> Parse[Contract parser]
     Files --> Validate[Containment + size + signature checks]
-    Parse --> Manifest[Manifest: source + text + locations + diagnostics]
+    Parse --> Manifest[BackendManifest: source + text + locations + diagnostics]
     Validate --> Manifest
     Manifest --> Bundle[ArtifactBundle owns workspace]
     Bundle --> Export[Explicit export]
@@ -205,7 +206,7 @@ flowchart TD
     Plan --> Engine
     Convert --> Engine
     Engine --> Facade[Production FacadeEngine]
-    Engine --> Inspect[No-facade InspectionOnlyEngine]
+    Engine --> Inspect[InspectionOnlyEngine for inspection commands]
     Facade --> Actual[omniattach library]
     Actual --> Bundle[Bundle owns scratch data]
     Bundle --> Export[Export to new durable directory]
@@ -240,8 +241,8 @@ sequenceDiagram
 
 ### Boundaries
 
-`args.rs` owns argv. `service.rs` owns request building, dispatch and the Engine interface. `facade.rs` is the only bridge to the `omniattach` facade. `tables.rs` implements the `pdf-tables`, `pdf-table`, `pdf-tables-all` and `pdf-equations` commands through the facade's documents re-export. `probe.rs`/`xml.rs` provide inspection without conversion. `error.rs` maps errors to stable codes and exit codes. `runtime.rs` holds the cancellation state; `main.rs`, not the library, installs signal handling.
+`args.rs` owns argv. `service.rs` owns request building, dispatch and the Engine interface. `facade.rs` is the only bridge to the `omniattach` facade. `tables.rs` implements the `pdf-tables`, `pdf-table`, `pdf-tables-all` and `pdf-equations` commands with `omniattach::documents`. `probe.rs` (the library's `detect_prefix`) and `xml.rs` provide inspection without conversion. `error.rs` maps errors to stable codes and exit codes. `runtime.rs` holds the cancellation state; `main.rs`, not the library, installs signal handling.
 
-Only the facade converts files; the CLI has no conversion code of its own. Inspection-only builds (no `facade` feature) advertise `conversion_enabled: false`. The default features enable the facade.
+Only the facade converts files; the CLI has no conversion code of its own. The `omniattach` library is always linked; without default features only the portable text/Markdown route is registered. The `Engine` trait lets tests replace the facade with doubles.
 
 The capability output describes registered contracts, never installed tool health. Registering external contracts is separate from conversion permission. XML path statistics use their own CLI schema (`omniattach-cli/xml-probe/0.1`).

@@ -5,33 +5,8 @@
 //! cancellation) and a Unix runner that kills the whole process group on timeout or
 //! cancellation.
 
-use crate::backends::{Error, Result};
-use std::{
-    collections::BTreeMap,
-    ffi::OsString,
-    path::PathBuf,
-    sync::{
-        Arc,
-        atomic::{AtomicBool, Ordering},
-    },
-    time::Duration,
-};
-
-/// A shared flag that asks running processes to stop.
-#[derive(Debug, Clone, Default)]
-pub struct CancellationToken(Arc<AtomicBool>);
-
-impl CancellationToken {
-    /// Requests cancellation; running and future commands stop.
-    pub fn cancel(&self) {
-        self.0.store(true, Ordering::SeqCst);
-    }
-
-    /// True once cancellation was requested.
-    pub fn is_cancelled(&self) -> bool {
-        self.0.load(Ordering::SeqCst)
-    }
-}
+use crate::{CancellationToken, Error, Result};
+use std::{collections::BTreeMap, ffi::OsString, path::PathBuf, time::Duration};
 
 /// Limits for running an external process.
 #[derive(Debug, Clone)]

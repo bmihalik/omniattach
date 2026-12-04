@@ -2,9 +2,12 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! Hugging Face Hub is the only provisioning source. Inference paths stay local.
-pub use crate::model_progress::{ModelProgressEvent, ModelProgressObserver, ModelProvisionStage};
-use crate::{Error, Result, backends::CancellationToken};
+mod progress;
+
+use crate::backends::{FormulaWorkerArtifact, FormulaWorkerConfig};
+use crate::{CancellationToken, Error, Result};
 use hf_hub::{Cache, Repo, RepoType, api::tokio::ApiBuilder};
+pub use progress::{ModelProgressEvent, ModelProgressObserver, ModelProvisionStage};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::{
@@ -141,15 +144,15 @@ impl InstalledModel {
         Ok(self.directory.join(name))
     }
 
-    /// A formula worker configuration (worker script, runtime, model files, token limit) for
-    /// this installed TexTeller model.
-    #[cfg(feature = "documents")]
-    pub fn equation_worker_config_json(
+    /// The formula worker configuration for this installed TexTeller 3 ONNX model: `worker`
+    /// runs with the encoder, decoder and tokenizer files and `max_tokens` (1..=512), with
+    /// `ORT_DYLIB_PATH=runtime`; the worker, runtime and model files are pinned by SHA-256.
+    pub fn formula_worker_config(
         &self,
         worker: &Path,
         runtime: &Path,
         max_tokens: usize,
-    ) -> Result<serde_json::Value> {
+    ) -> Result<FormulaWorkerConfig> {
         if !(1..=512).contains(&max_tokens) {
             return Err(Error::Configuration("max_tokens must be 1..=512".into()));
         }
@@ -157,22 +160,40 @@ impl InstalledModel {
         let start = Instant::now();
         let worker = worker.canonicalize()?;
         let runtime = runtime.canonicalize()?;
+        let text = |path: &Path| path.to_string_lossy().into_owned();
         let mut artifacts = Vec::new();
         for path in [&worker, &runtime] {
-            let (hash, _) = hash_file(path, u64::MAX, &opts, start)?;
-            artifacts.push(serde_json::json!({"path":path,"sha256":hash}));
+            let (sha256, _) = hash_file(path, u64::MAX, &opts, start)?;
+            artifacts.push(FormulaWorkerArtifact {
+                path: text(path),
+                sha256,
+            });
         }
         for file in &self.files {
             let path = self.file(&file.path)?;
-            let (hash, _) = hash_file(&path, opts.max_file_bytes, &opts, start)?;
-            if hash != file.sha256 {
+            let (sha256, _) = hash_file(&path, opts.max_file_bytes, &opts, start)?;
+            if sha256 != file.sha256 {
                 return Err(Error::InvalidOutput("cached Hub artifact changed".into()));
             }
-            artifacts.push(serde_json::json!({"path":path,"sha256":hash}));
+            artifacts.push(FormulaWorkerArtifact {
+                path: text(&path),
+                sha256,
+            });
         }
-        Ok(
-            serde_json::json!({"argv":[worker,self.file("encoder_model.onnx")?,self.file("decoder_model_merged.onnx")?,self.file("tokenizer.json")?,max_tokens.to_string()],"env":{"ORT_DYLIB_PATH":runtime},"timeout_ms":600000,"artifacts":artifacts}),
-        )
+        let config = FormulaWorkerConfig {
+            argv: vec![
+                text(&worker),
+                text(&self.file("encoder_model.onnx")?),
+                text(&self.file("decoder_model_merged.onnx")?),
+                text(&self.file("tokenizer.json")?),
+                max_tokens.to_string(),
+            ],
+            env: [("ORT_DYLIB_PATH".to_string(), text(&runtime))].into(),
+            timeout_ms: 600_000,
+            artifacts,
+        };
+        config.validate()?;
+        Ok(config)
     }
 }
 
@@ -349,7 +370,7 @@ async fn guarded<T>(
     index: Option<usize>,
     done: u64,
     prior_sizes: u64,
-    progress: Option<&crate::model_progress::HubProgress>,
+    progress: Option<&progress::HubProgress>,
 ) -> Result<T> {
     tokio::pin!(future);
     loop {
@@ -686,7 +707,7 @@ impl ModelStore {
                 None,
                 None,
             );
-            let progress = crate::model_progress::HubProgress::default();
+            let progress = progress::HubProgress::default();
             let path = guarded(
                 async {
                     repo.download_with_progress(&file.path, progress.clone())

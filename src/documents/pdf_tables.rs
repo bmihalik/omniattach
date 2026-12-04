@@ -58,7 +58,7 @@ pub const TABLE_SCHEMA: &str = "omniattach/pdf-table/0.1";
 /// Output schema of [`PdfTableDiscovery`].
 pub const DISCOVERY_SCHEMA: &str = "omniattach/pdf-table-discovery/0.2";
 
-/// Hard engine caps, applied in addition to the configurable [`crate::documents::Limits`].
+/// Hard engine caps, applied in addition to the configurable [`crate::Limits`].
 const MAX_BOUNDARIES: usize = 257;
 
 const MAX_CELLS: usize = 16_384;

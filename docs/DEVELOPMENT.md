@@ -37,7 +37,6 @@ Default CLI features enable document, PDF, EPUB, MOBI and experimental AZW3 rout
 
 | Package | Feature | Meaning |
 |---|---|---|
-| CLI | facade | Conversion facade, default |
 | CLI | documents | Document routes including ebooks and PDF elements, default |
 | CLI | table-ocr | `pdf-tables --ocr` / `pdf-table --ocr` through Tesseract, default |
 | CLI | equation-worker | `pdf-equations --recognize-images` formula worker, default |
@@ -75,7 +74,7 @@ cargo test -p omniattach --features backends        # tool adapters
 cargo test -p omniattach --all-features             # everything
 cargo test -p omniattach-cli                        # CLI, default features
 cargo test -p omniattach-cli --all-features         # CLI with external routes
-cargo test -p omniattach-cli --no-default-features  # inspection-only CLI
+cargo test -p omniattach-cli --no-default-features  # CLI with the portable route only
 ```
 
 Each library test file is gated by the feature it needs. `module_boundaries` checks that the `documents` module has no process, network or backend code.
@@ -127,12 +126,9 @@ Contract tests use injected runners for LibreOffice expected-output failure/succ
 
 Process tests execute real local Unix programs to check argument literalness, dual-stream capture, failures/missing tools, pipe-byte caps, cancellation before/during execution, timeout with inherited pipes, descendant cleanup, strict UTF-8 and environment overrides. Shell is used **only as an explicitly selected test program**, not by production adapter command construction.
 
-Artifact tests verify private lifetime/cleanup, source staging, export without source leakage, input/individual/total output limits, relative path enforcement, symlink rejection, final size validation, registry duplicate handling and explicit selection. This is regression coverage, not proof of hostile input isolation.
+Artifact tests verify private lifetime/cleanup, source staging, export without source leakage, input/individual/total output limits, relative path enforcement, symlink rejection, final size validation and route-level permission checks. This is regression coverage, not proof of hostile input isolation.
 
 ### CLI
-
-The inspection-only build (no `facade` feature) checks that conversion commands
-fail with an explicit error and `capabilities` reports `conversion_enabled: false`.
 
 Coverage includes commands, help and version, compact and pretty JSON, stderr
 errors, output modes, option limits and forwarding, destination refusal, path

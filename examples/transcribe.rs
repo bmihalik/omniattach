@@ -5,6 +5,7 @@
 //! [LANGUAGE] [EXPORT_DIR]`.
 
 use omniattach::backends::*;
+use omniattach::{Error, Result};
 
 /// Transcribes the input and prints the manifest JSON, optionally exporting the bundle.
 fn main() -> Result<()> {

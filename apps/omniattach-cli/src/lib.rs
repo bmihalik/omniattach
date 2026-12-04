@@ -3,8 +3,8 @@
 
 //! Machine-friendly command-line boundary for the omniattach workspace.
 //!
-//! `probe` and `xml-probe` work without the conversion facade. The default build converts
-//! through the `omniattach` library; a build without the `facade` feature is inspection-only.
+//! Converts through the `omniattach` library. Without default features only the portable
+//! text/Markdown route and the inspection commands are available.
 //!
 //! ```
 //! use clap::Parser;
@@ -16,7 +16,6 @@ pub mod args;
 
 pub mod error;
 
-#[cfg(feature = "facade")]
 pub mod facade;
 
 pub mod probe;

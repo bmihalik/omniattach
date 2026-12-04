@@ -125,7 +125,7 @@ pub struct Invocation {
 
 /// The full result of one backend run.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
-pub struct Manifest {
+pub struct BackendManifest {
     /// Version of the manifest format.
     pub schema_version: String,
     /// Name of the backend.
@@ -144,7 +144,7 @@ pub struct Manifest {
     pub metadata: serde_json::Value,
 }
 
-impl Manifest {
+impl BackendManifest {
     /// An empty manifest for `backend` and `source`.
     pub fn new(backend: &str, source: Source) -> Self {
         Self {

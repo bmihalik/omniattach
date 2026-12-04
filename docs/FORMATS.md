@@ -23,7 +23,7 @@ omniattach = { version = "0.5.0", features = ["documents"] }
 
 ```rust,no_run
 use omniattach::documents::{extract, Options};
-fn main() -> omniattach::documents::Result<()> {
+fn main() -> omniattach::Result<()> {
     let doc = extract("notes.md", &Options::default())?;
     println!("{}", doc.to_markdown());
     for diagnostic in &doc.diagnostics {
@@ -33,7 +33,7 @@ fn main() -> omniattach::documents::Result<()> {
 }
 ```
 
-Use `extract_bytes` for named byte buffers and `extract_as` with an explicit `Format` for renamed input. XML needs a mapping in `Options::xml_table`. For PDF tables, equations, images and raw elements, read the file with `read_file` and use the `Pdf` handle: `Pdf::new(name, &bytes, &options)` then `inspect()`, `table_candidates(page)`, `table(page, candidate)`, `tables(pages, &join)`, `equations(page)`, `document_with_images()` or `document_with_equations(...)`. detect_format uses filename extensions; individual adapters validate content. Unsupported formats or disabled features return errors, without silently switching to another backend.
+Use `extract_bytes` for named byte buffers and `extract_as` with an explicit `omniattach::Format` for renamed input (`documents::supports(format)` tells which formats the parsers read). XML needs a mapping in `Options::xml_table`. For PDF tables, equations, images and raw elements, read the file with `read_file` and use the `Pdf` handle: `Pdf::new(name, &bytes, &options)` then `inspect()`, `table_candidates(page)`, `table(page, candidate)`, `tables(pages, &join)`, `equations(page)`, `document_with_images()` or `document_with_equations(...)`. `extract` and `extract_bytes` take the format from the file name (`Format::from_name`); each parser validates the content. Unsupported formats or disabled features return errors, without silently switching to another backend.
 
 Document::to_json retains the canonical model, Document::to_text renders text and table rows, and Table::to_csv exports one table. The library does not write sidecars; callers or the CLI choose exports.
 

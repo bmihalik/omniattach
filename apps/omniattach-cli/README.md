@@ -10,7 +10,7 @@ cargo build -p omniattach-cli --release
 cargo build -p omniattach-cli --release --features full
 ```
 
-Default features include the facade and documents, including Office, PDF, EPUB, MOBI and experimental AZW3. External binaries are runtime requirements only for routes that invoke them. See [docs/DEVELOPMENT.md](../../docs/DEVELOPMENT.md).
+The CLI always links the `omniattach` library. Default features add the document parsers: Office, PDF, EPUB, MOBI and experimental AZW3. External binaries are runtime requirements only for routes that invoke them. See [docs/DEVELOPMENT.md](../../docs/DEVELOPMENT.md).
 
 ## Commands
 

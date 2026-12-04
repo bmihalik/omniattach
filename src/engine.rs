@@ -146,7 +146,7 @@ impl OmniAttachBuilder {
 
     /// Adds the portable text routes: exact plain text and Markdown, no external tools.
     pub fn portable(self) -> Self {
-        crate::portable::register(self)
+        crate::routes::portable::register(self)
     }
 
     /// Runs the external tools of all built-in routes through `runner` instead of local

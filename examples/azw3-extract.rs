@@ -2,7 +2,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! Experimental AZW3 projection using the shared library extraction path.
-use omniattach::documents::{Format, Options, extract_as};
+use omniattach::Format;
+use omniattach::documents::{Options, extract_as};
 use std::{fs::File, io::Read};
 
 /// Extracts an AZW3 book and prints it as JSON, Markdown or text.

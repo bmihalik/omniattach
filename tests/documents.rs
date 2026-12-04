@@ -6,6 +6,7 @@
 #![cfg(feature = "documents")]
 
 use omniattach::documents::*;
+use omniattach::{Error, Result};
 
 /// Reads XML bytes as one table with `spec` as the mapping.
 fn extract_xml_table(

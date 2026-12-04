@@ -1,8 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Bela Istvan MIHALIK
 // SPDX-License-Identifier: Apache-2.0
 
-//! CLI tests that convert through the `omniattach` facade (`facade` feature).
-#![cfg(feature = "facade")]
+//! CLI tests that convert through the `omniattach` facade.
 use serde_json::Value;
 use std::process::Command;
 
@@ -46,6 +45,7 @@ fn actual_facade_markdown_conversion_exports_before_json_is_printed() {
 }
 
 /// An Office file is planned on the documents route.
+#[cfg(feature = "documents")]
 #[test]
 fn actual_facade_routes_office_zip_to_documents_at_plan() {
     let d = tempfile::tempdir().unwrap();
@@ -60,6 +60,7 @@ fn actual_facade_routes_office_zip_to_documents_at_plan() {
 }
 
 /// A broken Office package fails and exports nothing.
+#[cfg(feature = "documents")]
 #[test]
 fn actual_facade_malformed_office_package_fails_without_export() {
     let d = tempfile::tempdir().unwrap();
@@ -81,6 +82,7 @@ fn actual_facade_malformed_office_package_fails_without_export() {
 }
 
 /// XML without a mapping fails and the message names `--xml-mapping`.
+#[cfg(feature = "documents")]
 #[test]
 fn xml_without_mapping_fails_with_clear_invalid_argument() {
     let d = tempfile::tempdir().unwrap();
@@ -106,6 +108,7 @@ fn xml_without_mapping_fails_with_clear_invalid_argument() {
 }
 
 /// The tables goal exports CSV tables.
+#[cfg(feature = "documents")]
 #[test]
 fn csv_tables_goal_exports_table_csv_through_documents_route() {
     let d = tempfile::tempdir().unwrap();

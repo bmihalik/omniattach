@@ -7,6 +7,7 @@
 #![cfg(feature = "backends")]
 
 use omniattach::backends::*;
+use omniattach::{Error, Limits, Result};
 use std::{path::Path, time::Duration};
 
 /// A runner that answers every command with the given closure.
@@ -111,7 +112,7 @@ fn artifact_bundle_owns_lifetime_and_exports_only_declared_artifacts() {
     assert!(dest.join("manifest.json").is_file());
     assert!(result.export(&dest).is_err());
     let json = result.manifest.to_json().unwrap();
-    let manifest: Manifest = serde_json::from_str(&json).unwrap();
+    let manifest: BackendManifest = serde_json::from_str(&json).unwrap();
     assert_eq!(manifest, result.manifest);
     drop(result);
     assert!(!root.exists());
@@ -310,23 +311,6 @@ fn whisper_cpp_command_contract_is_explicit() {
     assert_eq!(result.manifest.assets.len(), 2);
 }
 
-/// Registering a backend runs no tool; duplicate ids are rejected.
-#[test]
-fn registry_is_explicit_and_registration_has_no_tool_side_effect() {
-    let mut registry = Registry::new();
-    registry.register(Poppler::default()).unwrap();
-    assert!(registry.register(Poppler::default()).is_err());
-    assert_eq!(
-        registry.capabilities(),
-        vec![("poppler", Capability::PdfText)]
-    );
-    let fake = Fake(|_: &CommandSpec| panic!("unknown backend must not invoke runner"));
-    assert!(matches!(
-        registry.convert("absent", "missing", &BackendContext::new(&fake)),
-        Err(Error::UnknownBackend(_))
-    ));
-}
-
 /// An invalid frame sampling setup fails before ffmpeg runs.
 #[test]
 fn invalid_frame_configuration_fails_before_execution() {
@@ -353,7 +337,7 @@ fn third_party_backend_can_create_and_finish_its_own_workspace() {
     let limits = Limits::default();
     let job = JobWorkspace::new(&source, None, &limits).unwrap();
     std::fs::write(job.root().join("result.txt"), b"external adapter").unwrap();
-    let mut manifest = Manifest::new("third-party", job.source.clone());
+    let mut manifest = BackendManifest::new("third-party", job.source.clone());
     manifest.assets.push(
         job.asset(
             "result.txt",
@@ -376,7 +360,7 @@ fn final_manifest_validation_rejects_forged_sizes_and_duplicate_paths() {
     for duplicate in [false, true] {
         let job = JobWorkspace::new(&source, None, &limits).unwrap();
         std::fs::write(job.root().join("result.txt"), b"result").unwrap();
-        let mut manifest = Manifest::new("external", job.source.clone());
+        let mut manifest = BackendManifest::new("external", job.source.clone());
         let mut asset = job
             .asset(
                 "result.txt",
@@ -468,7 +452,7 @@ fn total_artifact_budget_counts_all_declared_files() {
         ..Default::default()
     };
     let job = JobWorkspace::new(&source, None, &limits).unwrap();
-    let mut manifest = Manifest::new("test", job.source.clone());
+    let mut manifest = BackendManifest::new("test", job.source.clone());
     for path in ["a", "b"] {
         std::fs::write(job.root().join(path), b"123").unwrap();
         manifest.assets.push(

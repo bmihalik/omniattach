@@ -7,7 +7,7 @@
 use crate::documents::xml::XmlTableSpec;
 use std::sync::Arc;
 
-pub use crate::Limits;
+use crate::Limits;
 
 /// When PDF tables on consecutive pages are joined (`pdf_tables`,
 /// `pdf-tables-all` and PDF conversion). The defaults are tuned on

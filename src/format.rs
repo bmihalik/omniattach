@@ -23,6 +23,8 @@ const CFBF_STREAMS: [(&str, Format); 3] = [
 pub enum Format {
     /// Plain text.
     Text,
+    /// Source code (shown as a code block by the document parsers).
+    Code,
     /// Markdown.
     Markdown,
     /// HTML.
@@ -78,6 +80,20 @@ pub enum Format {
 }
 
 impl Format {
+    /// The format a file name suggests: well-known build files (`Makefile`, `Dockerfile`,
+    /// `CMakeLists.txt`) are code, otherwise the extension decides.
+    pub fn from_name(name: &str) -> Self {
+        let path = Path::new(name);
+        let file = path.file_name().and_then(|s| s.to_str()).unwrap_or(name);
+        if matches!(
+            file.to_ascii_lowercase().as_str(),
+            "makefile" | "dockerfile" | "cmakelists.txt"
+        ) {
+            return Self::Code;
+        }
+        Self::from_extension(path.extension().and_then(|s| s.to_str()).unwrap_or(""))
+    }
+
     /// The format an extension suggests (`.docx`, `.pdf`, ...), or `Unknown`.
     pub fn from_extension(extension: &str) -> Self {
         match extension
@@ -85,10 +101,13 @@ impl Format {
             .to_ascii_lowercase()
             .as_str()
         {
-            "txt" | "log" | "rst" | "rs" | "py" | "c" | "h" | "cpp" | "sh" | "toml" | "yaml"
-            | "yml" => Self::Text,
+            "txt" | "log" | "rst" | "ini" | "cfg" | "conf" | "toml" | "yaml" | "yml" => Self::Text,
+            "rs" | "py" | "js" | "ts" | "tsx" | "jsx" | "c" | "h" | "cpp" | "hpp" | "go"
+            | "java" | "sh" | "sql" | "rb" | "cs" | "swift" | "kt" | "r" | "jl" | "lua" => {
+                Self::Code
+            }
             "md" | "markdown" | "mdown" => Self::Markdown,
-            "html" | "htm" => Self::Html,
+            "html" | "htm" | "xhtml" => Self::Html,
             "xml" => Self::Xml,
             "csv" => Self::Csv,
             "tsv" => Self::Tsv,
@@ -97,7 +116,7 @@ impl Format {
             "pdf" => Self::Pdf,
             "docx" => Self::Docx,
             "pptx" => Self::Pptx,
-            "xlsx" => Self::Xlsx,
+            "xlsx" | "xlsm" | "xlsb" => Self::Xlsx,
             "odt" => Self::Odt,
             "odp" => Self::Odp,
             "ods" => Self::Ods,
@@ -261,6 +280,16 @@ pub fn detect_prefix(bytes: &[u8], extension: &str) -> Detection {
         basis,
         extension_hint: hint,
         warnings,
+    }
+}
+
+/// Parses a format name as written in JSON (`json_lines`); `-` may replace `_`.
+impl std::str::FromStr for Format {
+    type Err = crate::Error;
+
+    fn from_str(name: &str) -> Result<Self> {
+        serde_json::from_value(serde_json::Value::String(name.replace('-', "_")))
+            .map_err(|_| crate::Error::Configuration(format!("unknown format {name}")))
     }
 }
 

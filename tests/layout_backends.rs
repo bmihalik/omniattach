@@ -29,7 +29,7 @@ impl backends::Runner for Fixture {
         &self,
         spec: &backends::CommandSpec,
         options: &backends::RunOptions,
-    ) -> backends::Result<backends::ProcessOutput> {
+    ) -> omniattach::Result<backends::ProcessOutput> {
         assert!(!options.cancellation.is_cancelled());
         self.calls.fetch_add(1, Ordering::SeqCst);
         let root = if self.marker {

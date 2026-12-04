@@ -5,10 +5,8 @@
 //! element names.
 
 /// Inspects the PDF and prints the report or the naming plan as JSON.
-fn main() -> omniattach::documents::Result<()> {
-    let usage = || {
-        omniattach::documents::Error::InvalidInput("usage: pdf-inspect [--names] INPUT.pdf".into())
-    };
+fn main() -> omniattach::Result<()> {
+    let usage = || omniattach::Error::InvalidInput("usage: pdf-inspect [--names] INPUT.pdf".into());
     let mut args = std::env::args().skip(1);
     let first = args.next().ok_or_else(usage)?;
     let names = first == "--names";

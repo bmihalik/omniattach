@@ -1,11 +1,11 @@
 // SPDX-FileCopyrightText: 2026 Bela Istvan MIHALIK
 // SPDX-License-Identifier: Apache-2.0
 
-//! The backend trait, the context passed to backend runs, the backend registry and the `Tool`
-//! description of an external program.
+//! The backend trait, the context passed to backend runs and the `Tool` description of an
+//! external program. Backends are registered as facade routes; see `ExternalAdapter`.
 
 use crate::backends::{
-    ArtifactBundle, CommandSpec, Error, Invocation, Limits, Manifest, ProcessOutput, Result,
+    ArtifactBundle, BackendManifest, CommandSpec, Invocation, Limits, ProcessOutput, Result,
     RunOptions, Runner,
 };
 use std::{
@@ -41,7 +41,11 @@ impl<'a> BackendContext<'a> {
 
     /// Runs a command and records the invocation (program, duration, exit status) in the
     /// manifest.
-    pub(crate) fn run(&self, spec: &CommandSpec, manifest: &mut Manifest) -> Result<ProcessOutput> {
+    pub(crate) fn run(
+        &self,
+        spec: &CommandSpec,
+        manifest: &mut BackendManifest,
+    ) -> Result<ProcessOutput> {
         let output = self.runner.run(spec, &self.run_options)?;
         manifest.invocations.push(Invocation {
             program: spec.program.to_string_lossy().into_owned(),
@@ -54,87 +58,14 @@ impl<'a> BackendContext<'a> {
     }
 }
 
-/// What a backend can do.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum Capability {
-    /// Extract text from PDF files.
-    PdfText,
-    /// Recognize text in images.
-    Ocr,
-    /// Convert office files.
-    OfficeConversion,
-    /// Extract audio.
-    Audio,
-    /// Transcribe speech.
-    Transcription,
-    /// Extract video frames.
-    VideoFrames,
-    /// Read media file details.
-    MediaProbe,
-    /// Convert files to Markdown.
-    MarkdownConversion,
-    /// Convert files to another format.
-    FileConversion,
-}
-
-/// Backend-specific configuration is held by the concrete backend instance.
+/// An external tool adapter. Its configuration is held by the concrete instance; register it
+/// with [`crate::OmniAttachBuilder::register`] through [`crate::ExternalAdapter`].
 pub trait Backend: Send + Sync {
     /// Unique backend id.
     fn id(&self) -> &str;
 
-    /// What the backend produces.
-    fn capability(&self) -> Capability;
-
     /// Converts the source file and returns the result bundle.
     fn convert(&self, source: &Path, context: &BackendContext<'_>) -> Result<ArtifactBundle>;
-}
-
-/// The registered backends, by name.
-#[derive(Default)]
-pub struct Registry {
-    /// Backends by name.
-    backends: BTreeMap<String, Box<dyn Backend>>,
-}
-
-impl Registry {
-    /// An empty registry.
-    pub fn new() -> Self {
-        Self::default()
-    }
-
-    /// Adds a backend; ids must be unique.
-    pub fn register(&mut self, backend: impl Backend + 'static) -> Result<()> {
-        if self.backends.contains_key(backend.id()) {
-            return Err(Error::Configuration(format!(
-                "duplicate backend {}",
-                backend.id()
-            )));
-        }
-        self.backends.insert(backend.id().into(), Box::new(backend));
-        Ok(())
-    }
-
-    /// Every registered backend id with its capability.
-    pub fn capabilities(&self) -> Vec<(&str, Capability)> {
-        self.backends
-            .values()
-            .map(|b| (b.id(), b.capability()))
-            .collect()
-    }
-
-    /// Explicit selection only. Failures never silently invoke another backend.
-    pub fn convert(
-        &self,
-        id: &str,
-        source: impl AsRef<Path>,
-        context: &BackendContext<'_>,
-    ) -> Result<ArtifactBundle> {
-        self.backends
-            .get(id)
-            .ok_or_else(|| Error::UnknownBackend(id.into()))?
-            .convert(source.as_ref(), context)
-    }
 }
 
 /// An external program and the environment it runs with.

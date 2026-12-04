@@ -5,14 +5,15 @@
 
 #![cfg(feature = "documents")]
 
-use omniattach::documents::{Error, Format, Options, detect_format, extract_bytes};
+use omniattach::documents::{Options, extract_bytes};
+use omniattach::{Error, Format};
 
 /// Ebook extensions are matched in any case.
 #[test]
 fn ebook_extensions_are_case_insensitive() {
-    assert_eq!(detect_format("BOOK.MOBI").unwrap(), Format::Mobi);
-    assert_eq!(detect_format("BOOK.EPUB").unwrap(), Format::Epub);
-    assert_eq!(detect_format("BOOK.AZW3").unwrap(), Format::Azw3);
+    assert_eq!(Format::from_name("BOOK.MOBI"), Format::Mobi);
+    assert_eq!(Format::from_name("BOOK.EPUB"), Format::Epub);
+    assert_eq!(Format::from_name("BOOK.AZW3"), Format::Azw3);
 }
 
 /// A broken MOBI is an error, not text.

@@ -99,7 +99,7 @@ pub(crate) fn register(builder: OmniAttachBuilder) -> OmniAttachBuilder {
     builder.register(
         Route::new(
             "portable-text",
-            vec![Format::Text, Format::Markdown],
+            vec![Format::Text, Format::Code, Format::Markdown],
             vec![Goal::Extract, Goal::Markdown],
             ExecutionKind::InProcess,
         )

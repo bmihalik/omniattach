@@ -9,8 +9,6 @@ pub mod dehyphenate;
 
 mod ebook;
 
-mod error;
-
 mod html;
 
 mod lfe_names;
@@ -43,100 +41,21 @@ mod text;
 
 pub mod xml;
 
-pub use error::{Error, Result};
 pub use lfe_names::{LfeElementName, LfeNamingPlan, lfe_document_prefix, sanitize_document_stem};
 pub use model::*;
 pub use options::{
-    JoinBetween, Limits, Options, PdfFormula, PdfFormulaFn, PdfFormulaImage, PdfOcr, PdfOcrFn,
+    JoinBetween, Options, PdfFormula, PdfFormulaFn, PdfFormulaImage, PdfOcr, PdfOcrFn,
     PdfTableJoin, SplitRows,
 };
 pub use options::{PdfOcrPage, PdfOcrPageFn};
 pub use pdf::{PdfBounds, PdfElement, PdfElementAnchor, PdfElementKind, PdfInspection};
 pub use pdf_api::Pdf;
 pub use render::CsvOptions;
+// The crate-wide error and limits, imported for the parser modules.
+use crate::{Error, Format, Result};
 use sha2::{Digest, Sha256};
 use std::{fs::File, io::Read, path::Path};
 pub use xml::{Repeated, XmlColumn, XmlTableSpec};
-
-/// The input formats the document readers understand.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Format {
-    /// Plain text.
-    Text,
-    /// Source code, shown as a code block.
-    Code,
-    /// Markdown.
-    Markdown,
-    /// HTML.
-    Html,
-    /// Comma-separated values.
-    Csv,
-    /// Tab-separated values.
-    Tsv,
-    /// XML, read with a table mapping.
-    Xml,
-    /// JSON.
-    Json,
-    /// JSON Lines.
-    JsonLines,
-    /// Word document.
-    Docx,
-    /// PowerPoint presentation.
-    Pptx,
-    /// OpenDocument text.
-    Odt,
-    /// OpenDocument presentation.
-    Odp,
-    /// A spreadsheet workbook (XLSX, XLS or ODS).
-    Workbook,
-    /// EPUB ebook.
-    Epub,
-    /// MOBI ebook.
-    Mobi,
-    /// Kindle AZW3 ebook.
-    Azw3,
-    /// PDF.
-    Pdf,
-}
-
-/// Extension routing; individual readers validate their content.
-pub fn detect_format(name: &str) -> Result<Format> {
-    let file = Path::new(name)
-        .file_name()
-        .and_then(|s| s.to_str())
-        .unwrap_or(name)
-        .to_ascii_lowercase();
-    if matches!(file.as_str(), "makefile" | "dockerfile" | "cmakelists.txt") {
-        return Ok(Format::Code);
-    }
-    let extension = Path::new(name)
-        .extension()
-        .and_then(|s| s.to_str())
-        .unwrap_or("")
-        .to_ascii_lowercase();
-    Ok(match extension.as_str() {
-        "txt" | "log" | "ini" | "cfg" | "conf" | "toml" | "yaml" | "yml" => Format::Text,
-        "rs" | "py" | "js" | "ts" | "tsx" | "jsx" | "c" | "h" | "cpp" | "hpp" | "go" | "java"
-        | "sh" | "sql" | "rb" | "cs" | "swift" | "kt" | "r" | "jl" | "lua" => Format::Code,
-        "md" | "markdown" => Format::Markdown,
-        "html" | "htm" | "xhtml" => Format::Html,
-        "csv" => Format::Csv,
-        "tsv" => Format::Tsv,
-        "xml" => Format::Xml,
-        "json" => Format::Json,
-        "jsonl" | "ndjson" => Format::JsonLines,
-        "docx" => Format::Docx,
-        "pptx" => Format::Pptx,
-        "odt" => Format::Odt,
-        "odp" => Format::Odp,
-        "xlsx" | "xlsm" | "xlsb" | "xls" | "ods" => Format::Workbook,
-        "epub" => Format::Epub,
-        "mobi" => Format::Mobi,
-        "azw3" => Format::Azw3,
-        "pdf" => Format::Pdf,
-        _ => return Err(Error::UnsupportedFormat(extension)),
-    })
-}
 
 /// Reads a regular file, failing when it is larger than the input size limit.
 pub fn read_file(path: impl AsRef<Path>, options: &Options) -> Result<Vec<u8>> {
@@ -160,13 +79,40 @@ pub fn extract(path: impl AsRef<Path>, options: &Options) -> Result<Document> {
     extract_bytes(&path.to_string_lossy(), &read_file(path, options)?, options)
 }
 
-/// Extracts in-memory bytes, detecting the format from `name`.
+/// Extracts in-memory bytes, detecting the format from `name` ([`Format::from_name`]).
 pub fn extract_bytes(name: &str, bytes: &[u8], options: &Options) -> Result<Document> {
-    extract_as(name, bytes, detect_format(name)?, options)
+    let format = Format::from_name(name);
+    if format == Format::Unknown {
+        let extension = Path::new(name).extension().and_then(|s| s.to_str());
+        return Err(Error::UnsupportedFormat(
+            extension.unwrap_or("").to_ascii_lowercase(),
+        ));
+    }
+    extract_as(name, bytes, format, options)
 }
 
-/// Explicit format override; never writes beside the input.
+/// True for the formats the document parsers read.
+pub fn supports(format: Format) -> bool {
+    !matches!(
+        format,
+        Format::Doc
+            | Format::Ppt
+            | Format::Rtf
+            | Format::Audio
+            | Format::Video
+            | Format::Image
+            | Format::Zip
+            | Format::Unknown
+    )
+}
+
+/// Extracts bytes as an explicit format; never writes beside the input.
 pub fn extract_as(name: &str, bytes: &[u8], format: Format, options: &Options) -> Result<Document> {
+    if !supports(format) {
+        return Err(Error::UnsupportedFormat(
+            format!("{format:?}").to_ascii_lowercase(),
+        ));
+    }
     if bytes.len() as u64 > options.limits.input_bytes {
         return Err(Error::Limit("input bytes".into()));
     }
@@ -194,14 +140,18 @@ pub fn extract_as(name: &str, bytes: &[u8], format: Format, options: &Options) -
         | Format::Pptx
         | Format::Odt
         | Format::Odp
-        | Format::Workbook
+        | Format::Xlsx
+        | Format::Xls
+        | Format::Ods
         | Format::Epub => match format {
             Format::Docx => office::docx(&mut doc, bytes, options)?,
             Format::Pptx => office::pptx(&mut doc, bytes, options)?,
             Format::Odt | Format::Odp => {
                 office::odf(&mut doc, bytes, format == Format::Odp, options)?
             }
-            Format::Workbook => spreadsheet::extract(&mut doc, bytes, options)?,
+            Format::Xlsx | Format::Xls | Format::Ods => {
+                spreadsheet::extract(&mut doc, bytes, options)?
+            }
             Format::Epub => office::epub(&mut doc, bytes, options)?,
             _ => unreachable!(),
         },

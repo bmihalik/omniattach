@@ -5,8 +5,8 @@
 //! a local model file.
 
 use crate::backends::{
-    ArtifactBundle, AssetKind, Backend, BackendContext, Capability, FfmpegAudio, Location,
-    Manifest, Result, Tool, TranscriptFormat, parse_transcript, workspace::JobWorkspace,
+    ArtifactBundle, AssetKind, Backend, BackendContext, BackendManifest, FfmpegAudio, Location,
+    Result, Tool, TranscriptFormat, parse_transcript, workspace::JobWorkspace,
 };
 use std::path::{Path, PathBuf};
 
@@ -44,11 +44,6 @@ impl Backend for WhisperCpp {
         "whisper-cpp"
     }
 
-    /// whisper.cpp transcribes audio.
-    fn capability(&self) -> Capability {
-        Capability::Transcription
-    }
-
     /// Extracts the audio track as 16 kHz WAV, runs whisper-cli with JSON output and parses the
     /// timed segments.
     fn convert(&self, source: &Path, ctx: &BackendContext<'_>) -> Result<ArtifactBundle> {
@@ -57,7 +52,7 @@ impl Backend for WhisperCpp {
             return Err(crate::Error::InvalidInput("model is not a file".into()));
         }
         let ws = JobWorkspace::new(source, ctx.scratch_parent.as_deref(), &ctx.limits)?;
-        let mut manifest = Manifest::new(self.id(), ws.source.clone());
+        let mut manifest = BackendManifest::new(self.id(), ws.source.clone());
         self.audio.prepare(&ws, ctx, &mut manifest)?;
         let command = self
             .tool

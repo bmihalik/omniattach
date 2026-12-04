@@ -18,10 +18,11 @@
 #![cfg(feature = "documents")]
 
 use lopdf::{Object, Stream, dictionary};
+use omniattach::Error;
+use omniattach::documents::Options;
 use omniattach::documents::pdf_tables::{
     PdfTableDetector, PdfTableGrid, PdfTableSpan, convert_inspection,
 };
-use omniattach::documents::{Error, Options};
 
 const GRID: &str = "50 100 m 250 100 l 50 130 m 250 130 l 50 160 m 250 160 l \
                     50 100 m 50 160 l 150 100 m 150 160 l 250 100 m 250 160 l S\n";
@@ -73,21 +74,21 @@ fn pdf(content: &str, page_extra: &[(&str, Object)]) -> Vec<u8> {
 }
 
 /// The table grids found on page 1.
-fn discover(bytes: &[u8]) -> omniattach::documents::Result<Vec<PdfTableGrid>> {
+fn discover(bytes: &[u8]) -> omniattach::Result<Vec<PdfTableGrid>> {
     let found = omniattach::documents::Pdf::new("fixture.pdf", bytes, &Options::default())
         .table_candidates(1)?;
     Ok(found.candidates.iter().map(|c| c.grid()).collect())
 }
 
 /// Candidate `candidate` of page 1 as Markdown.
-fn markdown(bytes: &[u8], candidate: usize) -> omniattach::documents::Result<String> {
+fn markdown(bytes: &[u8], candidate: usize) -> omniattach::Result<String> {
     omniattach::documents::Pdf::new("fixture.pdf", bytes, &Options::default())
         .table(1, candidate)
         .map(|r| r.markdown)
 }
 
 /// Asserts that the result is an error mentioning `needle`.
-fn rejected(result: omniattach::documents::Result<impl std::fmt::Debug>, needle: &str) {
+fn rejected(result: omniattach::Result<impl std::fmt::Debug>, needle: &str) {
     match result {
         Err(e) => assert!(
             e.to_string().contains(needle),

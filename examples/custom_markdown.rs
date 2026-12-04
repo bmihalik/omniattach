@@ -5,6 +5,7 @@
 //! output. Usage: `custom_markdown WRAPPER_PROGRAM INPUT`.
 
 use omniattach::backends::*;
+use omniattach::{Error, Result};
 
 /// Runs the wrapper program on the input (Markdown on stdout) and prints the manifest JSON.
 fn main() -> Result<()> {

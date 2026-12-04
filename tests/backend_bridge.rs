@@ -16,7 +16,7 @@ impl backends::Runner for PdfRunner {
         &self,
         spec: &backends::CommandSpec,
         options: &backends::RunOptions,
-    ) -> backends::Result<backends::ProcessOutput> {
+    ) -> omniattach::Result<backends::ProcessOutput> {
         assert_eq!(spec.program, std::path::Path::new("pdftotext"));
         assert!(!options.cancellation.is_cancelled());
         Ok(backends::ProcessOutput {
@@ -188,7 +188,7 @@ mod legacy_office {
             &self,
             spec: &backends::CommandSpec,
             _: &backends::RunOptions,
-        ) -> backends::Result<backends::ProcessOutput> {
+        ) -> omniattach::Result<backends::ProcessOutput> {
             assert_eq!(spec.program, std::path::Path::new("libreoffice"));
             let args: Vec<String> = spec
                 .args

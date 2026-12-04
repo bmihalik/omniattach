@@ -403,7 +403,7 @@ mod tests {
             let mut doc = crate::documents::extract_as(
                 "a.html",
                 b"",
-                crate::documents::Format::Html,
+                crate::Format::Html,
                 &Options::default(),
             )
             .unwrap();

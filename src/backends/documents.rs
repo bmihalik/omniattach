@@ -5,8 +5,8 @@
 //! LibreOffice format conversion.
 
 use crate::backends::{
-    ArtifactBundle, AssetKind, Backend, BackendContext, Capability, Error, Location, Manifest,
-    Result, Tool, parse_pdf_pages, parse_tesseract_tsv, workspace::JobWorkspace,
+    ArtifactBundle, AssetKind, Backend, BackendContext, BackendManifest, Error, Location, Result,
+    Tool, parse_pdf_pages, parse_tesseract_tsv, workspace::JobWorkspace,
 };
 use std::path::Path;
 
@@ -35,15 +35,10 @@ impl Backend for Poppler {
         "poppler"
     }
 
-    /// Poppler extracts PDF text.
-    fn capability(&self) -> Capability {
-        Capability::PdfText
-    }
-
     /// Runs pdftotext on the source and returns one text unit per page.
     fn convert(&self, source: &Path, ctx: &BackendContext<'_>) -> Result<ArtifactBundle> {
         let ws = JobWorkspace::new(source, ctx.scratch_parent.as_deref(), &ctx.limits)?;
-        let mut manifest = Manifest::new(self.id(), ws.source.clone());
+        let mut manifest = BackendManifest::new(self.id(), ws.source.clone());
         let mut command = self
             .tool
             .command(ws.root())
@@ -107,15 +102,10 @@ impl Backend for Tesseract {
         "tesseract"
     }
 
-    /// Tesseract recognizes text in images.
-    fn capability(&self) -> Capability {
-        Capability::Ocr
-    }
-
     /// Runs tesseract on the source image and returns its text.
     fn convert(&self, source: &Path, ctx: &BackendContext<'_>) -> Result<ArtifactBundle> {
         let ws = JobWorkspace::new(source, ctx.scratch_parent.as_deref(), &ctx.limits)?;
-        let mut manifest = Manifest::new(self.id(), ws.source.clone());
+        let mut manifest = BackendManifest::new(self.id(), ws.source.clone());
         let mut command = self
             .tool
             .command(ws.root())
@@ -235,17 +225,12 @@ impl Backend for LibreOffice {
         "libreoffice"
     }
 
-    /// LibreOffice converts between Office formats.
-    fn capability(&self) -> Capability {
-        Capability::OfficeConversion
-    }
-
     /// Converts the source with headless LibreOffice, using a throwaway user profile in the
     /// workspace, and returns the converted file.
     fn convert(&self, source: &Path, ctx: &BackendContext<'_>) -> Result<ArtifactBundle> {
         let ws = JobWorkspace::new(source, ctx.scratch_parent.as_deref(), &ctx.limits)?;
         std::fs::create_dir(ws.root().join("out"))?;
-        let mut manifest = Manifest::new(self.id(), ws.source.clone());
+        let mut manifest = BackendManifest::new(self.id(), ws.source.clone());
         let profile = file_uri(&ws.root().join("profile"));
         let command = self
             .tool

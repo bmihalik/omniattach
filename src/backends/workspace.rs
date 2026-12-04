@@ -4,7 +4,7 @@
 //! Private scratch workspaces for backend runs: a temporary directory holding a copy of the
 //! input, size limits, and checks that tool output stays inside it.
 
-use crate::backends::{Asset, AssetKind, Error, Location, Manifest, Result, Source};
+use crate::backends::{Asset, AssetKind, BackendManifest, Error, Location, Result, Source};
 use sha2::{Digest, Sha256};
 use std::{
     fs::{self, File},
@@ -13,7 +13,7 @@ use std::{
 };
 use tempfile::TempDir;
 
-pub use crate::Limits;
+use crate::Limits;
 
 /// A temporary directory holding a copy of the input for one backend run.
 pub struct JobWorkspace {
@@ -119,7 +119,7 @@ impl JobWorkspace {
 
     /// Checks the artifact count, unique names and total size, and turns the workspace into the
     /// result bundle.
-    pub fn finish(self, manifest: Manifest, limits: &Limits) -> Result<ArtifactBundle> {
+    pub fn finish(self, manifest: BackendManifest, limits: &Limits) -> Result<ArtifactBundle> {
         if manifest.assets.len() > limits.artifact_count {
             return Err(Error::Limit("artifact count".into()));
         }
@@ -194,7 +194,7 @@ pub(crate) fn checked_file(root: &Path, relative: &str) -> Result<PathBuf> {
 #[derive(Debug)]
 pub struct ArtifactBundle {
     /// Description of the output.
-    pub manifest: Manifest,
+    pub manifest: BackendManifest,
     /// The temporary directory holding the output files.
     directory: TempDir,
 }

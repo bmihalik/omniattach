@@ -4,6 +4,7 @@
 
 //! Opt-in checks against the equation corpus from `tools/equations/fixtures.py`.
 //! See tools/README.md; run with `OMNIATTACH_EQUATION_CORPUS=DIR ... -- --ignored`.
+use omniattach::Format;
 use omniattach::documents::*;
 use serde_json::Value;
 use sha2::{Digest, Sha256};

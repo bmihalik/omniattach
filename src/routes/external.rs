@@ -1,8 +1,8 @@
 // SPDX-FileCopyrightText: 2026 Bela Istvan MIHALIK
 // SPDX-License-Identifier: Apache-2.0
 
-//! Routes for the external tool adapters of the `backends` module.
-//! Sibling sources are required to compile/test this optional module.
+//! External tool routes: [`ExternalAdapter`] runs a `backends` adapter as a facade converter,
+//! and the builder methods register the built-in tools.
 use crate::backends::{Backend, BackendContext, Runner};
 use crate::*;
 use std::{path::PathBuf, sync::Arc};
@@ -187,7 +187,7 @@ impl OmniAttachBuilder {
     /// then the document readers extract it. Registration does not probe LibreOffice.
     pub fn legacy_office(self) -> Self {
         use crate::backends::{LibreOffice, OfficeFormat};
-        use crate::documents_defaults::DocumentConverter;
+        use crate::routes::documents::DocumentConverter;
         self.add(|setup| {
             let goals = vec![Goal::Extract, Goal::Markdown, Goal::Tables];
             let pipeline = |target: OfficeFormat, format: Format| -> Arc<dyn Converter> {

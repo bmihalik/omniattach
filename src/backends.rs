@@ -12,8 +12,6 @@ mod custom;
 
 mod documents;
 
-mod error;
-
 pub mod formula_worker;
 
 mod layout;
@@ -35,7 +33,6 @@ mod workspace;
 pub use backend::*;
 pub use custom::*;
 pub use documents::*;
-pub use error::*;
 pub use formula_worker::{
     FORMULA_WORKER_SCHEMA, FormulaImage, FormulaWorkerArtifact, FormulaWorkerConfig,
     FormulaWorkerOutput, run_formula_worker,
@@ -47,4 +44,6 @@ pub use parsers::*;
 pub use pdf_ocr::*;
 pub use process::*;
 pub use transcription::*;
-pub use workspace::{ArtifactBundle, JobWorkspace, Limits};
+pub use workspace::{ArtifactBundle, JobWorkspace};
+// The crate-wide error and limits, imported for the adapter modules.
+use crate::{Error, Limits, Result};
