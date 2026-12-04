@@ -216,3 +216,57 @@ fn installed_model_gives_a_pinned_formula_worker_config() {
     assert!(config.env.contains_key("ORT_DYLIB_PATH"));
     assert!(model.formula_worker_config(&worker, &runtime, 0).is_err());
 }
+
+/// The pinned whisper.cpp models resolve to one ggml file with a commit and hash; unknown
+/// names list the known ones.
+#[test]
+fn whisper_cpp_specs_are_pinned_single_ggml_files() {
+    let names = whisper_cpp_models().unwrap();
+    assert!(names.iter().any(|n| n == "base"));
+    assert!(names.iter().any(|n| n == "large-v3-turbo"));
+    let s = whisper_cpp_spec("base.en").unwrap();
+    assert_eq!(s.repo_id, "ggerganov/whisper.cpp");
+    assert_eq!(s.revision.len(), 40);
+    assert_eq!(s.files.len(), 1);
+    assert_eq!(s.files[0].path, "ggml-base.en.bin");
+    assert_eq!(s.files[0].sha256.as_ref().map(String::len), Some(64));
+    let error = whisper_cpp_spec("huge").unwrap_err().to_string();
+    assert!(error.contains("tiny") && error.contains("base"), "{error}");
+}
+
+/// An installed ggml model gives its file path; other selections and changed files fail.
+#[test]
+fn whisper_cpp_model_path_comes_from_the_installed_selection() {
+    let tmp = tempfile::tempdir().unwrap();
+    let s = HubModelSpec {
+        repo_id: "test/whisper".into(),
+        revision: "main".into(),
+        files: vec![HubFile {
+            path: "ggml-test.bin".into(),
+            sha256: Some(format!("{:x}", Sha256::digest(b"ggml"))),
+        }],
+    };
+    let repo = Repo::with_revision(s.repo_id.clone(), RepoType::Model, s.revision.clone());
+    let snapshot = tmp
+        .path()
+        .join(repo.folder_name())
+        .join("snapshots")
+        .join("b".repeat(40));
+    fs::create_dir_all(&snapshot).unwrap();
+    fs::write(snapshot.join("ggml-test.bin"), b"ggml").unwrap();
+    Cache::new(tmp.path().into())
+        .repo(repo)
+        .create_ref(&"b".repeat(40))
+        .unwrap();
+    let store = ModelStore::new(tmp.path()).unwrap();
+    let model = store.verify(&s, &ProvisionOptions::default()).unwrap();
+    let path = model.whisper_cpp_model().unwrap();
+    assert_eq!(path, snapshot.join("ggml-test.bin"));
+    fs::write(&path, b"changed!").unwrap();
+    assert!(model.whisper_cpp_model().is_err());
+
+    let other = spec();
+    cached(tmp.path(), &other);
+    let model = store.verify(&other, &ProvisionOptions::default()).unwrap();
+    assert!(model.whisper_cpp_model().is_err());
+}

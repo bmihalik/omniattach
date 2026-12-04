@@ -40,7 +40,8 @@ impl<B: Backend + 'static> Converter for ExternalAdapter<B> {
         if request.options != serde_json::json!({}) && request.options != serde_json::Value::Null {
             return Err(Error::Configuration("external adapter options belong in its configured backend instance, not request.options".into()));
         }
-        let mut context = BackendContext::new(self.runner.as_ref());
+        let runner = crate::routes::ObservedRunner::new(&self.runner, job);
+        let mut context = BackendContext::new(&runner);
         context.run_options.cancellation = job.cancellation().clone();
         if let Some(remaining) = job.remaining() {
             context.run_options.timeout = context.run_options.timeout.min(remaining);

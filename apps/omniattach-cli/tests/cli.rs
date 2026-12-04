@@ -641,6 +641,56 @@ fn whisper_configuration_is_explicitly_validated() {
     assert_eq!(EngineConfig::from_cli(&c).unwrap().language, "hu");
 }
 
+/// `--whisper-hub` needs external backends, excludes `--whisper-model`, rejects unknown names
+/// and, with the models feature, reports a model missing from the cache with exit code 8.
+#[test]
+fn whisper_hub_is_validated_and_never_downloads() {
+    assert!(EngineConfig::from_cli(&cli(&["capabilities", "--whisper-hub", "base"])).is_err());
+    assert!(
+        Cli::try_parse_from([
+            "omniattach",
+            "--external-backends",
+            "--whisper-model",
+            "m.bin",
+            "--whisper-hub",
+            "base",
+            "capabilities",
+        ])
+        .is_err()
+    );
+    assert!(Cli::try_parse_from(["omniattach", "--hub-cache", "/tmp", "capabilities"]).is_err());
+    let cache = tempfile::tempdir().unwrap();
+    let error = EngineConfig::from_cli(&cli(&[
+        "capabilities",
+        "--external-backends",
+        "--whisper-hub",
+        "base",
+        "--hub-cache",
+        cache.path().to_str().unwrap(),
+    ]))
+    .unwrap_err();
+    if cfg!(feature = "models") {
+        assert_eq!((error.code, error.exit), ("MODEL_UNAVAILABLE", 8));
+        assert!(
+            error.message.contains("--whisper base --download"),
+            "{}",
+            error.message
+        );
+        // Nothing was written to the cache.
+        assert_eq!(std::fs::read_dir(cache.path()).unwrap().count(), 0);
+        let unknown = EngineConfig::from_cli(&cli(&[
+            "capabilities",
+            "--external-backends",
+            "--whisper-hub",
+            "huge",
+        ]))
+        .unwrap_err();
+        assert_eq!(unknown.exit, 2);
+    } else {
+        assert_eq!((error.code, error.exit), ("UNSUPPORTED", 4));
+    }
+}
+
 /// A broken stdout is an error, not a panic.
 #[test]
 fn broken_output_writer_is_reported_not_panicked() {

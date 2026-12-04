@@ -183,8 +183,8 @@ impl Converter for DocumentConverter {
                 let language = ocr.language.clone();
                 let dpi = ocr.dpi;
                 let words_out = ocr_words.clone();
-                let runner = self.runner.clone();
                 let job = context.clone();
+                let runner = crate::routes::ObservedRunner::new(&self.runner, context);
                 Some(crate::documents::PdfOcrPage(
                     std::sync::Arc::new(
                         move |page: u32| -> crate::Result<
@@ -195,7 +195,7 @@ impl Converter for DocumentConverter {
                             };
                             let fail = |e: String| crate::Error::Parse(format!("OCR: {e}"));
                             job.check().map_err(|e| fail(e.to_string()))?;
-                            let mut ctx = crate::backends::BackendContext::new(runner.as_ref());
+                            let mut ctx = crate::backends::BackendContext::new(&runner);
                             ctx.run_options.cancellation = job.cancellation().clone();
                             if let Some(remaining) = job.remaining() {
                                 ctx.run_options.timeout = ctx.run_options.timeout.min(remaining);
@@ -262,6 +262,7 @@ impl Converter for DocumentConverter {
             pdf_inline_math: ocr.pdf_inline_math,
             pdf_table_join: ocr.pdf_table_join.clone(),
             xml_table: ocr.xml_table.clone(),
+            progress: Some(context.step_observer()),
             ..Default::default()
         };
         let bytes = std::fs::read(&input.path)?;
@@ -344,7 +345,7 @@ impl DocumentConverter {
             .ok_or_else(|| Error::InvalidInput("missing job directory".into()))?
             .to_path_buf();
         // The callback owns what it needs: the PDF parser calls it later, once per document.
-        let runner = self.runner.clone();
+        let runner = crate::routes::ObservedRunner::new(&self.runner, context);
         let job = context.clone();
         let staged = input.path.clone();
         let sha256 = input.source.sha256.clone();
@@ -379,12 +380,7 @@ impl DocumentConverter {
                 }
                 let mut check = || job.check().map_err(|_| crate::Error::Cancelled);
                 let output = crate::backends::run_formula_worker(
-                    &config,
-                    runner.as_ref(),
-                    &work_dir,
-                    &batch,
-                    run,
-                    &mut check,
+                    &config, &runner, &work_dir, &batch, run, &mut check,
                 );
                 let _ = std::fs::remove_dir_all(&dir);
                 let output = output.map_err(|e| fail(e.to_string()))?;

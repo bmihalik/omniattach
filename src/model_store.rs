@@ -148,6 +148,32 @@ impl InstalledModel {
         Ok(self.directory.join(name))
     }
 
+    /// The ggml model file of this installed whisper.cpp model (see [`whisper_cpp_spec`]),
+    /// for `OmniAttachBuilder::whisper_cpp` or `backends::WhisperCpp::new`. The selection
+    /// must be one `ggml-*.bin` file whose size still matches the verified one.
+    pub fn whisper_cpp_model(&self) -> Result<PathBuf> {
+        let [file] = self.files.as_slice() else {
+            return Err(Error::Configuration(
+                "a whisper.cpp model is one ggml-*.bin file".into(),
+            ));
+        };
+        let name = Path::new(&file.path)
+            .file_name()
+            .and_then(|n| n.to_str())
+            .unwrap_or_default();
+        if !(name.starts_with("ggml-") && name.ends_with(".bin")) {
+            return Err(Error::Configuration(
+                "a whisper.cpp model is one ggml-*.bin file".into(),
+            ));
+        }
+        let path = self.file(&file.path)?;
+        // A cheap check; the full hash was verified when the model was provisioned.
+        if fs::metadata(&path)?.len() != file.bytes {
+            return Err(Error::InvalidOutput("cached Hub artifact changed".into()));
+        }
+        Ok(path)
+    }
+
     /// The formula worker configuration for this installed TexTeller 3 ONNX model: `worker`
     /// runs with the encoder, decoder and tokenizer files and `max_tokens` (1..=512), with
     /// `ORT_DYLIB_PATH=runtime`; the worker, runtime and model files are pinned by SHA-256.
@@ -771,6 +797,71 @@ impl ModelStore {
         cache.repo(self.repo(s)).create_ref(&info.sha)?;
         Ok(installed)
     }
+}
+
+/// One pinned whisper.cpp model of `model-specs/whisper-cpp.json`.
+#[derive(Debug, Clone, Deserialize)]
+struct WhisperCppModel {
+    /// Short name, such as `base`, `base.en` or `large-v3-turbo-q5_0`.
+    name: String,
+    /// The ggml file in the repository.
+    file: String,
+    /// SHA-256 of the file.
+    sha256: String,
+}
+
+/// The pinned whisper.cpp model list: one repository and commit, many ggml files.
+#[derive(Debug, Clone, Deserialize)]
+struct WhisperCppModels {
+    /// Repository id.
+    repo_id: String,
+    /// The pinned commit.
+    revision: String,
+    /// The models.
+    models: Vec<WhisperCppModel>,
+}
+
+/// Reads the bundled whisper.cpp model list.
+fn whisper_cpp_list() -> Result<WhisperCppModels> {
+    Ok(serde_json::from_str(include_str!(
+        "../model-specs/whisper-cpp.json"
+    ))?)
+}
+
+/// The names of the pinned whisper.cpp models (`tiny`, `base.en`, `small-q5_1`,
+/// `large-v3-turbo`, ...), for [`whisper_cpp_spec`].
+pub fn whisper_cpp_models() -> Result<Vec<String>> {
+    Ok(whisper_cpp_list()?
+        .models
+        .into_iter()
+        .map(|m| m.name)
+        .collect())
+}
+
+/// The specification of one whisper.cpp ggml model from `ggerganov/whisper.cpp`, pinned to a
+/// commit and SHA-256. `name` is the file name without `ggml-` and `.bin`, such as `base` or
+/// `large-v3-turbo`. Provision it, then pass
+/// [`InstalledModel::whisper_cpp_model`] to the `whisper_cpp` builder method.
+pub fn whisper_cpp_spec(name: &str) -> Result<HubModelSpec> {
+    let list = whisper_cpp_list()?;
+    let model = list.models.iter().find(|m| m.name == name).ok_or_else(|| {
+        Error::Configuration(format!(
+            "unknown whisper.cpp model {name:?}; known: {}",
+            list.models
+                .iter()
+                .map(|m| m.name.as_str())
+                .collect::<Vec<_>>()
+                .join(", ")
+        ))
+    })?;
+    Ok(HubModelSpec {
+        repo_id: list.repo_id.clone(),
+        revision: list.revision.clone(),
+        files: vec![HubFile {
+            path: model.file.clone(),
+            sha256: Some(model.sha256.clone()),
+        }],
+    })
 }
 
 /// The built-in specification of the TexTeller 3 ONNX model.

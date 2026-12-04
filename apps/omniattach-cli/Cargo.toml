@@ -23,7 +23,9 @@ table-ocr = ["documents", "omniattach/backends"]
 equation-worker = ["documents", "omniattach/backends", "dep:tempfile"]
 # `--external-backends`: registers the external tool routes.
 backends = ["omniattach/backends"]
-full = ["backends", "documents"]
+# `--whisper-hub`: finds pinned whisper.cpp models in the Hugging Face cache (never downloads).
+models = ["backends", "omniattach/models"]
+full = ["backends", "documents", "models"]
 
 [dependencies]
 clap = { version = "4.5", features = ["derive"] }

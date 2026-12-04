@@ -285,6 +285,38 @@ in a worker thread; no curl or other download program is needed. Network access 
 `allow_network: true`; it is separate from the `allow_external` policy that gates
 inference processes.
 
+### Models for the tools
+
+Two tool integrations take their model straight from an installed selection:
+
+| Tool | Specification | From `InstalledModel` | Into |
+|---|---|---|---|
+| Formula worker (TexTeller 3 ONNX) | `texteller3_onnx_spec()` | `formula_worker_config(worker, runtime, max_tokens)` | `OmniAttachBuilder::formula_worker` |
+| whisper.cpp | `whisper_cpp_spec(name)` | `whisper_cpp_model()` (the ggml file) | `OmniAttachBuilder::whisper_cpp`, `WhisperCpp::new` |
+
+`whisper_cpp_spec` pins `ggerganov/whisper.cpp` to one commit and each ggml file to its
+SHA-256 (`model-specs/whisper-cpp.json`); `whisper_cpp_models()` lists the names (`tiny`,
+`base.en`, `small-q5_1`, `large-v3-turbo`, ...). The CLI's `--whisper-hub NAME` uses the
+same lookup, offline only.
+
+```rust,no_run
+use omniattach::model_store::*;
+use omniattach::{Context, ConversionRequest, Goal, OmniAttach};
+
+fn main() -> omniattach::Result<()> {
+    let store = ModelStore::from_env()?;
+    let options = ProvisionOptions { allow_network: true, ..Default::default() };
+    let model = store.provision(&whisper_cpp_spec("base")?, &options)?;
+    let engine = OmniAttach::builder()
+        .whisper_cpp(model.whisper_cpp_model()?, "auto")
+        .build()?;
+    let request = ConversionRequest::new("talk.mp3", Goal::Transcribe);
+    let bundle = engine.convert(&request, &Context::default().with_external(true))?;
+    bundle.export("new-transcript")?;
+    Ok(())
+}
+```
+
 ### Selection and cache
 
 Repo ids and the selected files are required; nested relative paths are supported.
@@ -329,17 +361,20 @@ Byte budgets govern accepted files, not a hard disk or memory quota.
 
 ```bash
 cargo test -p omniattach --features models --test model_store --test model_progress
-cargo run -p omniattach --features models --example provision-equation-model -- \
+cargo run -p omniattach --features models --example provision-model -- \
   /srv/omniattach/hub --inspect
-cargo run -p omniattach --features models --example provision-equation-model -- \
+cargo run -p omniattach --features models --example provision-model -- \
   /srv/omniattach/hub --download --allow-network --progress text
 # Any Hub selection; replace the identity and path with a real one:
-cargo run -p omniattach --features models --example provision-equation-model -- \
+cargo run -p omniattach --features models --example provision-model -- \
   /srv/omniattach/hub --download --allow-network --repo owner/model \
   --revision main --file nested/model.safetensors --progress ndjson
+# A pinned whisper.cpp model; the ggml path is printed for --whisper-model:
+cargo run -p omniattach --features models --example provision-model -- \
+  --default-cache --whisper base --download --allow-network
 ```
 
-The default selection is the pinned TexTeller 3 ONNX profile. `--default-cache`
+The default selection is the pinned TexTeller 3 ONNX profile; `--whisper NAME` selects a pinned whisper.cpp model. `--default-cache`
 replaces the cache path; `--refresh` re-resolves the revision. Progress modes are
 `auto`, `bar`, `text`, `ndjson` and `none`; progress and errors go to stderr, the final
 JSON to stdout.

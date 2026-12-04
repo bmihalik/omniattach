@@ -116,7 +116,7 @@ name = "layout_pdf"
 required-features = ["backends"]
 
 [[example]]
-name = "provision-equation-model"
+name = "provision-model"
 required-features = ["models"]
 
 [lints]

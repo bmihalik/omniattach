@@ -82,6 +82,8 @@ pub struct BuildSupport {
     pub equation_worker: bool,
     /// External backend routes (`--external-backends`; PDF `ocr` option).
     pub external_adapter: bool,
+    /// `--whisper-hub` (whisper.cpp models from the Hugging Face cache).
+    pub models: bool,
     /// Program version.
     pub version: &'static str,
 }
@@ -94,6 +96,7 @@ impl Default for BuildSupport {
             table_ocr: cfg!(feature = "table-ocr"),
             equation_worker: cfg!(feature = "equation-worker"),
             external_adapter: cfg!(feature = "backends"),
+            models: cfg!(feature = "models"),
             version: env!("CARGO_PKG_VERSION"),
         }
     }

@@ -71,6 +71,15 @@ fn strip_trailers(mut record: &[u8], flags: usize) -> Result<&[u8]> {
     Ok(record)
 }
 
+/// Reports ebook text records done, about every 1% (books have thousands of records).
+fn report_record(options: &Options, done: usize, total: usize) {
+    if let Some(progress) = &options.progress
+        && (done == total || done.is_multiple_of((total / 100).max(1)))
+    {
+        progress.part(crate::PartUnit::Record, done, Some(total));
+    }
+}
+
 /// Appends bytes to the decoded text within the size limit.
 fn append(out: &mut Vec<u8>, bytes: &[u8], limit: usize) -> Result<()> {
     if bytes.len() > limit.saturating_sub(out.len()) {
@@ -231,6 +240,7 @@ pub(crate) fn extract(
                 limit,
                 &mut work,
             )?;
+            report_record(options, index, text_count);
         }
     } else {
         for index in 1..=text_count {
@@ -240,6 +250,7 @@ pub(crate) fn extract(
             } else {
                 palmdoc(data, &mut output, limit)?;
             }
+            report_record(options, index, text_count);
         }
     }
     let (primary, ignored_flows) = if version == 8 && length >= 184 && u32_at(header, 196)? > 1 {

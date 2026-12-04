@@ -910,6 +910,7 @@ pub(crate) fn pptx(doc: &mut Document, bytes: &[u8], options: &Options) -> Resul
     let relationships = pkg.text("ppt/_rels/presentation.xml.rels")?;
     let tree = xml::parse(&presentation, options)?;
     let rels = xml::parse(&relationships, options)?;
+    let slide_count = tree.descendants().filter(|n| is(*n, P, "sldId")).count();
     let mut slide = 0u32;
     let mut cells = 0usize;
     let mut owners: BTreeMap<String, u32> = BTreeMap::new();
@@ -1022,6 +1023,9 @@ pub(crate) fn pptx(doc: &mut Document, bytes: &[u8], options: &Options) -> Resul
                     }
                 }
             }
+        }
+        if let Some(progress) = &options.progress {
+            progress.part(crate::PartUnit::Slide, slide as usize, Some(slide_count));
         }
     }
     for name in media_members(&pkg, "ppt/media/") {
@@ -1238,7 +1242,15 @@ pub(crate) fn epub(doc: &mut Document, bytes: &[u8], options: &Options) -> Resul
         .find(|n| n.has_tag_name(("http://purl.org/dc/elements/1.1/", "title")))
         .map(xml::text)
         .or(doc.title.clone());
-    for item in tree.descendants().filter(|n| is(*n, OPF, "itemref")) {
+    let chapters = tree
+        .descendants()
+        .filter(|n| is(*n, OPF, "itemref"))
+        .count();
+    for (done, item) in tree
+        .descendants()
+        .filter(|n| is(*n, OPF, "itemref"))
+        .enumerate()
+    {
         let id = item
             .attribute("idref")
             .ok_or_else(|| Error::Parse("EPUB idref missing".into()))?;
@@ -1260,6 +1272,9 @@ pub(crate) fn epub(doc: &mut Document, bytes: &[u8], options: &Options) -> Resul
             crate::documents::html::Flavor::Html,
             options,
         )?;
+        if let Some(progress) = &options.progress {
+            progress.part(crate::PartUnit::Chapter, done + 1, Some(chapters));
+        }
     }
     for item in tree.descendants().filter(|n| is(*n, OPF, "item")) {
         if !item

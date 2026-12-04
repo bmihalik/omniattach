@@ -31,7 +31,7 @@ Run with `cargo run -p omniattach --features FEATURE --example NAME -- ARGS` (no
 | `transcribe` | backends | `INPUT MODEL [LANGUAGE] [NEW_DIR]` | whisper.cpp transcription |
 | `custom_markdown` | backends | `WRAPPER INPUT` | A Markdown-printing command as a custom backend |
 | `layout_pdf` | backends | `mineru-sdk\|mineru-legacy\|marker INPUT NEW_DIR [PROGRAM]` | MinerU or Marker through the facade |
-| `provision-equation-model` | models | `CACHE [--inspect\|--download --allow-network] …` | Hugging Face model provisioning with progress |
+| `provision-model` | models | `CACHE [--inspect\|--download --allow-network] [--whisper NAME]` | Hugging Face model provisioning with progress (TexTeller by default, or a whisper.cpp model) |
 
 ## Toolchain and build
 
@@ -53,7 +53,7 @@ cargo build -p omniattach-cli
 cargo build -p omniattach-cli --release --features full
 ```
 
-Default CLI features enable document, PDF, EPUB, MOBI and experimental AZW3 routes. `full` also registers the external tool routes (`--external-backends`). Binaries are under `target/debug` or `target/release`.
+Default CLI features enable document, PDF, EPUB, MOBI and experimental AZW3 routes. `full` also registers the external tool routes (`--external-backends`) and reads cached whisper.cpp models (`--whisper-hub`). Binaries are under `target/debug` or `target/release`.
 
 ## Features
 
@@ -63,7 +63,8 @@ Default CLI features enable document, PDF, EPUB, MOBI and experimental AZW3 rout
 | CLI | table-ocr | `pdf-tables --ocr` / `pdf-table --ocr` through Tesseract, default |
 | CLI | equation-worker | `pdf-equations --recognize-images` formula worker, default |
 | CLI | backends | External tool routes (`--external-backends`) |
-| CLI | full | documents + backends |
+| CLI | models | `--whisper-hub`: pinned whisper.cpp models from the Hugging Face cache |
+| CLI | full | documents + backends + models |
 | Library | documents | All parsers: Office, ODF, EPUB, MOBI, AZW3, PDF, HTML, CSV, JSON, XML |
 | Library | backends | Adapters for installed tools |
 | Library | models | Hugging Face model store (implies backends) |

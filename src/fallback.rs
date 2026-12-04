@@ -367,6 +367,7 @@ impl OmniAttach {
                     stage: Stage::Failed,
                     elapsed_ms: report.elapsed_ms,
                     message: Some(source.to_string().chars().take(1024).collect()),
+                    step: None,
                 });
                 Err(Error::Fallback {
                     report: Box::new(report),
@@ -493,6 +494,7 @@ impl OmniAttach {
                         stage: Stage::Completed,
                         elapsed_ms: elapsed(start),
                         message: None,
+                        step: None,
                     });
                     return Ok(bundle);
                 }

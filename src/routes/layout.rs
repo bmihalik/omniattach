@@ -69,7 +69,8 @@ impl<B: Backend + 'static> Converter for LayoutConverter<B> {
             return Err(Error::Configuration("layout options belong in the configured MinerU/Marker backend; request options and document dehyphenation do not apply".into()));
         }
         // The tool runs with the job's cancellation, remaining time and limits.
-        let mut context = BackendContext::new(self.runner.as_ref());
+        let runner = crate::routes::ObservedRunner::new(&self.runner, job);
+        let mut context = BackendContext::new(&runner);
         context.run_options.cancellation = job.cancellation().clone();
         if let Some(remaining) = job.remaining() {
             context.run_options.timeout = context.run_options.timeout.min(remaining);

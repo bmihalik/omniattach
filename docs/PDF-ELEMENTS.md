@@ -435,7 +435,7 @@ Bobine), built separately with `cargo build --release --manifest-path
 tools/lfe-formula-bobine/Cargo.toml` (about 15 minutes, ~1.4 GB target dir). The
 model files (encoder 343 MB, decoder 909 MB, tokenizer; SHA-256s in
 `model-specs/texteller3-onnx.json`) can be fetched with the
-facade's `provision-equation-model` example (see
+facade's `provision-model` example (see
 [EXTERNAL-TOOLS.md](EXTERNAL-TOOLS.md#model-provisioning)). `ORT_DYLIB_PATH` must point at an
 ONNX Runtime shared library (for example the one in the `onnxruntime` Python
 wheel). The protocol is `omniattach/formula-worker/0.1`: a JSON request

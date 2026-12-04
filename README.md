@@ -76,7 +76,7 @@ The builder starts empty. Each method adds a group of routes and returns the bui
 | `documents()` | documents | `documents`: Office, ODF, ebooks, PDF, HTML, CSV, JSON, XML |
 | `pdf_images()` | documents | `pdf-images`: Markdown with exported page images |
 | `external_tools()` | backends | Poppler, Tesseract, FFmpeg, ffprobe, LibreOffice |
-| `whisper_cpp(model, language)` | backends | `whisper-cpp` transcription |
+| `whisper_cpp(model, language)` | backends | `whisper-cpp` transcription; `model` may come from the Hugging Face cache (`model_store::whisper_cpp_spec`) |
 | `mineru(backend)`, `marker(backend)` | backends | Model-based PDF layout |
 | `legacy_office()` | documents + backends | `.doc`, `.rtf`, `.ppt` through LibreOffice |
 | `pdf_equations()` | documents + backends | `pdf-equations`; needs `formula_worker` |
@@ -98,6 +98,10 @@ The `documents` route accepts these `ConversionRequest::with_options` keys (othe
 | `pdf_table_join` | object | `PdfTableJoin` rules for tables over page breaks |
 | `xml_table` | object | `XmlTableSpec` record/column mapping (required for XML) |
 | `limits` | object | Overrides of the policy's work limits (not `input_bytes`, `artifact_bytes`, `artifact_count`) |
+
+## Progress
+
+`Context::with_progress(observer)` receives `ProgressEvent`s: staging, converting, completed or failed, and inside the converting stage a `step`. Steps report parts read with their total (PDF pages, slides, sheets, EPUB chapters, MOBI/AZW3 records), phases (`pdf_elements`: tables and equations) and every external tool run (`tool_started`, `tool_finished` with duration and result). That covers OCR, LibreOffice, whisper.cpp, MinerU, Marker and formula workers. `NdjsonProgress` and `TextProgress` write the events to stderr. Model downloads report their own `ModelProgressEvent`s ([docs/EXTERNAL-TOOLS.md](docs/EXTERNAL-TOOLS.md#progress)). Tools report only their start and end, not progress while running.
 
 ## Limits, errors and runtime
 

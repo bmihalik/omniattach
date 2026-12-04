@@ -7,7 +7,7 @@
 //! LibreOffice before legacy Office requests.
 
 use crate::{CliError, Result, Runtime, args::ProgressMode, service::*};
-use omniattach::{Context, ConversionRequest, Format, NdjsonProgress, OmniAttach};
+use omniattach::{Context, ConversionRequest, Format, NdjsonProgress, OmniAttach, TextProgress};
 use serde_json::{Value, json};
 use std::{path::Path, time::Duration};
 
@@ -113,8 +113,10 @@ impl FacadeEngine {
         context.policy.limits.artifact_count = request.artifact_count;
         context.policy.timeout = request.timeout_ms.map(Duration::from_millis);
         context.policy.scratch_parent = request.scratch_parent.clone();
-        if progress == ProgressMode::Ndjson {
-            context = context.with_progress(NdjsonProgress);
+        match progress {
+            ProgressMode::None => {}
+            ProgressMode::Ndjson => context = context.with_progress(NdjsonProgress),
+            ProgressMode::Text => context = context.with_progress(TextProgress),
         }
         context
     }

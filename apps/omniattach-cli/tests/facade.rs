@@ -262,10 +262,66 @@ fn capabilities_report_build_features_and_xls() {
     assert_eq!(build["table_ocr"], cfg!(feature = "table-ocr"));
     assert_eq!(build["equation_worker"], cfg!(feature = "equation-worker"));
     assert_eq!(build["external_adapter"], cfg!(feature = "backends"));
+    assert_eq!(build["models"], cfg!(feature = "models"));
     if cfg!(feature = "documents") {
         let routes = v["registered"]["routes"].as_array().unwrap();
         let documents = routes.iter().find(|r| r["id"] == "documents").unwrap();
         let formats = documents["formats"].as_array().unwrap();
         assert!(formats.iter().any(|f| f == "xls"));
     }
+}
+
+/// `--progress text` prints one readable line per event, including the pages of a PDF.
+#[cfg(feature = "documents")]
+#[test]
+fn progress_text_reports_pdf_pages_and_completion() {
+    let objects = [
+        "<< /Type /Catalog /Pages 2 0 R >>",
+        "<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 >>",
+        "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] >>",
+        "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] >>",
+    ];
+    let mut pdf = b"%PDF-1.4\n".to_vec();
+    let mut offsets = Vec::new();
+    for (i, body) in objects.iter().enumerate() {
+        offsets.push(pdf.len());
+        pdf.extend(format!("{} 0 obj\n{body}\nendobj\n", i + 1).as_bytes());
+    }
+    let xref = pdf.len();
+    pdf.extend(b"xref\n0 5\n0000000000 65535 f \n");
+    for off in &offsets {
+        pdf.extend(format!("{off:010} 00000 n \n").as_bytes());
+    }
+    pdf.extend(
+        format!("trailer\n<< /Size 5 /Root 1 0 R >>\nstartxref\n{xref}\n%%EOF\n").as_bytes(),
+    );
+    let d = tempfile::tempdir().unwrap();
+    let input = d.path().join("two.pdf");
+    std::fs::write(&input, pdf).unwrap();
+    let output = d.path().join("out");
+    let result = run(&[
+        "convert",
+        input.to_str().unwrap(),
+        "--goal",
+        "markdown",
+        "--output",
+        output.to_str().unwrap(),
+        "--progress",
+        "text",
+    ]);
+    let stderr = String::from_utf8(result.stderr).unwrap();
+    assert!(result.status.success(), "{stderr}");
+    let lines: Vec<&str> = stderr.lines().collect();
+    assert!(
+        lines.iter().any(|l| l.ends_with("documents: page 1/2")),
+        "{stderr}"
+    );
+    assert!(
+        lines.iter().any(|l| l.ends_with("documents: page 2/2")),
+        "{stderr}"
+    );
+    assert!(
+        lines.last().unwrap().ends_with("documents: completed"),
+        "{stderr}"
+    );
 }

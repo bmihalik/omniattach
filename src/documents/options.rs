@@ -193,11 +193,14 @@ pub struct Options {
     /// formula worker); recognized ones replace the image. Needs
     /// `pdf_equations`. Default none: they stay images.
     pub pdf_formula: Option<PdfFormula>,
+    /// Receives reading progress: pages, slides, sheets, chapters or ebook records done, and
+    /// phases such as `pdf_elements`. Default none.
+    pub progress: Option<crate::StepObserver>,
 }
 
 impl Default for Options {
     /// Default limits, automatic encoding, CSV with a header row, tables, equations and inline
-    /// math on, no callbacks.
+    /// math on, no callbacks and no progress.
     fn default() -> Self {
         Self {
             limits: Limits::default(),
@@ -213,6 +216,7 @@ impl Default for Options {
             pdf_equations: true,
             pdf_inline_math: true,
             pdf_formula: None,
+            progress: None,
         }
     }
 }

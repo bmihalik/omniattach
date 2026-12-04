@@ -39,9 +39,9 @@ MOBI/AZW3 use the in-process documents route: no external flags or Calibre requi
 
 ## Options
 
-Global options go before the command: `--pretty`, `--external-backends`, and `--whisper-model MODEL` with `--language LANG` (default `auto`) to register the `whisper-cpp` route.
+Global options go before the command: `--pretty`, `--external-backends`, and `--whisper-model MODEL` (a ggml file) or `--whisper-hub NAME` with `--language LANG` (default `auto`) to register the `whisper-cpp` route. `--whisper-hub` takes a pinned whisper.cpp model (`tiny`, `base`, `base.en`, `small`, `medium`, `large-v3`, `large-v3-turbo`, quantized `-q5_*`/`-q8_0` variants) from the Hugging Face cache (`--hub-cache DIR`, else `HF_HUB_CACHE` or the standard cache) and checks it against its pinned SHA-256. The CLI never downloads: a missing model gives `MODEL_UNAVAILABLE`/8 with the command that provisions it (the `provision-model` example). It needs the `models` Cargo feature, part of `full`.
 
-`plan` and `convert` take `--goal` (default `extract`; also `markdown`, `tables`, `pdf-layout`, `pdf-scientific`, `ocr`, `transcribe`, `video-frames`, `media-probe`, `normalize` or `custom:NAME`), `--format` to override detection, `--route` to pick a route, `--options-json`/`--options-file` for route options (README [route options](../../README.md#route-options)), `--allow-external`, `--timeout-ms` (cooperative deadline), `--scratch-parent DIR` for temporary files, and the size caps `--max-input-bytes`, `--max-export-bytes` and `--max-export-files` (defaults 512 MiB, 512 MiB, 10,000). `convert` also takes `--output`, `--stdout manifest|text|none` and `--progress none|ndjson`. `probe` accepts `--max-input-bytes`; `xml-probe` accepts `--max-input-bytes`, `--max-depth`, `--max-paths`, `--max-attributes` and `--timeout-ms` (default 30,000). `omniattach COMMAND --help` lists every flag with its default.
+`plan` and `convert` take `--goal` (default `extract`; also `markdown`, `tables`, `pdf-layout`, `pdf-scientific`, `ocr`, `transcribe`, `video-frames`, `media-probe`, `normalize` or `custom:NAME`), `--format` to override detection, `--route` to pick a route, `--options-json`/`--options-file` for route options (README [route options](../../README.md#route-options)), `--allow-external`, `--timeout-ms` (cooperative deadline), `--scratch-parent DIR` for temporary files, and the size caps `--max-input-bytes`, `--max-export-bytes` and `--max-export-files` (defaults 512 MiB, 512 MiB, 10,000). `convert` also takes `--output`, `--stdout manifest|text|none` and `--progress none|ndjson|text`. `probe` accepts `--max-input-bytes`; `xml-probe` accepts `--max-input-bytes`, `--max-depth`, `--max-paths`, `--max-attributes` and `--timeout-ms` (default 30,000). `omniattach COMMAND --help` lists every flag with its default.
 
 ## PDF elements
 
@@ -72,7 +72,7 @@ omniattach --external-backends convert report.doc --allow-external --output repo
 
 Default successful stdout is one compact JSON value plus newline; `--pretty` produces multi-line JSON. Conversion stdout is a result envelope, not the canonical document alone. The export contains manifest.json and declared artifacts; a Markdown request includes document.md and document.json. Output directories must be new, and their parent must exist.
 
-`--stdout manifest` (default) prints the result envelope; `--stdout text` prints extracted plain text while still exporting; `--stdout none` suppresses success output. Errors are JSON on stderr. With `--progress ndjson`, stderr contains progress records and, if needed, a final error record. Help/version use human-readable output.
+`--stdout manifest` (default) prints the result envelope; `--stdout text` prints extracted plain text while still exporting; `--stdout none` suppresses success output. Errors are JSON on stderr. With `--progress ndjson`, stderr contains one JSON progress record per event and, if needed, a final error record. Converting events may carry a `step`: `{"kind":"part","unit":"page","done":3,"total":12}`, `{"kind":"phase","name":"pdf_elements"}`, `{"kind":"tool_started","tool":"tesseract"}` or `{"kind":"tool_finished","tool":"tesseract","elapsed_ms":310,"ok":true}`. `--progress text` prints the same events as lines such as `[   1.2s] documents: page 3/12`. Help/version use human-readable output.
 
 Package versions do not imply a schema bump: result/error/probe schema identifiers retain their existing versions. Diagnostics can contain sensitive text or paths. Limits and cooperative cancellation are not an OS sandbox.
 
@@ -87,7 +87,7 @@ Package versions do not imply a schema bump: result/error/probe schema identifie
 | 4 | Unsupported build, route/format selection failure |
 | 5 | External execution denied |
 | 6 | Directly classified size/count limit |
-| 8 | Required tool missing or failed (LibreOffice probe, table OCR, formula worker) |
+| 8 | Required tool or model missing or failed (LibreOffice probe, table OCR, formula worker, `--whisper-hub` model) |
 | 124 | Deadline |
 | 130 | Cancellation |
 

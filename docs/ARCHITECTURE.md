@@ -85,6 +85,8 @@ The facade envelope version is `omniattach/facade/0.1`. It holds source identity
 
 Shared types have one path, at the crate root: `Error`/`Result`, `Limits`, `Format` (with `from_name`, `from_extension` and `FromStr`; detection by content in `detect` and `detect_prefix`), `Goal` (`FromStr`) and `CancellationToken`. The modules do not re-export them. A converter is any `Converter` implementation, closures included; an external tool is a `backends::Backend` registered through `ExternalAdapter`. The built-in routes live in `src/routes/` (portable text, documents, PDF images and equations, external tools, layout converters) and are added with builder methods.
 
+Progress: `JobContext::report` sends the stage events; `JobContext::step` sends steps inside the converting stage, and `JobContext::step_observer` hands the same channel to the parsers (`documents::Options::progress`). Routes that run tools wrap their runner, so every tool run is reported as `tool_started`/`tool_finished` without changes to the backends. Custom converters can report their own steps with `step`.
+
 A converter is configured once and must be Send + Sync. The facade engine is immutable after build, so multiple caller-controlled threads can share an engine. Every conversion has its own temporary directory. Concurrency scheduling, model loading, GPU access, backpressure, retry and task persistence remain caller/backend responsibilities.
 
 ### Portability
@@ -216,7 +218,7 @@ flowchart TD
     Cap --> JSON
     Plan --> JSON
     Runtime[Shared cancellation and policy] --> Facade
-    Progress[Facade progress] --> Stderr[stderr NDJSON]
+    Progress[Facade progress] --> Stderr[stderr NDJSON or text]
     Errors[Typed CLI errors and exit codes] --> Stderr
 ```
 

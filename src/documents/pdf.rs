@@ -235,6 +235,9 @@ pub(crate) fn extract(doc: &mut Document, bytes: &[u8], options: &Options) -> Re
         }
         extracted.push(text);
         ocr_pages.push(ocr_source);
+        if let Some(progress) = &options.progress {
+            progress.part(crate::PartUnit::Page, extracted.len(), Some(pages.len()));
+        }
     }
     if real_gaps > 0 {
         doc.warn("PDF_TJ_SPACING_NORMALIZED",format!("Interpreted {real_gaps} real-valued TJ word-gap adjustments directly; no PDF streams or source bytes were rewritten"));
@@ -248,6 +251,13 @@ pub(crate) fn extract(doc: &mut Document, bytes: &[u8], options: &Options) -> Re
     // Second pass: tables and display equations (when enabled) own some lines; those lines
     // are replaced by the element, emitted once where it starts. The other lines form
     // paragraphs that may continue over page breaks.
+    if let Some(progress) = &options.progress
+        && (options.pdf_tables || options.pdf_equations)
+    {
+        progress.step(crate::ProgressStep::Phase {
+            name: "pdf_elements".into(),
+        });
+    }
     let elements = elements::Elements::find(doc, bytes, &pdf, options);
     let mut emitted = vec![false; elements.as_ref().map_or(0, |e| e.items.len())];
     let mut paragraph = Paragraph::default();

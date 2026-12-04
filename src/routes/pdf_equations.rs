@@ -161,20 +161,15 @@ impl Converter for EquationConverter {
                 run.timeout = run.timeout.min(left);
             }
             let mut check = || job.check().map_err(|_| Error::Cancelled);
-            let output = run_formula_worker(
-                &self.config,
-                self.runner.as_ref(),
-                work_dir,
-                &images,
-                run,
-                &mut check,
-            )
-            .map_err(|e| match e {
-                Error::Timeout(_) => Error::Deadline,
-                Error::Cancelled => job.check().err().unwrap_or(Error::Cancelled),
-                e @ (Error::Limit(_) | Error::Configuration(_)) => e,
-                other => Error::InvalidOutput(format!("equation worker: {other}")),
-            })?;
+            let runner = crate::routes::ObservedRunner::new(&self.runner, job);
+            let output =
+                run_formula_worker(&self.config, &runner, work_dir, &images, run, &mut check)
+                    .map_err(|e| match e {
+                        Error::Timeout(_) => Error::Deadline,
+                        Error::Cancelled => job.check().err().unwrap_or(Error::Cancelled),
+                        e @ (Error::Limit(_) | Error::Configuration(_)) => e,
+                        other => Error::InvalidOutput(format!("equation worker: {other}")),
+                    })?;
             job.check()?;
             predictions = output.predictions;
             response = output.response;

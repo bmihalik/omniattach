@@ -23,8 +23,15 @@ pub struct Cli {
     #[arg(long, global = true)]
     pub external_backends: bool,
     /// Register whisper-cpp using this model (requires --external-backends).
-    #[arg(long, global = true)]
+    #[arg(long, global = true, conflicts_with = "whisper_hub")]
     pub whisper_model: Option<PathBuf>,
+    /// Register whisper-cpp using a pinned model from the Hugging Face cache, such as `base` or
+    /// `large-v3-turbo` (requires --external-backends and the models feature; never downloads).
+    #[arg(long, global = true, value_name = "NAME")]
+    pub whisper_hub: Option<String>,
+    /// Hugging Face cache for --whisper-hub; default `HF_HUB_CACHE` or the standard cache.
+    #[arg(long, global = true, value_name = "DIR", requires = "whisper_hub")]
+    pub hub_cache: Option<PathBuf>,
     /// Spoken language for transcription, or `auto`.
     #[arg(long, global = true, default_value = "auto")]
     pub language: String,
@@ -425,4 +432,6 @@ pub enum ProgressMode {
     None,
     /// One JSON line per event on standard error.
     Ndjson,
+    /// One readable line per event on standard error (pages, tool runs, stages).
+    Text,
 }

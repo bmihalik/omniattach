@@ -3,8 +3,10 @@
 
 //! Example: inspects the Hugging Face cache for a model (by default the TexTeller 3 ONNX
 //! model) or downloads it with `--download --allow-network`, showing progress as a bar,
-//! text or NDJSON. `--repo`, `--revision` and `--file` choose another model; use
-//! `--default-cache` for `ModelStore::from_env()`. Needs the `models` feature.
+//! text or NDJSON. `--whisper NAME` selects a pinned whisper.cpp model (`base`,
+//! `large-v3-turbo`, ...) and prints its ggml path; `--repo`, `--revision` and `--file` choose
+//! any other model; use `--default-cache` for `ModelStore::from_env()`. Needs the `models`
+//! feature.
 
 use omniattach::model_store::*;
 use std::{
@@ -63,6 +65,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
     let mut repo = None;
     let mut revision = None;
     let mut files = Vec::new();
+    let mut whisper = None;
     let mut refresh = false;
     let mut index = 0;
     while index < args.len() {
@@ -73,7 +76,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
         }
         if matches!(
             args[index].as_str(),
-            "--progress" | "--repo" | "--revision" | "--file"
+            "--progress" | "--repo" | "--revision" | "--file" | "--whisper"
         ) {
             if index + 1 >= args.len() {
                 return Err("option requires a value".into());
@@ -84,6 +87,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
                 "--progress" => mode = value,
                 "--repo" => repo = Some(value),
                 "--revision" => revision = Some(value),
+                "--whisper" => whisper = Some(value),
                 _ => files.push(value),
             }
         } else {
@@ -91,7 +95,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
         }
     }
     if !matches!(mode.as_str(), "auto" | "bar" | "text" | "ndjson" | "none") || args.is_empty() {
-        return Err("usage: provision-equation-model [CACHE | --default-cache] --inspect | [CACHE | --default-cache] --download --allow-network [--progress auto|bar|text|ndjson|none] [--repo ID --revision REF --file PATH...]".into());
+        return Err("usage: provision-model [CACHE | --default-cache] --inspect | [CACHE | --default-cache] --download --allow-network [--progress auto|bar|text|ndjson|none] [--whisper NAME | --repo ID --revision REF --file PATH...]".into());
     }
     let store = if args[0] == "--default-cache" {
         args.remove(0);
@@ -101,7 +105,13 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
     } else {
         ModelStore::from_env()?
     };
-    let mut spec = texteller3_onnx_spec()?;
+    let mut spec = match &whisper {
+        Some(name) => whisper_cpp_spec(name)?,
+        None => texteller3_onnx_spec()?,
+    };
+    if whisper.is_some() && (repo.is_some() || revision.is_some() || !files.is_empty()) {
+        return Err("--whisper selects a pinned model; it cannot be combined with --repo, --revision or --file".into());
+    }
     if let Some(repo_id) = repo {
         if files.is_empty() {
             return Err("custom Hub repo requires explicit --file selections".into());
@@ -164,6 +174,13 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
         }
     };
     let installed = store.provision_with_progress(&spec, &options, &observer)?;
+    if whisper.is_some() {
+        // The file to pass to `--whisper-model` or `OmniAttachBuilder::whisper_cpp`.
+        eprintln!(
+            "whisper.cpp model: {}",
+            installed.whisper_cpp_model()?.display()
+        );
+    }
     println!("{}", serde_json::to_string_pretty(&installed)?);
     Ok(())
 }

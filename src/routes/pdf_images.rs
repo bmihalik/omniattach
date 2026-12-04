@@ -64,6 +64,7 @@ impl Converter for PdfImageConverter {
                     .min(job.policy().limits.artifact_count.saturating_sub(2)),
                 ..limits.clone()
             },
+            progress: Some(job.step_observer()),
             ..Default::default()
         };
         let mut bytes = Vec::new();

@@ -35,6 +35,8 @@ fn main() -> omniattach::Result<()> {
 
 Use `extract_bytes` for named byte buffers and `extract_as` with an explicit `omniattach::Format` for renamed input (`documents::supports(format)` tells which formats the parsers read). XML needs a mapping in `Options::xml_table`. For PDF tables, equations, images and raw elements, read the file with `read_file` and use the `Pdf` handle: `Pdf::new(name, &bytes, &options)` then `inspect()`, `table_candidates(page)`, `table(page, candidate)`, `tables(pages, &join)`, `equations(page)`, `document_with_images()` or `document_with_equations(...)`. `extract` and `extract_bytes` take the format from the file name (`Format::from_name`); each parser validates the content. Unsupported formats or disabled features return errors, without silently switching to another backend.
 
+`Options::progress` (a `StepObserver`) receives the parts read: PDF pages, PPTX slides, workbook sheets, EPUB chapters and MOBI/AZW3 records, plus the `pdf_elements` phase.
+
 Document::to_json retains the canonical model, Document::to_text renders text and table rows, and Table::to_csv exports one table. The library does not write sidecars; callers or the CLI choose exports.
 
 CLI: `omniattach convert INPUT --goal markdown --output NEW_DIR` uses the same API through the `documents` route; `--format` overrides detection for renamed or extensionless input, and `--stdout text` prints the plain text while still exporting.

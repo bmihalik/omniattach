@@ -257,3 +257,57 @@ fn pdf_ocr_option_recognizes_scanned_pages() {
     assert!(words[0]["location"]["bbox"]["width"].as_u64().unwrap_or(0) > 0);
     assert!(words[0]["confidence"].as_f64().is_some());
 }
+
+/// OCR tool runs are reported as tool steps around the page they recognize.
+#[test]
+fn pdf_ocr_route_reports_tool_runs_as_progress_steps() {
+    use omniattach::{PartUnit, ProgressEvent, ProgressStep};
+    let dir = tempfile::tempdir().expect("tempdir");
+    let pdf = dir.path().join("scan.pdf");
+    std::fs::write(&pdf, blank_pdf()).expect("write blank pdf");
+    let engine = OmniAttach::builder()
+        .runner(Arc::new(FakeOcrRunner))
+        .documents()
+        .build()
+        .expect("document routes register");
+    let steps = Arc::new(std::sync::Mutex::new(Vec::new()));
+    let sink = steps.clone();
+    let context = Context::default().with_progress(move |e: &ProgressEvent| {
+        if let Some(step) = &e.step {
+            sink.lock().unwrap().push(step.clone());
+        }
+    });
+    let request = ConversionRequest::new(&pdf, Goal::Extract)
+        .with_route("documents")
+        .with_options(serde_json::json!({"ocr": true}));
+    engine
+        .convert(&request, &context)
+        .expect("fake OCR conversion succeeds");
+    let steps = steps.lock().unwrap();
+    let names: Vec<String> = steps
+        .iter()
+        .map(|s| match s {
+            ProgressStep::ToolStarted { tool } => format!("start {tool}"),
+            ProgressStep::ToolFinished { tool, ok, .. } => format!("end {tool} {ok}"),
+            ProgressStep::Part {
+                unit: PartUnit::Page,
+                done,
+                total,
+            } => {
+                format!("page {done}/{}", total.unwrap_or(0))
+            }
+            other => format!("{other:?}"),
+        })
+        .take(5)
+        .collect();
+    assert_eq!(
+        names,
+        [
+            "start pdftoppm",
+            "end pdftoppm true",
+            "start tesseract",
+            "end tesseract true",
+            "page 1/1"
+        ]
+    );
+}

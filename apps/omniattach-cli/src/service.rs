@@ -84,20 +84,74 @@ impl EngineConfig {
     /// Engine settings from the global flags; checks that flags needing `--external-backends`
     /// have it.
     pub fn from_cli(cli: &Cli) -> Result<Self> {
-        if cli.whisper_model.is_some() && !cli.external_backends {
+        let whisper = cli.whisper_model.is_some() || cli.whisper_hub.is_some();
+        if whisper && !cli.external_backends {
             return Err(CliError::usage(
-                "--whisper-model requires --external-backends",
+                "--whisper-model and --whisper-hub require --external-backends",
             ));
         }
-        if cli.language != "auto" && cli.whisper_model.is_none() {
-            return Err(CliError::usage("--language requires --whisper-model"));
+        if cli.language != "auto" && !whisper {
+            return Err(CliError::usage(
+                "--language requires --whisper-model or --whisper-hub",
+            ));
         }
+        let whisper_model = match &cli.whisper_hub {
+            Some(name) => Some(hub_whisper_model(name, cli.hub_cache.as_deref())?),
+            None => cli.whisper_model.clone(),
+        };
         Ok(Self {
             external_backends: cli.external_backends,
-            whisper_model: cli.whisper_model.clone(),
+            whisper_model,
             language: cli.language.clone(),
         })
     }
+}
+
+/// The ggml file of the pinned whisper.cpp model `name` in the Hugging Face cache (`cache`, or
+/// `HF_HUB_CACHE` / the standard cache). Offline only: a missing model is an error that says how
+/// to provision it.
+#[cfg(feature = "models")]
+fn hub_whisper_model(name: &str, cache: Option<&std::path::Path>) -> Result<PathBuf> {
+    use omniattach::model_store::*;
+    let spec = whisper_cpp_spec(name).map_err(|e| CliError::usage(e.to_string()))?;
+    let store = match cache {
+        Some(dir) => ModelStore::new(dir),
+        None => ModelStore::from_env(),
+    }
+    .map_err(|e| CliError::usage(e.to_string()))?;
+    // `inspect` verifies the cached file against the pinned hash (large models take seconds).
+    match store
+        .inspect(&spec, &ProvisionOptions::default())
+        .map_err(|e| CliError::new("MODEL_UNAVAILABLE", e.to_string(), 8))?
+    {
+        ModelStatus::Ready { model } => model
+            .whisper_cpp_model()
+            .map_err(|e| CliError::new("MODEL_UNAVAILABLE", e.to_string(), 8)),
+        ModelStatus::Missing => Err(CliError::new(
+            "MODEL_UNAVAILABLE",
+            format!(
+                "whisper.cpp model {name} is not in the Hugging Face cache {}; download it first, for example with `cargo run -p omniattach --features models --example provision-model -- {} --whisper {name} --download --allow-network`",
+                store.root().display(),
+                store.root().display()
+            ),
+            8,
+        )),
+        ModelStatus::Invalid { reason } => Err(CliError::new(
+            "MODEL_UNAVAILABLE",
+            format!("cached whisper.cpp model {name} is invalid: {reason}"),
+            8,
+        )),
+    }
+}
+
+/// Without the models feature `--whisper-hub` cannot read the cache.
+#[cfg(not(feature = "models"))]
+fn hub_whisper_model(_: &str, _: Option<&std::path::Path>) -> Result<PathBuf> {
+    Err(CliError::new(
+        "UNSUPPORTED",
+        "--whisper-hub needs a CLI built with the models feature (--features full)",
+        4,
+    ))
 }
 
 /// The route options from `--options-json` or `--options-file` (at most 1 MiB, a JSON object).

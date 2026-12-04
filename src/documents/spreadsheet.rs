@@ -21,7 +21,9 @@ pub(crate) fn extract(doc: &mut Document, bytes: &[u8], options: &Options) -> Re
     let mut book = open_workbook_auto_from_rs(Cursor::new(bytes))
         .map_err(|e| Error::Parse(format!("workbook: {e}")))?;
     let mut total = 0usize;
-    for name in book.sheet_names() {
+    let names = book.sheet_names();
+    let sheet_count = names.len();
+    for (done, name) in names.into_iter().enumerate() {
         let range = book
             .worksheet_range(&name)
             .map_err(|e| Error::Parse(format!("sheet {name}: {e}")))?;
@@ -120,6 +122,9 @@ pub(crate) fn extract(doc: &mut Document, bytes: &[u8], options: &Options) -> Re
         // A first row of distinct text cells becomes the header.
         promote_header(&mut table);
         doc.add_table(table);
+        if let Some(progress) = &options.progress {
+            progress.part(crate::PartUnit::Sheet, done + 1, Some(sheet_count));
+        }
     }
     doc.warn("WORKBOOK_VALUES", "Values are parser-normalized, not lexical XML or formatted display; a first row of distinct text cells becomes the header, otherwise columns are named by letter; formulas use cached results, never recalculated. Styles, merges, visibility, comments and assets are omitted");
     Ok(())
@@ -176,9 +181,14 @@ pub(crate) fn ods(doc: &mut Document, bytes: &[u8], options: &Options) -> Result
     let input = pkg.text("content.xml")?;
     let tree = crate::documents::xml::parse(&input, options)?;
     let mut total = 0usize;
-    for sheet in tree
+    let sheet_count = tree
         .descendants()
         .filter(|n| n.has_tag_name((TABLE, "table")))
+        .count();
+    for (done, sheet) in tree
+        .descendants()
+        .filter(|n| n.has_tag_name((TABLE, "table")))
+        .enumerate()
     {
         let name = sheet
             .attribute((TABLE, "name"))
@@ -298,6 +308,9 @@ pub(crate) fn ods(doc: &mut Document, bytes: &[u8], options: &Options) -> Result
         doc.add_table(table);
         if doc.blocks.len() > options.limits.blocks {
             return Err(Error::Limit("ODS sheets".into()));
+        }
+        if let Some(progress) = &options.progress {
+            progress.part(crate::PartUnit::Sheet, done + 1, Some(sheet_count));
         }
     }
     doc.warn("ODS_VALUES", "Lexical typed values and cached formula results retained; a first row of distinct text cells becomes the header, otherwise columns are named by letter; no formula evaluation. Styles, currency units, formatted display, merges/visibility and assets omitted. Trailing blank ranges trimmed; repetitions expanded within cell budget");
