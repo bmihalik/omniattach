@@ -16,7 +16,7 @@ unless you ask for it (`--ocr`, an equation worker).
 | Tables | `Pdf::{table_candidates, table, ocr_table_candidates, ocr_table}` | `pdf-tables`, `pdf-table` (`--ocr`) | Ruled grids, rule-only/open/rotated layouts, scanned pages via OCR |
 | Tables (document) | `Pdf::tables` | `pdf-tables-all` | Every table of a page range; tables continued over page breaks joined |
 
-All features need the `pdf` Cargo feature (enabled by default in the CLI).
+Everything here needs the `documents` Cargo feature (on by default in the CLI).
 Every PDF entry point is a method of `Pdf`, a PDF in memory with its options:
 
 ```rust,ignore
@@ -178,7 +178,7 @@ or find nothing, the `layout` detector runs (the reason is kept as a warning):
    images are ignored; table-like Form XObjects are read as above. Up to
    `pdf_path_segments` rectangular clips are tracked.
 2. **Frames** (`frame.rs`): the page is tried upright and, if at least 20% of its
-   text runs up or down the page, rotated by 90 or 270 degrees. Inspection now
+   text runs up or down the page, rotated by 90 or 270 degrees. Inspection
    gives rotated runs correct bounds and a `text_rotation` angle.
 3. **Tables** (`layout.rs`): horizontal rules with the same extent form a table
    region; bands between rules that hold prose split it; a one-line caption
@@ -324,7 +324,7 @@ equation on its own line, `false` for inline math, which also carries
 `context` (the text of its line). Image equations have `image_sequence` set
 (see below). The CLI prints displays only unless `--inline` is given.
 
-How it works (`src/pdf_equations/`):
+How it works (`src/documents/pdf_equations/`):
 
 1. `native.rs` finds equations. Text runs are grouped into lines and split at
    wide gaps. A segment is prose when it has at least four text-font words or
@@ -479,22 +479,28 @@ untrusted input.
 
 ## Source map
 
+All paths are under `src/documents/`.
+
 | File | Purpose |
 |---|---|
-| `src/pdf.rs` | Ordinary extraction, outlines, OCR hook, inspection entry points |
-| `src/pdf/lines.rs` | Content interpreter, line builder, furniture removal |
-| `src/pdf/lines/candidates.rs` | Inspection element collector and equation/table hints |
-| `src/lfe_names.rs` | Deterministic element names |
-| `src/pdf_images.rs`, `src/pdf_images/{raster,text}.rs` | Image projection, raster to PNG, text between images |
-| `src/pdf_equations.rs` | Image equations: candidate-to-block mapping, substitution (worker) |
-| `src/pdf_equations/{native,layout,latex}.rs` | Native-text equations: detection, layout tree, LaTeX |
-| `src/pdf/lines/tex_encoding.rs` | TeX OT1/OML/OMS/OMX decoding for fonts without ToUnicode |
-| `src/pdf_tables.rs` | Table types and Markdown rendering |
-| `src/pdf_tables/{discovery,paths,stroked,filled,open_rows}.rs` | Strict candidate discovery |
-| `src/pdf_tables/{rules,frame,layout}.rs` | Layout detector: rules, rotated frames, table inference |
-| `src/pdf_tables/ocr.rs` | Scanned pages: raster rules, OCR words, PGM parsing |
-| `src/pdf_tables/{convert,cell_lines}.rs` | Text-to-cell assignment and in-cell line order |
-| `src/pdf_tables/multipage.rs` | Whole-document table set and page-break joining |
+| `pdf_api.rs` | The `Pdf` handle: one entry point for documents, inspection, tables, equations and images |
+| `pdf.rs` | Ordinary extraction, outlines, OCR hook, inspection entry points |
+| `pdf/lines.rs` | Content interpreter, line builder, furniture removal |
+| `pdf/lines/candidates.rs` | Inspection element collector and equation/table hints |
+| `pdf/lines/tex_encoding.rs` | TeX OT1/OML/OMS/OMX decoding for fonts without ToUnicode |
+| `pdf/elements.rs` | Tables and display equations placed into ordinary extraction |
+| `lfe_names.rs` | Deterministic element names |
+| `pdf_images.rs`, `pdf_images/{raster,raster/predictor,text}.rs` | Image projection, raster to PNG (undoing PNG predictors), text between images |
+| `pdf_equations.rs` | Image equations: candidate-to-block mapping, substitution (worker) |
+| `pdf_equations/{native,layout,latex}.rs` | Native-text equations: detection, layout tree, LaTeX |
+| `pdf_tables.rs` | Table types and Markdown rendering |
+| `pdf_tables/{discovery,paths,stroked,filled,open_rows}.rs` | Strict candidate discovery |
+| `pdf_tables/{rules,frame,layout}.rs` | Layout detector: rules, rotated frames, table inference |
+| `pdf_tables/ocr.rs` | Scanned pages: raster rules, OCR words, PGM parsing |
+| `pdf_tables/{convert,cell_lines}.rs` | Text-to-cell assignment and in-cell line order |
+| `pdf_tables/multipage.rs` | Whole-document table set and page-break joining |
+
+The facade routes are in `src/routes/` (`documents.rs`, `pdf_images.rs`, `pdf_equations.rs`).
 
 ## Testing
 

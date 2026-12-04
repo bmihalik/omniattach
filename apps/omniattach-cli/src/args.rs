@@ -42,9 +42,9 @@ pub enum Command {
     Probe(ProbeArgs),
     /// Inspect XML structure without text or attribute values.
     XmlProbe(XmlArgs),
-    /// List conservative ruled-table candidates on one PDF page (documents feature).
+    /// List the table candidates of one PDF page: ruled, layout or OCR (documents feature).
     PdfTables(PdfTablesArgs),
-    /// Convert one selected ruled-table candidate; does not export a directory.
+    /// Convert one selected table candidate; does not export a directory.
     PdfTable(PdfTableArgs),
     /// Rebuild native-text equations as LaTeX; find and optionally recognize equation images (documents feature).
     PdfEquations(PdfEquationsArgs),
@@ -410,7 +410,7 @@ pub struct ConvertArgs {
 // What `convert` prints on standard output.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
 pub enum StdoutMode {
-    /// The manifest as JSON.
+    /// A JSON result envelope with the export path and the manifest.
     Manifest,
     /// The extracted text.
     Text,

@@ -41,7 +41,7 @@ CLI: `omniattach convert INPUT --goal markdown --output NEW_DIR` uses the same A
 
 ## XML, provenance and limits
 
-XML requires explicit record/column selectors with namespaces and an explicit repeated-value policy. It is not full XPath. Missing versus empty values, significant numeric strings and CSV null markers need caller policy; consult the XML API and apps/examples/xml-mapping.json.
+XML requires explicit record/column selectors with namespaces and an explicit repeated-value policy. It is not full XPath. Missing versus empty values, significant numeric strings and CSV null markers need caller policy; see `XmlTableSpec`, `examples/xml-mapping.json` and `tests/data/measurements-mapping.json`.
 
 Source identity includes original name, byte length and SHA-256. IDs are extraction-local identifiers, not stable cache keys. Page/slide/row/column locations are one-based where available; decoded byte spans are zero-based and half-open. Do not interpret decoded spans as original compressed offsets or invent page positions for ebooks. Heading semantics are preserved only where the extractor recovers them; visual styling alone is not a guarantee of heading classification.
 
@@ -96,7 +96,7 @@ ConversionRequest::new("book.pdf", Goal::Markdown)
     .with_options(serde_json::json!({"dehyphenate_max_tokens": 6}));
 ```
 
-Document options accept only integer JSON values 0..=64; null options or omission select the default. A null/string/bool/floating-point field is invalid. The setting is independent of OCR enablement. Existing OCR language/DPI constraints remain.
+Document options accept only integer JSON values 0..=64; null options or omission select the default. A null/string/bool/floating-point field is invalid. The setting is independent of OCR; `ocr_language` and `ocr_dpi` keep their own rules.
 
 ```sh
 omniattach convert book.pdf --goal markdown --dehyphenate-max-tokens 6 --output new-export
@@ -108,7 +108,7 @@ The CLI flag is available on plan/convert, merges with other JSON/file options a
 
 Automatic processing is limited to the structured documents route. External-backend outputs (including MinerU, transcription and custom converters) and portable-text routes are not postprocessed here; adapters/callers can explicitly use the text helper. Plain-text library extraction emits separate blocks per source line, so the per-block pass cannot join those blocks. OCR text is joined only where it has line breaks: a plain-text PdfOcr callback must supply them, while the page-layout callback (PdfOcrPage, used by the facade's Tesseract path) rebuilds lines from word boxes. No second pass runs on rendered Markdown.
 
-Existing PDF line-fidelity tests explicitly disable the pass; separate tests cover default-on cross-page joining, OCR, the reference text helper, structured blocks, the facade option parser and the CLI flag.
+PDF line-fidelity tests disable the pass; separate tests cover default-on cross-page joining, OCR, the reference text helper, structured blocks, the facade option parser and the CLI flag.
 
 ## Document model
 

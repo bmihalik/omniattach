@@ -2,8 +2,6 @@
 
 The `backends` feature (`omniattach::backends`) runs installed converters and returns text units plus owned artifacts; the `models` feature (`omniattach::model_store`) downloads model files. The facade routes connect the tools to the parsers (for example the legacy Office routes). Architecture diagrams are in [ARCHITECTURE.md](ARCHITECTURE.md#tool-adapters); the security boundary is in [SECURITY.md](SECURITY.md#external-tools).
 
-The `backends` feature: adapters that run installed converters and return text units plus owned artifacts. The in-process parsers are in `omniattach::documents`; the facade routes connect the two.
-
 No tools or models are downloaded, no process starts during registration, and no backend silently falls back to another. There are no embedded native tool bindings or GPU runtimes.
 
 ## Adapters
@@ -228,9 +226,9 @@ Enable omniattach's backends feature. Register configured adapters with `OmniAtt
 
 The mineru and marker routes accept PDF with Extract, Markdown, PdfLayout or PdfScientific goals. Goal names do not certify model accuracy. They do not produce canonical Table objects. Select .with_route("mineru") or .with_route("marker") and set Context::default().with_external(true). Multiple permitted routes remain an ambiguity error; no automatic fallback or region-level hybrid dispatch is added. Configure all model/tool options on the backend instance. Nonempty request.options, including dehyphenation, are rejected.
 
-Unlike generic ExternalAdapter, the dedicated adapter copies each result/path to layout/result/path. It retains Markdown/JSON/image bytes and relative paths, validates transferred lengths and SHA-256 hashes, and keeps files alive after the backend workspace drops. It leaves the existing generic adapter and legacy Office exports unchanged.
+Unlike generic ExternalAdapter, the dedicated adapter copies each result/path to layout/result/path. It retains Markdown/JSON/image bytes and relative paths, validates transferred lengths and SHA-256 hashes, and keeps files alive after the backend workspace drops.
 
-The omniattach/layout-package/1 payload provides markdown_artifact and backend-to-export artifact mappings with hashes. Generated Markdown TextFragment.location also identifies its base artifact. Resolve image links relative to that Markdown file, not the export root or concatenated plain_text(). The nested omniattach-backends/0.1 payload remains backend-relative; the new mapping is the facade file interface. Source identity at the facade level refers to the original input.
+The omniattach/layout-package/1 payload provides markdown_artifact and backend-to-export artifact mappings with hashes. Generated Markdown TextFragment.location also identifies its base artifact. Resolve image links relative to that Markdown file, not the export root or concatenated plain_text(). The nested omniattach-backends/0.1 payload remains backend-relative; the facade mapping is the file interface. Source identity at the facade level refers to the original input.
 
 Use the example without a custom wrapper:
 

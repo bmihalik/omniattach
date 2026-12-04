@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Bela Istvan MIHALIK
 // SPDX-License-Identifier: Apache-2.0
 
-//! Example: converts a file and prints it as Markdown, text, JSON or CSV. Usage: `convert INPUT
+//! Example: converts a file and prints it as Markdown, text, JSON or CSV. Usage: `documents-convert INPUT
 //! [markdown|text|json|csv] [XML_MAPPING.json]`.
 
 use omniattach::documents::{Options, XmlTableSpec, extract};
@@ -11,7 +11,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut args = std::env::args().skip(1);
     let input = args
         .next()
-        .ok_or("usage: convert INPUT [markdown|text|json|csv] [XML_MAPPING.json]")?;
+        .ok_or("usage: documents-convert INPUT [markdown|text|json|csv] [XML_MAPPING.json]")?;
     let output = args.next().unwrap_or_else(|| "markdown".into());
     let mut options = Options::default();
     if let Some(mapping) = args.next() {

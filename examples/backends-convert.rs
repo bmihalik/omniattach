@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Bela Istvan MIHALIK
 // SPDX-License-Identifier: Apache-2.0
 
-//! Example: runs one of the built-in tool backends on a file. Usage: `convert BACKEND INPUT
+//! Example: runs one of the built-in tool backends on a file. Usage: `backends-convert BACKEND INPUT
 //! [EXPORT_DIR]`, with BACKEND one of poppler, ocr, office-pdf, audio, frames or probe.
 
 use omniattach::backends::*;
@@ -11,7 +11,7 @@ use omniattach::{Error, Result};
 fn main() -> Result<()> {
     let args: Vec<_> = std::env::args().skip(1).collect();
     if args.len() < 2 {
-        return Err(Error::Configuration("usage: convert BACKEND INPUT [EXPORT_DIR]; BACKEND=poppler|ocr|office-pdf|audio|frames|probe".into()));
+        return Err(Error::Configuration("usage: backends-convert BACKEND INPUT [EXPORT_DIR]; BACKEND=poppler|ocr|office-pdf|audio|frames|probe".into()));
     }
     let backend: Box<dyn Backend> = match args[0].as_str() {
         "poppler" => Box::new(Poppler::default()),

@@ -49,3 +49,23 @@ pub use pipeline::*;
 pub use request::*;
 #[cfg(feature = "backends")]
 pub use routes::ExternalAdapter;
+
+// The Rust examples in the Markdown guides compile as doctests, so they stay in step with the API.
+#[cfg(all(
+    doctest,
+    feature = "documents",
+    feature = "backends",
+    feature = "models"
+))]
+mod guide_examples {
+    #[doc = include_str!("../README.md")]
+    struct Readme;
+    #[doc = include_str!("../docs/FORMATS.md")]
+    struct Formats;
+    #[doc = include_str!("../docs/EXTERNAL-TOOLS.md")]
+    struct ExternalTools;
+    #[doc = include_str!("../docs/PDF-ELEMENTS.md")]
+    struct PdfElements;
+    #[doc = include_str!("../docs/ARCHITECTURE.md")]
+    struct Architecture;
+}

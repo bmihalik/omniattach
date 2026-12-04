@@ -83,7 +83,7 @@ The facade envelope version is `omniattach/facade/0.1`. It holds source identity
 
 `omniattach::documents` and `omniattach::backends` are modules behind the `documents` and `backends` features. The facade owns the route, policy and progress contracts; `omniattach::model_store` holds model provisioning and its progress types.
 
-Shared types have one path, at the crate root: `Error`/`Result`, `Limits`, `Format` (with `from_name`, `from_extension`, `detect` and `FromStr`), `Goal` (`FromStr`) and `CancellationToken`. The modules do not re-export them. A converter is any `Converter` implementation, closures included; an external tool is a `backends::Backend` registered through `ExternalAdapter`. The built-in routes live in `src/routes/` (portable text, documents, PDF images and equations, external tools, layout converters) and are added with builder methods.
+Shared types have one path, at the crate root: `Error`/`Result`, `Limits`, `Format` (with `from_name`, `from_extension` and `FromStr`; detection by content in `detect` and `detect_prefix`), `Goal` (`FromStr`) and `CancellationToken`. The modules do not re-export them. A converter is any `Converter` implementation, closures included; an external tool is a `backends::Backend` registered through `ExternalAdapter`. The built-in routes live in `src/routes/` (portable text, documents, PDF images and equations, external tools, layout converters) and are added with builder methods.
 
 A converter is configured once and must be Send + Sync. The facade engine is immutable after build, so multiple caller-controlled threads can share an engine. Every conversion has its own temporary directory. Concurrency scheduling, model loading, GPU access, backpressure, retry and task persistence remain caller/backend responsibilities.
 
@@ -187,7 +187,7 @@ flowchart TD
 
 No globally shared model manager, cache, GPU lock, process registry or async runtime is implemented. Each call owns its temporary data. Concurrency is controlled by the caller; use a bounded worker pool and separate `BackendContext` policies. Cloned cancellation tokens intentionally share cancellation state; cancellation is permanent for that token.
 
-The registry maps an explicit backend ID to one configured instance. Register different `CustomBackend::name` values for multiple custom contracts. Built-ins have fixed IDs; duplicate registration is rejected. There is no trait-object downcasting or configuration serialization subsystem.
+A backend is one configured instance with an ID (`Backend::id`); the facade routes to it through `ExternalAdapter`, and a route ID may be registered only once (`build()` rejects duplicates). Give each `CustomBackend` its own `name` to register several custom contracts. Built-ins have fixed IDs. There is no trait-object downcasting or configuration serialization subsystem.
 
 The manifest schema is `omniattach-backends/0.1`. Source hashes cover copied source bytes. Invocation metadata is diagnostic, not a reproducibility fingerprint: it omits argv, executable/model hashes, actual tool versions and most environment values. No stable cross-version output IDs or cache keys are promised. A production cache must include tool/model/options/build identities separately.
 

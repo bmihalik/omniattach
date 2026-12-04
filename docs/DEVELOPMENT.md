@@ -11,6 +11,28 @@
 | `docs/` | This documentation and the [changelog](CHANGELOG.md) |
 | `tools/` | Python corpus/evaluation tools, smoke tests and the formula worker ([tools/README.md](../tools/README.md)) |
 
+### Examples
+
+Run with `cargo run -p omniattach --features FEATURE --example NAME -- ARGS` (no `--features` for the feature-free ones).
+
+| Example | Feature | Arguments | Shows |
+|---|---|---|---|
+| `convert` | none | `INPUT [NEW_DIR]` | Default facade routes, manifest and export |
+| `custom` | none | `INPUT.txt` | Your own converter registered as a route |
+| `documents-convert` | documents | `INPUT [markdown\|text\|json\|csv] [MAPPING.json]` | The parsers directly |
+| `azw3-extract` | documents | `INPUT [json\|markdown\|text]` | AZW3 (KF8) ebook extraction |
+| `xml_table` | documents | none | XML with the bundled `xml-mapping.json` mapping, as CSV |
+| `pdf-inspect` | documents | `[--names] INPUT.pdf` | PDF inspection report or element names |
+| `pdf-table` | documents | `INPUT.pdf PAGE X0,X1,… Y0,Y1,…` | A hand-chosen table grid (detector development) |
+| `pdf-equations` | documents | `FILE.pdf [PAGE]` | Native display equations as LaTeX |
+| `pdf-images` | documents | `INPUT.pdf NEW_DIR` | Markdown with exported PDF images |
+| `backends-convert` | backends | `BACKEND INPUT [NEW_DIR]` | One tool backend: poppler, ocr, office-pdf, audio, frames, probe |
+| `external` | backends | `ROUTE INPUT NEW_DIR` | A built-in tool route through the facade |
+| `transcribe` | backends | `INPUT MODEL [LANGUAGE] [NEW_DIR]` | whisper.cpp transcription |
+| `custom_markdown` | backends | `WRAPPER INPUT` | A Markdown-printing command as a custom backend |
+| `layout_pdf` | backends | `mineru-sdk\|mineru-legacy\|marker INPUT NEW_DIR [PROGRAM]` | MinerU or Marker through the facade |
+| `provision-equation-model` | models | `CACHE [--inspect\|--download --allow-network] …` | Hugging Face model provisioning with progress |
+
 ## Toolchain and build
 
 Use current stable Rust with edition-2024 support. This guide does not certify a workspace-wide minimum Rust version: source features and dependency versions may require a newer compiler than the edition baseline.
@@ -64,6 +86,8 @@ cargo test --workspace
 cargo test --workspace --all-features
 cargo doc --workspace --all-features --no-deps
 ```
+
+`cargo test --workspace --all-features` also compiles the Rust examples in README.md and the `docs/` guides as doctests. Two more workflows run separately: **Models** (`model_store` and `model_progress` tests, the provisioning example) and **PDF elements** (the Python unit tests in `tools/{tables,equations,images}`, the generated equation corpus against `lfe_equation_corpus`, and a compile check of `tools/lfe-formula-bobine`).
 
 ## Tests
 
