@@ -1,6 +1,6 @@
 # omniattach-cli
 
-Version 0.5.0. Machine-friendly CLI for local document and media conversion. The executable is named `omniattach`.
+Version 0.6.0. Machine-friendly CLI for local document and media conversion. The executable is named `omniattach`.
 
 ## Build
 

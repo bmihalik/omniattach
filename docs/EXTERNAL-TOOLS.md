@@ -27,7 +27,7 @@ Not included: live network feeds, semantic scene understanding/captioning, diari
 
 ```toml
 [dependencies]
-omniattach = { version = "0.5.0", features = ["backends"] }
+omniattach = { version = "0.6.0", features = ["backends"] }
 ```
 
 External converters are runtime prerequisites, not Rust build prerequisites. The built-in `ProcessRunner` currently supports Unix only. On other platforms it returns `Error::Unsupported` rather than pretending to enforce process-tree cleanup. The `Runner` trait can be implemented for a native job-object/container runner.

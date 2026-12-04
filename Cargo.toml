@@ -17,7 +17,7 @@ all = "warn"
 
 [package]
 name = "omniattach"
-version = "0.5.0"
+version = "0.6.0"
 edition = "2024"
 description = "Local document and media conversion with structured tables, equations, source provenance and durable exports"
 license = "Apache-2.0"

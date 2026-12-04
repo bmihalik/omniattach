@@ -3,7 +3,7 @@
 
 [package]
 name = "omniattach-cli"
-version = "0.5.0"
+version = "0.6.0"
 edition = "2024"
 description = "Machine-friendly command-line interface for omniattach file conversion"
 license = "Apache-2.0"
@@ -34,7 +34,7 @@ serde_json = "1"
 thiserror = "2"
 quick-xml = "0.40"
 ctrlc = { version = "3.5", features = ["termination"] }
-omniattach = { path = "../..", version = "0.5.0", default-features = false }
+omniattach = { path = "../..", version = "0.6.0", default-features = false }
 tempfile = { version = "3", optional = true }
 
 [dev-dependencies]

@@ -16,7 +16,7 @@ The `documents` feature (`omniattach::documents`): local extraction into typed b
 
 ```toml
 [dependencies]
-omniattach = { version = "0.5.0", features = ["documents"] }
+omniattach = { version = "0.6.0", features = ["documents"] }
 ```
 
 ## API

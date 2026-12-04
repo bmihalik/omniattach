@@ -1,12 +1,12 @@
 # Changelog
 
-## 0.5.0 - one library crate
-
-### Progress and models
+## 0.6.0 - progress steps and cached whisper.cpp models
 
 - Conversion progress steps: `ProgressEvent.step` (`ProgressStep::{Part, Phase, ToolStarted, ToolFinished}`, `PartUnit`) reports PDF pages, slides, sheets, EPUB chapters and MOBI/AZW3 records read, the `pdf_elements` phase, and every external tool run of a route (OCR, LibreOffice, whisper.cpp, MinerU, Marker, formula worker). Parsers report through `documents::Options::progress` (`StepObserver`); converters through `JobContext::step`. `TextProgress` writes readable lines. CLI `--progress text`.
 - whisper.cpp models from the Hugging Face cache: `model_store::{whisper_cpp_spec, whisper_cpp_models}` (pinned commit and SHA-256 per ggml file, `model-specs/whisper-cpp.json`) and `InstalledModel::whisper_cpp_model`. CLI `--whisper-hub NAME` and `--hub-cache DIR` (feature `models`, in `full`; offline only, `MODEL_UNAVAILABLE`/8 when missing); `capabilities.build.models` reports the feature.
 - The `provision-equation-model` example is `provision-model` and takes `--whisper NAME`.
+
+## 0.5.0 - one library crate
 
 ### One crate
 

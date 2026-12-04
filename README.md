@@ -1,6 +1,6 @@
 # omniattach
 
-Version 0.5.0. Local document and media conversion for Rust and LLM ingestion: in-process parsers, adapters for installed tools, and explicit routes with staged source identity, owned temporary bundles, diagnostics and durable exports. This text/semantic extraction is not a renderer and does not guarantee visual fidelity.
+Version 0.6.0. Local document and media conversion for Rust and LLM ingestion: in-process parsers, adapters for installed tools, and explicit routes with staged source identity, owned temporary bundles, diagnostics and durable exports. This text/semantic extraction is not a renderer and does not guarantee visual fidelity.
 
 The repository holds one library crate and one application that uses it:
 
@@ -9,7 +9,7 @@ The repository holds one library crate and one application that uses it:
 | `omniattach` | `/` (`src/`, `tests/`, `docs/`, `model-specs/`) | The library: parsers (`documents`), tool adapters (`backends`), model store (`models`), routes and export |
 | `omniattach-cli` | `apps/omniattach-cli` | Machine-friendly command line; the executable is `omniattach` |
 
-Both are at version 0.5.0. `examples/` holds the library's Cargo examples, published with the crate (`cargo run -p omniattach --example NAME`). `tools/` holds development tools: Python corpus and evaluation scripts (`tables/`, `equations/`, `images/`), smoke tests (`smoke/`) and the standalone formula worker `lfe-formula-bobine/`; see [tools/README.md](tools/README.md).
+Both are at version 0.6.0. `examples/` holds the library's Cargo examples, published with the crate (`cargo run -p omniattach --example NAME`). `tools/` holds development tools: Python corpus and evaluation scripts (`tables/`, `equations/`, `images/`), smoke tests (`smoke/`) and the standalone formula worker `lfe-formula-bobine/`; see [tools/README.md](tools/README.md).
 
 ## Quick start (CLI)
 
@@ -47,7 +47,7 @@ Enabling a feature compiles its code; routes are still registered explicitly wit
 
 ```toml
 [dependencies]
-omniattach = { version = "0.5.0", features = ["documents"] }
+omniattach = { version = "0.6.0", features = ["documents"] }
 ```
 
 ```rust,no_run
